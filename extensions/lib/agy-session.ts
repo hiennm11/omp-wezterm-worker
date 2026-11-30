@@ -161,6 +161,30 @@ export function agyTaskPrompt(taskFile: string): string {
 }
 
 /**
+ * The argv of a resumed session.
+ *
+ * The flag `--conversation` names the conversation that the session restores.
+ * The session uses the same session directory, so it loads the same hooks and
+ * the same MCP server. The argv holds no prompt, because a resume sends no
+ * task.
+ */
+export function agyResumeArgv(options: {
+	sessionDir: string;
+	settingsFile: string | null;
+	conversationId: string;
+	model: string | null;
+}): string[] {
+	const args = agyArgv({
+		sessionDir: options.sessionDir,
+		settingsFile: options.settingsFile,
+		model: options.model,
+		effort: null,
+	});
+	args.push("--conversation", options.conversationId);
+	return args;
+}
+
+/**
  * The reason that the Antigravity CLI binary cannot run, or null when it can.
  */
 export async function checkAgy(rt: WorkerRuntime, bin: string): Promise<string | null> {

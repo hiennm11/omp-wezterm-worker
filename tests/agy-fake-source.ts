@@ -6,9 +6,15 @@
  * the proof of a delivery and the report of the worker go through the real
  * code path.
  *
- * The fake reads the flag `--add-dir` to find the session directory. A line
- * on the standard input is an input that the program accepts. A line that
- * starts with `!` is a control command of the test.
+ * The fake reads the flag `--add-dir` to find the session directory. The
+ * flag `--conversation` names the conversation that the session resumes. A
+ * line on the standard input is an input that the program accepts. A line
+ * that starts with `!` is a control command of the test.
+ *
+ * The fake keeps the history of the conversation in a folder of its own. The
+ * folder sits beside the sessions of the state directory, so the cleanup of
+ * a run never removes it. The history of the conversation is the native
+ * history of the run.
  */
 
 /** The source of the MCP client of the fake program. */
@@ -96,7 +102,35 @@ function flagOf(name) {
 
 const addDir = flagOf("--add-dir");
 const inline = flagOf("--prompt-interactive");
+const conversation = flagOf("--conversation");
 const sessionDir = addDir ? path.resolve(addDir) : null;
+
+/** The id of the conversation of the session. */
+const conversationId = process.env.AGY_FAKE_CONVERSATION || conversation || "fake-conversation";
+
+/** The program ignores every input. */
+const ignoreInput = process.env.AGY_FAKE_IGNORE_INPUT === "1";
+
+/** The folder that holds the history of the conversations. */
+const home = sessionDir ? path.join(path.dirname(path.dirname(sessionDir)), "agy-home") : null;
+
+/**
+ * Append the text of an input to the history of the conversation.
+ *
+ * The history lives outside the session directory. A cleanup of the run
+ * never removes it, so the history of a resumed run stays.
+ */
+function saveHistory(text) {
+	if (!home) return;
+	try {
+		const dir = path.join(home, "conversations");
+		fs.mkdirSync(dir, { recursive: true });
+		const line = JSON.stringify({ at: Date.now(), input: text }) + "\\n";
+		fs.appendFileSync(path.join(dir, conversationId + ".jsonl"), line);
+	} catch {
+		/* the history of the fake is a convenience */
+	}
+}
 
 /**
  * The command of a hook of the session.
@@ -145,7 +179,7 @@ function runHook(event, payload) {
 	const body = Object.assign(
 		{
 			hookEventName: event,
-			conversationId: "fake-conversation",
+			conversationId: conversationId,
 			cwd: process.cwd(),
 			modelName: "fake-model",
 			workspacePaths: sessionDir ? [sessionDir] : [],
@@ -180,9 +214,13 @@ process.on("exit", () => {
  * text of the input. Every input runs the hook of the invocation.
  */
 function acceptInput(text) {
+	saveHistory(text);
+	if (ignoreInput) return;
 	if (!started) {
 		started = true;
 		runHook("SessionStart", { lastUserInput: text });
+		runHook("PreInvocation", { lastUserInput: text });
+		return;
 	}
 	runHook("PreInvocation", { lastUserInput: text });
 }
@@ -237,6 +275,14 @@ process.stdin.on("data", (chunk) => {
 		at = buffer.indexOf("\\n");
 	}
 });
+
+/* A resumed session loads the hooks of the session at once. A session that
+   starts for the first time waits for its first input. */
+if (conversation) {
+	started = true;
+	runHook("SessionStart", { lastUserInput: "" });
+	saveHistory("");
+}
 
 if (inline !== null) acceptInput(inline);
 `;

@@ -23,6 +23,7 @@
 
 import { mkdirSync, writeFileSync } from "node:fs";
 import { writeAgySessionFiles } from "./agy-mod.ts";
+import { rememberConversation } from "./agy-conversation.ts";
 import { applyAgyObservation, createAgyRunState } from "./agy-run-state.ts";
 import {
 	type AgyEffort,
@@ -182,6 +183,10 @@ export async function spawnAgyWorker(rt: WorkerRuntime, params: AgySpawnParams):
 		jobId,
 		(observation) => {
 			applyAgyObservation(state, observation);
+			/* The program names its conversation in the payload of the hook
+			   of the start. The id names the history of the run, so a resume
+			   can restore it. */
+			if (rememberConversation(job, observation)) rt.persist();
 		},
 		job.sessionDir,
 	);

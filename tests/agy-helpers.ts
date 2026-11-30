@@ -42,18 +42,43 @@ export function toolText(answer: unknown): string {
 	return (value.answer?.result?.content ?? []).map((part) => part.text ?? "").join("");
 }
 
+/** The options of the fixture of the tests. */
+export interface AgyFixtureOptions {
+	/**
+	 * The conversation that the fake program reports.
+	 *
+	 * The value names another conversation than the run asked for. A resume
+	 * of such a program proves nothing.
+	 */
+	conversation?: string;
+	/**
+	 * The fake program ignores every input from this program on.
+	 *
+	 * A worker that takes no input never holds the text of an instruction
+	 * in the field `lastUserInput`. The value is the number of the program
+	 * that starts to ignore the input.
+	 */
+	ignoreInputFrom?: number;
+}
+
 /** A runtime with a fake of the program and a fake of Herdr. */
 export interface AgyFixture {
 	/** The runtime of the test. */
 	rt: WorkerRuntime;
 	/** The fake of the program, when it started. */
 	program: () => AgyFakeProcess | null;
+	/** Every fake of the program that started. */
+	programs: () => AgyFakeProcess[];
+	/** The argv of every program that started. */
+	argvs: () => string[][];
 	/** The texts that Herdr received through the agent prompt. */
 	prompts: string[];
 	/** Run the tick of the monitor of the run. */
 	tick: () => void;
 	/** The state directory of the runtime. */
 	dir: string;
+	/** Close a pane of the fake of Herdr. */
+	closePane: (paneId: string) => Promise<void>;
 	/** Remove the files of the test. */
 	cleanup: () => Promise<void>;
 }
@@ -65,9 +90,10 @@ export interface AgyFixture {
  * the session, so the proof of the delivery and the report of the worker go
  * through the real code path.
  */
-export function agyFixture(dir?: string): AgyFixture {
+export function agyFixture(dir?: string, options: AgyFixtureOptions = {}): AgyFixture {
 	const stateDir = dir ?? mkdtempSync(join(tmpdir(), "wt-agy-"));
-	let running: AgyFakeProcess | null = null;
+	const running: AgyFakeProcess[] = [];
+	const argvs: string[][] = [];
 	const prompts: string[] = [];
 	const rt = createRuntime(async (_program, args) => {
 		if (args.includes("--version")) return { code: 0, stdout: "1.5.20", stderr: "" };
@@ -84,17 +110,25 @@ export function agyFixture(dir?: string): AgyFixture {
 	rt.herdr = async (args) => {
 		if ((args[0] === "pane" && args[1] === "split") || (args[0] === "tab" && args[1] === "create")) {
 			paneEnv = envOfHerdrArgs(args);
+			if (options.conversation) paneEnv.AGY_FAKE_CONVERSATION = options.conversation;
 		}
 		if (args[0] === "agent" && args[1] === "start") {
 			const argv = programArgvOf(args);
+			argvs.push(argv);
 			const fakeProgram = agyFake({ dir: join(stateDir, "fake") });
-			running = startAgyFake(fakeProgram, argv, paneEnv);
-			void running.done;
+			const env = { ...paneEnv };
+			if (options.ignoreInputFrom !== undefined && running.length >= options.ignoreInputFrom) {
+				env.AGY_FAKE_IGNORE_INPUT = "1";
+			}
+			const process_ = startAgyFake(fakeProgram, argv, env);
+			running.push(process_);
+			void process_.done;
 		}
 		if (args[0] === "agent" && args[1] === "prompt") {
 			const text = args[3] ?? "";
 			prompts.push(text);
-			if (running) running.send(text);
+			const program = running[running.length - 1];
+			if (program) program.send(text);
 		}
 		return fake.answer(args);
 	};
@@ -107,12 +141,17 @@ export function agyFixture(dir?: string): AgyFixture {
 	};
 	return {
 		rt,
-		program: () => running,
+		program: () => running[running.length - 1] ?? null,
+		programs: () => [...running],
+		argvs: () => argvs.map((argv) => [...argv]),
 		prompts,
 		tick: () => tick(),
 		dir: stateDir,
+		closePane: async (paneId: string) => {
+			await rt.herdr(["pane", "close", paneId]);
+		},
 		cleanup: async () => {
-			running?.stop();
+			for (const program of running) program.stop();
 			for (const bridge of rt.bridges.values()) await bridge.close();
 			rt.closeDb();
 			rmSync(stateDir, { recursive: true, force: true });
