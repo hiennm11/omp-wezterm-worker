@@ -598,6 +598,24 @@ session. It proves that the program took a task or a steering text. The
 state of the agent in Herdr proves nothing for this backend.
 _Avoid_: Delivery proof, wait flag
 
+**Conversation of the Antigravity CLI**:
+The session of the program that the flag `--conversation` names. The program
+reports its id in the payload of the `SessionStart` hook. The extension keeps
+that id on the job of the run, so a resume restores the history of the run.
+_Avoid_: Native session id, transcript
+
+**Resume of the Antigravity CLI**:
+A new run of the Antigravity CLI that restores the conversation of its source
+run. It starts the program with the flag `--conversation` and that id. It
+uses the same session directory and it sends no task. It keeps the backend
+and the history of its source run.
+_Avoid_: Restart, recovery
+
+**Native history of the Antigravity CLI**:
+The history of a conversation of the Antigravity CLI. It lives outside the
+session directory of a run, so the cleanup of a run never removes it.
+_Avoid_: Report file, session directory
+
 **Report file of the Antigravity CLI**:
 The file of a session directory that holds the reports of a run of the
 Antigravity CLI. The MCP server of the session writes it, so the report of

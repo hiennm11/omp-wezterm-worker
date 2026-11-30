@@ -32,8 +32,8 @@ import { freeEndedHolder } from "./group-holder.ts";
 import { groupOfRun, releaseExecutionByHolder, reserveExecution } from "./groups.ts";
 import { freshRunState, type Job } from "./job.ts";
 import { awaitEvidence } from "./launch-delivery.ts";
-import { launchProgram } from "./pane-launch.ts";
 import { killPane, sendToPane } from "./pane.ts";
+import { launchProgram } from "./pane-launch.ts";
 import { checkSourcePane } from "./resume-guard.ts";
 import type { WorkerRuntime } from "./runtime.ts";
 import { writeRunContext } from "./worker-context.ts";
@@ -188,21 +188,15 @@ export async function resumeAgyWorker(rt: WorkerRuntime, params: AgyResumeParams
 	   conversation that the resumed session named, because a resumed session
 	   restores the history of that conversation. */
 	const message = params.message?.trim() ?? "";
-	const failure = await launchProgram(
-		rt,
-		job,
-		rt.config.agyBin,
-		argv,
-		{
-			PATH: panePathWith(process.env.PATH, rt.config.agyBin),
-			WEZTERM_WORKER_RUN_ID: jobId,
-			WEZTERM_WORKER_URL: bridge.baseUrl,
-			WEZTERM_WORKER_TOKEN: bridge.token,
-			WEZTERM_WORKER_HANDOVER: handoverFile(job.sessionDir),
-			WEZTERM_WORKER_SESSION_DIR: job.sessionDir,
-			WEZTERM_WORKER_CONTRACT_FILE: contractFile,
-		},
-	);
+	const failure = await launchProgram(rt, job, rt.config.agyBin, argv, {
+		PATH: panePathWith(process.env.PATH, rt.config.agyBin),
+		WEZTERM_WORKER_RUN_ID: jobId,
+		WEZTERM_WORKER_URL: bridge.baseUrl,
+		WEZTERM_WORKER_TOKEN: bridge.token,
+		WEZTERM_WORKER_HANDOVER: handoverFile(job.sessionDir),
+		WEZTERM_WORKER_SESSION_DIR: job.sessionDir,
+		WEZTERM_WORKER_CONTRACT_FILE: contractFile,
+	});
 	if (failure) {
 		markUnused(db, attemptId, Date.now());
 		return failedResume(rt, db, job, failure);
@@ -223,7 +217,7 @@ export async function resumeAgyWorker(rt: WorkerRuntime, params: AgyResumeParams
 	}
 	const delivery = await awaitEvidence(job, proof, rt.deliveryBound);
 	if (!delivery.delivered) {
-		return failedResume(rt, db, job, delivery.error);
+		return failedResume(rt, db, job, delivery.error ?? "The resume proved nothing.");
 	}
 	rt.persist();
 	return job;

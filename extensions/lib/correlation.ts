@@ -71,7 +71,9 @@ export function workersOf(processes: ProcessRow[]): FoundWorker[] {
 	const seen = new Set<string>();
 	for (const process of processes) {
 		const ompJob = /omp(\.exe)?/i.test(process.commandLine) ? jobIdOfCommandLine(process.commandLine) : null;
-		const agyJob = /agy(\.exe)?/i.test(process.commandLine) ? agyJobIdOfCommandLine(process.commandLine) : null;
+		const agyJob = /agy(\.exe)?/i.test(process.commandLine)
+			? agyJobIdOfCommandLine(process.commandLine)
+			: null;
 		const jobId = ompJob ?? agyJob ?? nativeJobIdOfCommandLine(process.commandLine);
 		if (!jobId) continue;
 		if (seen.has(jobId)) continue;

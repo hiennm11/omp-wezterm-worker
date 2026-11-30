@@ -22,8 +22,8 @@
  */
 
 import { mkdirSync, writeFileSync } from "node:fs";
-import { writeAgySessionFiles } from "./agy-mod.ts";
 import { rememberConversation } from "./agy-conversation.ts";
+import { writeAgySessionFiles } from "./agy-mod.ts";
 import { applyAgyObservation, createAgyRunState } from "./agy-run-state.ts";
 import {
 	type AgyEffort,

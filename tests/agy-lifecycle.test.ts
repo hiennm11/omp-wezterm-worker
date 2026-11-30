@@ -62,7 +62,9 @@ test("a stop of an agy worker kills only the pane of that worker", async () => {
 		/* The pane list confirms the stop. The pane of the worker is gone
 		   and the pane of the user is still there. */
 		const listing = await fixture.rt.herdr(["pane", "list"]);
-		const ids = (JSON.parse(listing.stdout).result.panes as { pane_id: string }[]).map((pane) => pane.pane_id);
+		const ids = (JSON.parse(listing.stdout).result.panes as { pane_id: string }[]).map(
+			(pane) => pane.pane_id,
+		);
 		assert.ok(!ids.includes(job.paneId ?? ""), "the pane of the worker is still open");
 		assert.equal(ids.length, 1, "the stop closed a pane of the user");
 	} finally {
@@ -132,7 +134,11 @@ test("a cleanup of an agy worker keeps the dirty work and the native history", a
 
 		/* The dirty work stays. */
 		assert.equal(result.details.keptWorktree, worktreePath, "the cleanup removed the work of the worker");
-		assert.equal(existsSync(join(worktreePath, "dirty.txt")), true, "the cleanup removed the work of the worker");
+		assert.equal(
+			existsSync(join(worktreePath, "dirty.txt")),
+			true,
+			"the cleanup removed the work of the worker",
+		);
 		/* The native history stays. The cleanup removes the session directory
 		   of the run, and the history of the conversation sits outside it. */
 		assert.equal(existsSync(historyFile), true, "the cleanup removed the history of the conversation");

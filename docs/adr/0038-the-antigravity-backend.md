@@ -445,3 +445,72 @@ as ADR 0010 says.
 The program reports no token count. Every usage field of a worker of this
 backend stays missing, and the status shows the value `unknown`. The
 extension never writes a zero.
+
+## Amendment: the lifecycle of the worker of the Antigravity CLI
+
+Issue 258 gave the worker of this backend its whole lifecycle. The worker
+resumes, stops, cleans up, releases, takes over and survives a crash of its
+owner.
+
+The tests use the fake of the Antigravity CLI. The fake runs the real hook
+script and the real MCP server of the session, so every proof goes through
+the real code path. The tests are `tests/agy-resume.test.ts`,
+`tests/agy-lifecycle.test.ts` and `tests/agy-recovery.test.ts`.
+
+### The resume
+
+A resume starts the program with the flag `--conversation` and the id of the
+conversation of the source run. The program reports that id in the payload of
+the `SessionStart` hook, and the extension keeps it on the job of the run.
+
+The resume uses the same session directory, so the session loads the same
+hooks and the same MCP server. The resume sends no task.
+
+The proof of a resume with a follow-up message is the text of the message in
+the field `lastUserInput` of a hook of the session, as ADR 0030 and the fix of
+issue 263 require. A resume that proves nothing fails, and it reports no
+success.
+
+A resume without a follow-up message proves its delivery with the
+conversation that the resumed session named. A resumed session restores the
+history of that conversation, so it names it in the payload of the hook of
+the start.
+
+A resumed run keeps the backend and the history of its source run. The
+extension never resumes such a worker as a Claude Code worker.
+
+### The stop
+
+A stop kills only the pane of the selected worker. The pane list confirms
+the stop, as ADR 0010 says.
+
+### The cleanup
+
+A cleanup keeps the dirty work of the worker and the native history of the
+conversation, as ADR 0002, ADR 0010 and ADR 0036 say. The native history
+lives outside the session directory of the run, so the cleanup never removes
+it.
+
+### The release and the takeover
+
+A release keeps the worker running and gives the authority away, as ADR 0023
+says. A takeover starts a new bridge for the run, and the worker finds it
+through the handover file of the session directory.
+
+### The recovery
+
+The process table finds a live worker of this backend by the session
+directory in its command line, as `correlation.ts` does for the other
+backends. The launch of this backend passes the session directory with the
+flag `--add-dir`, and the name of the directory is the id of the run.
+
+A launch without a receipt never starts a second worker. The recovery finds
+the worker and it never sends the launch command again.
+
+### The worker that loses its pane
+
+A worker of this backend that loses its pane delivers its result, as ADR
+0013 says. The evidence of the result is the report file of the session
+directory and the cycle file of the session directory, because the worker
+writes no OMP transcript. A report of an older cycle never finishes newer
+work.

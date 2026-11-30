@@ -10,29 +10,18 @@
  */
 
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { test } from "node:test";
 
-import { markIssued, readAttempt, reserveAttempt } from "../extensions/lib/attempts.ts";
+import { markIssued, readAttempt } from "../extensions/lib/attempts.ts";
 import { agyJobIdOfCommandLine, workersOf } from "../extensions/lib/correlation.ts";
 import { findLiveWorkers } from "../extensions/lib/process-table.ts";
 import { reconcileAttempts } from "../extensions/lib/recovery.ts";
-import { createRuntime, type WorkerRuntime } from "../extensions/lib/runtime.ts";
 import { spawnAgyWorker } from "../extensions/lib/spawn-agy.ts";
 import { agyFixture, TASK } from "./agy-helpers.ts";
 
-/** A runtime with a database in a fresh directory. */
-function freshRuntime(): { rt: WorkerRuntime; dir: string } {
-	const dir = mkdtempSync(join(tmpdir(), "wt-agy-recovery-"));
-	const rt = createRuntime(async () => ({ code: 0, stdout: "", stderr: "" }));
-	rt.config.stateDir = dir;
-	return { rt, dir };
-}
-
 test("the job id of a worker of the Antigravity CLI comes from its session directory", () => {
-	const line = 'agy.EXE --add-dir "C:\\state\\sessions\\wz-agy1" --settings C:\\state\\sessions\\wz-agy1\\settings.json';
+	const line =
+		'agy.EXE --add-dir "C:\\state\\sessions\\wz-agy1" --settings C:\\state\\sessions\\wz-agy1\\settings.json';
 	assert.equal(agyJobIdOfCommandLine(line), "wz-agy1");
 });
 
