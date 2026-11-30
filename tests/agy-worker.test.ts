@@ -188,9 +188,10 @@ test("a report that arrives while a call waits for the person does not finish th
 		assert.ok(fake, "the program did not start");
 
 		/* A call of the program waits for the person. The hook of the tool
-		   use names the call and its id. */
+		   use names the call and its id. The call is not the report tool,
+		   because a call of the report tool opens no row. */
 		await fake.hook("PreToolUse", {
-			toolCall: { id: "call-1", name: "mcp_weztermworker_wezterm_worker_report" },
+			toolCall: { id: "call-1", name: "run_command" },
 		});
 		await fake.tool("wezterm_worker_report", { state: "completed", result: RESULT });
 		await flush();

@@ -9,6 +9,7 @@
  * native report never claims a zero that the native program did not report.
  */
 
+import { agyUsageReport } from "./agy-usage.ts";
 import { isUnimplementedBackend, readBackend } from "./backend.ts";
 import type { Job } from "./job.ts";
 import { type NativeTotals, nativeUsageTotals } from "./native-usage.ts";
@@ -103,6 +104,9 @@ export function requestUsageOf(
 	const reports = kept.map((id) => {
 		const job = jobs.get(id) as Job;
 		if (readBackend(job) === "omp" || isUnimplementedBackend(job)) return jobUsage(job);
+		/* The Antigravity CLI reports no token count, so every usage field
+		   of that worker stays missing. */
+		if (readBackend(job) === "agy") return agyUsageReport();
 		return nativeJobUsageReport(job, states.get(id) ?? null);
 	});
 	return combineReports(reports);

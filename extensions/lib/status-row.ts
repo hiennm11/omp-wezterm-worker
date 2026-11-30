@@ -8,6 +8,7 @@
  * implemented is history too. Neither run looks like a run of OMP.
  */
 
+import { agyUsageReport } from "./agy-usage.ts";
 import {
 	backendLabel,
 	isRemovedBackend,
@@ -101,12 +102,14 @@ export function statusRow(
 	/* A native worker reports its usage through its bridge. The OMP reader
 	   finds no transcript, so the native totals are the measured ones. A run
 	   of a backend that is not implemented has no bridge, so it uses the
-	   reading of OMP. The Antigravity CLI reports no token count, so its
-	   usage stays missing. */
+	   reading of OMP. The Antigravity CLI reports no token count, so every
+	   usage field of that run stays missing. */
 	const measured =
 		removed || unimplemented || backend === "omp"
 			? usage
-			: nativeJobUsageReport(j, rt.claudeStates.get(j.id) ?? null);
+			: backend === "agy"
+				? agyUsageReport()
+				: nativeJobUsageReport(j, rt.claudeStates.get(j.id) ?? null);
 	/* A restart cut the counts of a native run. The row says that the
 	   counts start at the restart. */
 	const restored = !removed && !unimplemented && isRestored(rt, j);

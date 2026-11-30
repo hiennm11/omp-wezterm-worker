@@ -59,6 +59,14 @@ export interface UsageReport {
 	totals: UsageTotals | null;
 	cost: number | null;
 	note: string | null;
+	/**
+	 * The names of the fields that the program did not report.
+	 *
+	 * A field that the program does not report stays missing. The list names
+	 * every missing field, so the status and the delivery can show the word
+	 * `unknown` for each one of them.
+	 */
+	missing?: string[];
 }
 
 /** The usage object of one model call, as OMP writes it. */
@@ -231,8 +239,18 @@ export function combineReports(reports: UsageReport[]): UsageReport {
 	const cost = totals.cost > 0 ? totals.cost : null;
 	const unknown = reports.filter((report) => report.state === "unknown").length;
 	const incomplete = reports.length - reports.filter((report) => report.state === "measured").length;
+	/* The names of the fields that a worker did not report travel with the
+	   report of the request. The status and the delivery show the word
+	   `unknown` for each one of them. */
+	const missing = [...new Set(reports.flatMap((report) => report.missing ?? []))];
 	if (unknown === reports.length) {
-		return { state: "unknown", totals: null, cost: null, note: "no worker reported usage" };
+		return {
+			state: "unknown",
+			totals: null,
+			cost: null,
+			note: "no worker reported usage",
+			...(missing.length > 0 ? { missing } : {}),
+		};
 	}
 	if (incomplete > 0) {
 		return {
@@ -240,6 +258,7 @@ export function combineReports(reports: UsageReport[]): UsageReport {
 			totals,
 			cost,
 			note: `${incomplete} of ${reports.length} workers have no complete usage data`,
+			...(missing.length > 0 ? { missing } : {}),
 		};
 	}
 	return { state: "measured", totals, cost, note: null };
@@ -248,6 +267,11 @@ export function combineReports(reports: UsageReport[]): UsageReport {
 /** The report as one line of text. */
 export function formatUsage(report: UsageReport): string {
 	if (report.state === "unknown" || !report.totals) {
+		/* A report that names its missing fields shows the word `unknown`
+		   for each one of them. The note names the reason for the gap. */
+		if (report.missing && report.missing.length > 0) {
+			return `${report.missing.join(" unknown, ")} unknown (${report.note ?? "no usage data"})`;
+		}
 		return `unknown (${report.note ?? "no usage data"})`;
 	}
 	const totals = report.totals;

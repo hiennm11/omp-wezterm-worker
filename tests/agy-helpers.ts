@@ -11,7 +11,7 @@ import { join } from "node:path";
 
 import { createRuntime, type WorkerRuntime } from "../extensions/lib/runtime.ts";
 import { type AgyFakeProcess, agyFake, envOfHerdrArgs, programArgvOf, startAgyFake } from "./agy-fake.ts";
-import { herdrFake } from "./herdr-fake.ts";
+import { type HerdrFakeOptions, herdrFake } from "./herdr-fake.ts";
 
 /** The time that the tests start at. */
 export const START = 1_000_000;
@@ -43,7 +43,7 @@ export function toolText(answer: unknown): string {
 }
 
 /** The options of the fixture of the tests. */
-export interface AgyFixtureOptions {
+export interface AgyFixtureOptions extends HerdrFakeOptions {
 	/**
 	 * The conversation that a resumed program reports.
 	 *
@@ -88,9 +88,14 @@ export interface AgyFixture {
 /**
  * A runtime whose Herdr starts the fake of the program.
  *
- * The fake of the program runs the hook of the session and the MCP server of
- * the session, so the proof of the delivery and the report of the worker go
- * through the real code path.
+ * The fake of the program runs the hook of the session and the MCP server
+ * of the session, so the proof of the delivery and the report of the worker
+ * go through the real code path.
+ *
+ * The options go to the fake of Herdr. The option `agentNotReady` makes the
+ * command `herdr agent start` answer with the error `agent_not_ready`, which
+ * is the answer of the real command when the program waits at the trust
+ * dialog.
  */
 export function agyFixture(dir?: string, options: AgyFixtureOptions = {}): AgyFixture {
 	const stateDir = dir ?? mkdtempSync(join(tmpdir(), "wt-agy-"));
@@ -130,7 +135,7 @@ export function agyFixture(dir?: string, options: AgyFixtureOptions = {}): AgyFi
 	rt.config.commsStandard = { mode: "off", minScore: 80 };
 	rt.paneRuntime = "herdr";
 	rt.deliveryBound = { intervalMs: 5, attempts: 40 };
-	const fake = herdrFake();
+	const fake = herdrFake(options);
 	let paneEnv: Record<string, string> = {};
 	rt.herdr = async (args) => {
 		if ((args[0] === "pane" && args[1] === "split") || (args[0] === "tab" && args[1] === "create")) {
@@ -138,16 +143,23 @@ export function agyFixture(dir?: string, options: AgyFixtureOptions = {}): AgyFi
 			if (options.conversation) paneEnv.AGY_FAKE_RESTORE_CONVERSATION = options.conversation;
 		}
 		if (args[0] === "agent" && args[1] === "start") {
-			const argv = programArgvOf(args);
-			argvs.push(argv);
-			const fakeProgram = agyFake({ dir: join(stateDir, "fake") });
-			const env = { ...paneEnv };
-			if (options.ignoreInputFrom !== undefined && running.length >= options.ignoreInputFrom) {
-				env.AGY_FAKE_IGNORE_INPUT = "1";
+			/* The fake of the program starts only when Herdr accepts the
+			   start. A refused start starts no program, so the test has no
+			   process to stop. */
+			const answer = fake.answer(args);
+			if (answer.code === 0) {
+				const argv = programArgvOf(args);
+				argvs.push(argv);
+				const fakeProgram = agyFake({ dir: join(stateDir, "fake") });
+				const env = { ...paneEnv };
+				if (options.ignoreInputFrom !== undefined && running.length >= options.ignoreInputFrom) {
+					env.AGY_FAKE_IGNORE_INPUT = "1";
+				}
+				const process_ = startAgyFake(fakeProgram, argv, env);
+				running.push(process_);
+				void process_.done;
 			}
-			const process_ = startAgyFake(fakeProgram, argv, env);
-			running.push(process_);
-			void process_.done;
+			return answer;
 		}
 		if (args[0] === "agent" && args[1] === "prompt") {
 			const text = args[3] ?? "";
@@ -176,7 +188,12 @@ export function agyFixture(dir?: string, options: AgyFixtureOptions = {}): AgyFi
 			await rt.herdr(["pane", "close", paneId]);
 		},
 		cleanup: async () => {
-			for (const program of running) program.stop();
+			/* The fake of the program ends with the test. Its MCP server
+			   ends with it too, so no process of the test stays alive. */
+			for (const program of running) {
+				program.stop();
+				await program.done;
+			}
 			for (const bridge of rt.bridges.values()) await bridge.close();
 			rt.closeDb();
 			rmSync(stateDir, { recursive: true, force: true });

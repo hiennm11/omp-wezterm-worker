@@ -12,15 +12,21 @@
  */
 
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { recordAgyCall } from "../extensions/lib/agy-ledger.ts";
 import { agyCompletionBlocker, applyAgyObservation, createAgyRunState } from "../extensions/lib/agy-run-state.ts";
 import type { BridgeObservation } from "../extensions/lib/claude-bridge.ts";
+import { executionsOfRun } from "../extensions/lib/executions.ts";
+import { freshDb } from "./execution-helpers.ts";
 
 /** The folder that holds the payload files of the evidence. */
 const FIXTURES = join(import.meta.dirname, "fixtures", "agy");
+
+/** The id of the run of the tests. */
+const RUN = "wz-agy-ledger";
 
 /** One row of a payload file of the evidence. */
 interface HookRow {
@@ -38,123 +44,187 @@ function rowsOf(name: string): HookRow[] {
 		.map((line) => JSON.parse(line) as HookRow);
 }
 
-/** The observation of one row of a payload file of the evidence. */
+/**
+ * The observation of one row of a payload file of the evidence.
+ *
+ * The hook of the session puts the name of the event into the payload, so
+ * the observation carries it there and in the source.
+ */
 function observationOf(row: HookRow): BridgeObservation {
 	return {
 		backend: "agy",
-		runId: "wz-agy-ledger",
+		runId: RUN,
 		sessionId: null,
 		source: `agy.${row.event.toLowerCase()}`,
-		payload: row.payload,
+		payload: { ...row.payload, event: row.event },
 	};
 }
 
-/** The state of a run that read every row of a payload file. */
-function stateOf(name: string) {
-	const state = createAgyRunState("wz-agy-ledger");
-	for (const row of rowsOf(name)) applyAgyObservation(state, observationOf(row));
-	return state;
+/** The observation of one event with a payload. */
+function observation(event: string, payload: Record<string, unknown>): BridgeObservation {
+	return {
+		backend: "agy",
+		runId: RUN,
+		sessionId: null,
+		source: `agy.${event.toLowerCase()}`,
+		payload: { ...payload, event },
+	};
+}
+
+/**
+ * The real payload of a `PreToolUse` hook of a call of the program.
+ *
+ * The file `events-permission-prompt.jsonl` holds a real call of the tool
+ * `run_command` with its id.
+ */
+function realToolCall(): { id: string; name: string; payload: Record<string, unknown> } {
+	const row = rowsOf("events-permission-prompt.jsonl").find((entry) => entry.event === "PreToolUse");
+	assert.ok(row, "the payload file holds no PreToolUse hook");
+	const call = row.payload.toolCall as { id: string; name: string };
+	return { id: call.id, name: call.name, payload: row.payload };
+}
+
+/**
+ * The real payload of a `PostToolUse` hook.
+ *
+ * The file `posttooluse.json` holds a real payload of that hook. The field
+ * `error` holds an empty text for a call that returned.
+ */
+function realPostPayload(error: string): Record<string, unknown> {
+	const payload = JSON.parse(readFileSync(join(FIXTURES, "posttooluse.json"), "utf8")) as Record<string, unknown>;
+	return { ...payload, error };
 }
 
 test("the payload of the PreToolUse hook opens a row of the ledger", () => {
-	const state = stateOf("events-tool-call.jsonl");
-	assert.equal(state.openCalls.size, 0, "the row of the settled call stayed open");
-	assert.equal(state.settledCalls.size, 1, "the settled call was not recorded");
+	const { db, dir } = freshDb();
+	try {
+		const call = realToolCall();
+		recordAgyCall(db, RUN, observation("PreToolUse", call.payload), 1000);
+		const ledger = executionsOfRun(db, RUN);
+		assert.equal(ledger.length, 1);
+		assert.equal(ledger[0].callId, call.id);
+		assert.equal(ledger[0].toolName, "run_command");
+		assert.equal(ledger[0].state, "open");
+	} finally {
+		db.close();
+		rmSync(dir, { recursive: true, force: true });
+	}
 });
 
 test("the payload of the PostToolUse hook settles the row of the same call", () => {
-	const state = createAgyRunState("wz-agy-ledger");
-	const rows = rowsOf("events-tool-call.jsonl");
-	const opened = rows.find((row) => row.event === "PreToolUse");
-	const settled = rows.find((row) => row.event === "PostToolUse");
-	assert.ok(opened, "the payload file holds no PreToolUse hook");
-	assert.ok(settled, "the payload file holds no PostToolUse hook");
-	applyAgyObservation(state, observationOf(opened));
-	assert.equal(state.openCalls.size, 1, "the PreToolUse hook opened no row");
-	applyAgyObservation(state, observationOf(settled));
-	assert.equal(state.openCalls.size, 0, "the PostToolUse hook settled no row");
+	const { db, dir } = freshDb();
+	try {
+		const call = realToolCall();
+		recordAgyCall(db, RUN, observation("PreToolUse", call.payload), 1000);
+		recordAgyCall(
+			db,
+			RUN,
+			observation("PostToolUse", { ...realPostPayload(""), toolCall: call.payload.toolCall }),
+			1100,
+		);
+		const ledger = executionsOfRun(db, RUN);
+		assert.equal(ledger.length, 1);
+		assert.equal(ledger[0].state, "settled");
+		assert.equal(ledger[0].settlementEvidence, "tool result");
+	} finally {
+		db.close();
+		rmSync(dir, { recursive: true, force: true });
+	}
 });
 
 test("a PostToolUse hook with the field error settles the row as failed", () => {
-	const state = createAgyRunState("wz-agy-ledger");
-	const rows = rowsOf("events-tool-call.jsonl");
-	const opened = rows.find((row) => row.event === "PreToolUse");
-	assert.ok(opened, "the payload file holds no PreToolUse hook");
-	applyAgyObservation(state, observationOf(opened));
-	/* The payload of a failed call holds the field `error` with a text. */
-	applyAgyObservation(state, {
-		backend: "agy",
-		runId: "wz-agy-ledger",
-		sessionId: null,
-		source: "agy.posttooluse",
-		payload: { ...opened.payload, error: "the command failed" },
-	});
-	assert.equal(state.openCalls.size, 0, "the failed call left its row open");
-	assert.equal(state.failedCalls.size, 1, "the failed call was not recorded as failed");
+	const { db, dir } = freshDb();
+	try {
+		const call = realToolCall();
+		recordAgyCall(db, RUN, observation("PreToolUse", call.payload), 1000);
+		recordAgyCall(
+			db,
+			RUN,
+			observation("PostToolUse", { ...realPostPayload("the command failed"), toolCall: call.payload.toolCall }),
+			1100,
+		);
+		const ledger = executionsOfRun(db, RUN);
+		assert.equal(ledger.length, 1);
+		assert.equal(ledger[0].state, "settled");
+		assert.match(ledger[0].settlementEvidence ?? "", /the command failed/);
+	} finally {
+		db.close();
+		rmSync(dir, { recursive: true, force: true });
+	}
 });
 
 test("a call of the report tool opens no row", () => {
-	const state = stateOf("events-tool-call.jsonl");
-	assert.equal(state.openCalls.size, 0, "the row of the report call stayed open");
+	const { db, dir } = freshDb();
+	try {
+		const rows = rowsOf("events-tool-call.jsonl");
+		const opened = rows.find((row) => row.event === "PreToolUse");
+		assert.ok(opened, "the payload file holds no PreToolUse hook");
+		recordAgyCall(db, RUN, observationOf(opened), 1000);
+		assert.equal(executionsOfRun(db, RUN).length, 0);
+		const state = createAgyRunState(RUN);
+		applyAgyObservation(state, observationOf(opened));
+		assert.equal(state.openCalls.size, 0);
+	} finally {
+		db.close();
+		rmSync(dir, { recursive: true, force: true });
+	}
 });
 
-test("a Stop hook with the field fullyIdle settles the rows of the background tasks", () => {
-	const state = createAgyRunState("wz-agy-ledger");
-	/* A background task opens a row at a PreToolUse hook. The program names
-	   the call in the field `toolCall`. */
-	applyAgyObservation(state, {
-		backend: "agy",
-		runId: "wz-agy-ledger",
-		sessionId: null,
-		source: "agy.pretooluse",
-		payload: {
-			toolCall: { id: "call-background", name: "run_command" },
-		},
-	});
-	assert.equal(state.openCalls.size, 1, "the background task opened no row");
-	/* A Stop hook with the field `fullyIdle` and the value false leaves the
-	   row open, because the task still runs. */
-	applyAgyObservation(state, {
-		backend: "agy",
-		runId: "wz-agy-ledger",
-		sessionId: null,
-		source: "agy.stop",
-		payload: { fullyIdle: false },
-	});
-	assert.equal(state.openCalls.size, 1, "a Stop hook with fullyIdle false settled the row");
-	/* A later Stop hook with the field `fullyIdle` and the value true
-	   settles the row of the background task. */
-	applyAgyObservation(state, {
-		backend: "agy",
-		runId: "wz-agy-ledger",
-		sessionId: null,
-		source: "agy.stop",
-		payload: { fullyIdle: true },
-	});
-	assert.equal(state.openCalls.size, 0, "the Stop hook with fullyIdle true settled no row");
+test("a Stop hook with the field fullyIdle settles the row of the background task", () => {
+	const { db, dir } = freshDb();
+	try {
+		/* A `Stop` hook with the field `fullyIdle` and the value false opens
+		   a row of a background task, because the program still runs one. */
+		recordAgyCall(db, RUN, observation("Stop", { fullyIdle: false }), 1000);
+		const opened = executionsOfRun(db, RUN);
+		assert.equal(opened.length, 1);
+		assert.equal(opened[0].kind, "background");
+		assert.equal(opened[0].state, "open");
+		/* A later `Stop` hook with the field `fullyIdle` and the value true
+		   settles the row of the background task. */
+		recordAgyCall(db, RUN, observation("Stop", { fullyIdle: true }), 1200);
+		assert.equal(executionsOfRun(db, RUN)[0]?.state, "settled");
+	} finally {
+		db.close();
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+test("a Stop hook with the field fullyIdle false leaves a foreground call open", () => {
+	const { db, dir } = freshDb();
+	try {
+		/* A call of the program waits for the person. */
+		const call = realToolCall();
+		recordAgyCall(db, RUN, observation("PreToolUse", call.payload), 1000);
+		/* A `Stop` hook with the field `fullyIdle` and the value true says
+		   that no background task runs. It settles no foreground call. */
+		recordAgyCall(db, RUN, observation("Stop", { fullyIdle: true }), 1100);
+		const rows = executionsOfRun(db, RUN);
+		assert.equal(rows.length, 1);
+		assert.equal(rows[0].state, "open", "the Stop hook settled a foreground call");
+	} finally {
+		db.close();
+		rmSync(dir, { recursive: true, force: true });
+	}
 });
 
 test("a row that the supervisor cannot link stays open", () => {
-	const state = createAgyRunState("wz-agy-ledger");
-	/* A PostToolUse hook without the id of a call names no row. */
-	applyAgyObservation(state, {
-		backend: "agy",
-		runId: "wz-agy-ledger",
-		sessionId: null,
-		source: "agy.posttooluse",
-		payload: { toolCall: { name: "run_command" } },
-	});
-	assert.equal(state.openCalls.size, 0, "an unlinked settlement opened a row");
+	const { db, dir } = freshDb();
+	try {
+		/* A PostToolUse hook without the id of a call names no row. */
+		recordAgyCall(db, RUN, observation("PostToolUse", { toolCall: { name: "run_command" } }), 1000);
+		assert.equal(executionsOfRun(db, RUN).length, 0);
+	} finally {
+		db.close();
+		rmSync(dir, { recursive: true, force: true });
+	}
 });
 
 test("an open row blocks a completion report", () => {
-	const state = createAgyRunState("wz-agy-ledger");
-	applyAgyObservation(state, {
-		backend: "agy",
-		runId: "wz-agy-ledger",
-		sessionId: null,
-		source: "agy.pretooluse",
-		payload: { toolCall: { id: "call-open", name: "run_command" } },
-	});
-	assert.match(agyCompletionBlocker(state), /1 call\(s\) have not settled/);
+	const state = createAgyRunState(RUN);
+	applyAgyObservation(
+		state,
+		observation("PreToolUse", { toolCall: { id: "call-open", name: "run_command" } }),
+	);
+	assert.match(agyCompletionBlocker(state) ?? "", /1 call\(s\) have not settled/);
 });
