@@ -23,9 +23,9 @@
 
 import { mkdirSync, writeFileSync } from "node:fs";
 import { rememberConversation } from "./agy-conversation.ts";
-import { observeAgy } from "./agy-ledger.ts";
+import { agyLedgerWriter } from "./agy-ledger.ts";
 import { writeAgySessionFiles } from "./agy-mod.ts";
-import { createAgyRunState } from "./agy-run-state.ts";
+import { applyAgyObservation, createAgyRunState } from "./agy-run-state.ts";
 import {
 	type AgyEffort,
 	agyArgv,
@@ -178,13 +178,15 @@ export async function spawnAgyWorker(rt: WorkerRuntime, params: AgySpawnParams):
 	}
 
 	/* The bridge holds the observations of the run and the commands of the
-	   owner. It binds to the loopback interface with a random token. */
-	const state = createAgyRunState(jobId);
+	   owner. It binds to the loopback interface with a random token. The
+	   state of the run writes the evidence of every observation into the
+	   ledger of the run. */
+	const state = createAgyRunState(jobId, agyLedgerWriter(rt, jobId));
 	rt.agyStates.set(jobId, state);
 	const bridge = await startBridge(
 		jobId,
 		(observation) => {
-			observeAgy(rt, state, jobId, observation);
+			applyAgyObservation(state, observation);
 			/* The program names its conversation in the payload of the hook
 			   of the start. The id names the history of the run, so a resume
 			   can restore it. */

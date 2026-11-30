@@ -546,6 +546,12 @@ an open row blocks a completion report, as ADR 0010 says.
 The ledger of the run lives in the database, so the rows survive a restart
 of the owner.
 
+The state of the run carries the writer of the ledger. The function
+`createAgyRunState` takes that writer as its second argument. A run that
+starts through `spawnAgyWorker` gets the writer of its run. A run that a
+restart restores must get the same writer, so the observations of the
+restored run settle its ledger.
+
 Evidence: the payload files `events-tool-call.jsonl`,
 `events-permission-prompt.jsonl`, `posttooluse.json` and `pretooluse.json`.
 The test is `tests/agy-ledger.test.ts`.
