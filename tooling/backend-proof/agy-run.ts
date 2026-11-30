@@ -13,7 +13,7 @@ import { changedFiles, protectedHashes } from "./agy-home.ts";
 import type { AgyContext } from "./agy-scenarios.ts";
 import { runContract, runIdentity, runReport, runScope } from "./agy-scenarios.ts";
 import { runArgv } from "./agy-scenarios-argv.ts";
-import { type AgyPaneContext, runPermission, runSteering, runUsage } from "./agy-scenarios-pane.ts";
+import { type AgyPaneContext, runPermission, runUsage } from "./agy-scenarios-pane.ts";
 import {
 	type AgyPrintContext,
 	runExecution,
@@ -22,6 +22,7 @@ import {
 	runResume,
 } from "./agy-scenarios-print.ts";
 import { runStartupBlock } from "./agy-scenarios-startup.ts";
+import { runSteering } from "./agy-scenarios-steering.ts";
 import type { EvidenceStore } from "./evidence.ts";
 import type { ScenarioOutcome } from "./scenarios.ts";
 import type { ProofArgs } from "./shared.ts";
@@ -72,7 +73,7 @@ export async function runAgyProof(options: AgyProofOptions): Promise<ProofOutcom
 		await run("report", () => runReport(context));
 		await run("identity", () => runIdentity(context));
 		await run("prompt-delivery", () => runPromptDelivery(printContext));
-		await run("steering", () => runSteering(paneContext));
+		await run("steering", () => runSteering(printContext));
 		await run("startup-block", () => runStartupBlock(paneContext));
 		await run("permission", () => runPermission(paneContext));
 		await run("execution", () => runExecution(printContext));

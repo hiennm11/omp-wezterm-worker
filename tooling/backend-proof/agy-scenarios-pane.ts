@@ -12,8 +12,8 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { ScenarioObservation } from "./agy.ts";
-import { makeAgyFixture, writeAskHook, writeHooks } from "./agy-fixture.ts";
-import { outcome, readEvents } from "./agy-scenarios.ts";
+import { makeAgyFixture, writeAskHook } from "./agy-fixture.ts";
+import { outcome } from "./agy-scenarios.ts";
 
 /** The text of the trust dialog of Antigravity CLI. */
 const TRUST_MARKER = "Do you trust the contents of this project?";
@@ -147,58 +147,6 @@ export async function runPermission(context: AgyPaneContext): Promise<ScenarioOu
 				detail: asked
 					? "the pane holds a permission prompt of the tool call"
 					: "the pane holds no permission prompt",
-			},
-		];
-		return outcome(context.scenario, observations, observations.map((o) => o.detail).join("; "));
-	} finally {
-		await closePane(started.paneId);
-	}
-}
-
-/**
- * The scenario of the steering.
- *
- * The scenario checks that a `Stop` hook with the decision `continue` keeps
- * the session going and that the field `continuationActive` shows it.
- */
-export async function runSteering(context: AgyPaneContext): Promise<ScenarioOutcome> {
-	const fixture = await makeAgyFixture();
-	writeHooks(fixture.custom, fixture.scripts);
-	const settings = writeTrustSettings(fixture.work);
-	const started = await startTui(fixture.work, settings, [], fixture.custom);
-	if (!started.paneId) {
-		return {
-			scenario: context.scenario,
-			verdict: "unavailable",
-			detail: "the proof could not open a pane of Herdr",
-		};
-	}
-	try {
-		await wait(8000);
-		await promptAgent(started.name, "Say OK.");
-		await wait(20000);
-		const text = await paneText(started.paneId, 60);
-		context.evidence.observe(context.scenario, "steering.pane", {
-			paneId: started.paneId,
-			text: text.slice(-1200),
-		});
-		const events = readEvents(fixture.eventLog);
-		const stop = events.find((event) => event.event === "Stop");
-		const continuationActive = stop?.payload.continuationActive;
-		context.evidence.observe(context.scenario, "steering.stop", {
-			stop: stop?.payload ?? null,
-		});
-		const observations: ScenarioObservation[] = [
-			{
-				ok: typeof continuationActive === "boolean",
-				detail:
-					typeof continuationActive === "boolean"
-						? `the Stop hook held the field continuationActive with the value ${continuationActive}`
-						: "the Stop hook held no field continuationActive",
-			},
-			{
-				ok: Boolean(stop),
-				detail: stop ? "the Stop hook ran at the end of the turn" : "the Stop hook never ran",
 			},
 		];
 		return outcome(context.scenario, observations, observations.map((o) => o.detail).join("; "));
