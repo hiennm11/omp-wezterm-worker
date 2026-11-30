@@ -17,7 +17,11 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { recordAgyCall } from "../extensions/lib/agy-ledger.ts";
-import { agyCompletionBlocker, applyAgyObservation, createAgyRunState } from "../extensions/lib/agy-run-state.ts";
+import {
+	agyCompletionBlocker,
+	applyAgyObservation,
+	createAgyRunState,
+} from "../extensions/lib/agy-run-state.ts";
 import type { BridgeObservation } from "../extensions/lib/claude-bridge.ts";
 import { executionsOfRun } from "../extensions/lib/executions.ts";
 import { freshDb } from "./execution-helpers.ts";
@@ -91,7 +95,10 @@ function realToolCall(): { id: string; name: string; payload: Record<string, unk
  * `error` holds an empty text for a call that returned.
  */
 function realPostPayload(error: string): Record<string, unknown> {
-	const payload = JSON.parse(readFileSync(join(FIXTURES, "posttooluse.json"), "utf8")) as Record<string, unknown>;
+	const payload = JSON.parse(readFileSync(join(FIXTURES, "posttooluse.json"), "utf8")) as Record<
+		string,
+		unknown
+	>;
 	return { ...payload, error };
 }
 
@@ -140,7 +147,10 @@ test("a PostToolUse hook with the field error settles the row as failed", () => 
 		recordAgyCall(
 			db,
 			RUN,
-			observation("PostToolUse", { ...realPostPayload("the command failed"), toolCall: call.payload.toolCall }),
+			observation("PostToolUse", {
+				...realPostPayload("the command failed"),
+				toolCall: call.payload.toolCall,
+			}),
 			1100,
 		);
 		const ledger = executionsOfRun(db, RUN);

@@ -630,6 +630,34 @@ raises no event for it, because the extension cannot see the prompt. The
 extension never answers the prompt.
 _Avoid_: Permission request, trust dialog
 
+**Row of the ledger of the Antigravity CLI**:
+One call of a worker of the Antigravity CLI. The `PreToolUse` hook opens the
+row. The `PostToolUse` hook settles the row of the same call. A
+`PostToolUse` hook with the field `error` settles the row as failed. A call
+of the report tool opens no row. An open row blocks a completion report.
+_Avoid_: Call, execution row, background job
+
+**Background task of the Antigravity CLI**:
+A command of a worker of the Antigravity CLI that outlives its turn. The
+program names it with a `Stop` hook that holds the field `fullyIdle` and the
+value false. A later `Stop` hook with the value true settles the row of the
+task.
+_Avoid_: Background job, background call, native background task
+
+**Startup block of the Antigravity CLI**:
+A worker of the Antigravity CLI that waits at the trust dialog of the
+program. The error `agent_not_ready` of the command `herdr agent start` and a
+missing `SessionStart` hook prove the block. A later `SessionStart` hook
+resolves it. The extension never answers the dialog.
+_Avoid_: Trust dialog, startup block of Claude Code
+
+**Usage of the Antigravity CLI**:
+The token counts of a worker of the Antigravity CLI. The program reports no
+count in its TUI, so every field stays missing. The status tool and the
+delivery show the word `unknown` for each missing field. The extension never
+writes a zero.
+_Avoid_: Measured usage, usage report
+
 ## Eval terms
 
 **Experiment**:

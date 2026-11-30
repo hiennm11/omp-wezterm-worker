@@ -16,11 +16,12 @@ import { test } from "node:test";
 
 import { monitorAgyJob } from "../extensions/lib/agy-monitor.ts";
 import { agyUsageReport } from "../extensions/lib/agy-usage.ts";
+import { createDeliver } from "../extensions/lib/deliver.ts";
 import { pendingEvents } from "../extensions/lib/events.ts";
 import { spawnAgyWorker } from "../extensions/lib/spawn-agy.ts";
 import { statusRow } from "../extensions/lib/status-row.ts";
 import { formatUsage } from "../extensions/lib/usage.ts";
-import { agyFixture, flush, TASK } from "./agy-helpers.ts";
+import { agyFixture, fakeClock, flush, TASK } from "./agy-helpers.ts";
 
 /** The text of a result of a worker that finishes its task. */
 const RESULT = "The file holds the text BASELINE.";
@@ -48,7 +49,11 @@ test("a later SessionStart hook resolves the startup block", async () => {
 	try {
 		const job = await spawnAgyWorker(fixture.rt, { jobId: "wz-agy-resolve", task: TASK, cwd: fixture.dir });
 		assert.equal(job.status, "running", job.error ?? "the spawn was refused");
-		assert.equal(pendingEvents(fixture.rt.openDb()).length, 1, "the run raised no event for the startup block");
+		assert.equal(
+			pendingEvents(fixture.rt.openDb()).length,
+			1,
+			"the run raised no event for the startup block",
+		);
 
 		/* The person answered the trust dialog of the program. The session
 		   started, so the hook of the start of the session ran. */
@@ -74,7 +79,15 @@ test("every usage field of an agy worker stays missing", () => {
 	assert.equal(report.state, "unknown");
 	assert.equal(report.totals, null, "the report of the usage holds totals");
 	assert.equal(report.cost, null, "the report of the usage holds a cost");
-	assert.deepEqual(report.missing, ["input", "output", "cacheRead", "cacheWrite", "reasoning", "total", "cost"]);
+	assert.deepEqual(report.missing, [
+		"input",
+		"output",
+		"cacheRead",
+		"cacheWrite",
+		"reasoning",
+		"total",
+		"cost",
+	]);
 });
 
 test("the status tool shows the word unknown for every missing usage field", async () => {
@@ -98,7 +111,16 @@ test("the delivery shows the word unknown for every missing usage field", async 
 	try {
 		const job = await spawnAgyWorker(fixture.rt, { jobId: "wz-agy-deliver", task: TASK, cwd: fixture.dir });
 		assert.equal(job.status, "running", job.error ?? "the spawn was refused");
-		const text = formatUsage(agyUsageReport());
+		/* The delivery goes through the real path of the extension. The text
+		   that reaches the main session must name every missing field. */
+		const delivered: string[] = [];
+		fixture.rt.sendToMainSession = (text) => {
+			delivered.push(text);
+			return "sendUserMessage";
+		};
+		createDeliver(fixture.rt)(job);
+		assert.equal(delivered.length, 1, "the delivery reached no main session");
+		const text = delivered[0];
 		for (const field of ["input", "output", "cacheRead", "cacheWrite", "reasoning", "total", "cost"]) {
 			assert.match(text, new RegExp(`${field} unknown`), `the delivery hides the field ${field}`);
 		}
@@ -122,6 +144,40 @@ test("the result of a worker of the Antigravity CLI reaches the owner", async ()
 		await flush();
 		assert.equal(job.status, "completed", job.error ?? "the worker did not finish");
 		assert.equal(job.result, RESULT);
+	} finally {
+		await fixture.cleanup();
+	}
+});
+
+test("the last hook observation is the sign of activity of an agy worker", async () => {
+	const fixture = agyFixture();
+	try {
+		const job = await spawnAgyWorker(fixture.rt, { jobId: "wz-agy-idle", task: TASK, cwd: fixture.dir });
+		assert.equal(job.status, "running", job.error ?? "the spawn was refused");
+		const fake = fixture.program();
+		assert.ok(fake, "the program did not start");
+		const clock = fakeClock();
+		try {
+			/* The worker writes no OMP transcript, so a hook observation is
+			   the only sign of activity. */
+			await fake.hook("PreInvocation", { lastUserInput: "Carry on." });
+			await flush();
+			monitorAgyJob(fixture.rt, job, () => undefined);
+			fixture.tick();
+			const afterHook = job.lastActivityAt;
+			assert.ok(afterHook > 0, "the hook observation gave no sign of activity");
+
+			/* The clock moves past the idle deadline, but a hook observation
+			   keeps the worker alive. */
+			clock.advance(120_000);
+			await fake.hook("PreInvocation", { lastUserInput: "Carry on." });
+			await flush();
+			fixture.tick();
+			assert.equal(job.status, "running", "the idle deadline stopped a worker that keeps working");
+			assert.ok(job.lastActivityAt > afterHook, "the hook observation changed no sign of activity");
+		} finally {
+			clock.restore();
+		}
 	} finally {
 		await fixture.cleanup();
 	}
