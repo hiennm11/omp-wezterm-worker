@@ -5,6 +5,16 @@ description: Use when driving an OMP session from a Herdr pane on Windows, or wh
 
 # Herdr + OMP pane operations (Windows)
 
+## The main session delegates
+
+The main session is the orchestrator. When this skill is loaded, the main session must not change code and must not do the work itself.
+
+- Give each change to a worker with the spawn tool. Use the template in `task-template.md`.
+- The main session can read files, grill the user, write the task text, check the report of a worker and run the checks.
+- Do not edit a file, write a file or run a command that changes the repository. A worker does that work.
+- The exception: the user confirms in the current conversation that the main session can do the work itself. Ask the user before you start. A past confirmation does not apply to a new task.
+- A refusal of the spawn tool is not a confirmation. Fix the task text and spawn again.
+
 ## Acknowledging a worker result
 
 A result needs acknowledgement after it is read. A stale no-action event expires after 24 hours by default. Set `eventExpiryMs` in the config file to change the limit, or set `0` to disable expiry. The current task owner closes the event when it loads the task. Results and events that need a decision stay pending. The system records `expired` and keeps the event row.
@@ -719,3 +729,5 @@ The extension scores the `task` of a spawn, the `message` of a steer and the `re
 - In mode `enforce`, the tool refuses a low score and lists the findings. Rewrite the text and send it again.
 - The check starts the checker of the ste100 skill. The setting `ste100Skill` names the folder of the skill. The default is `~/.claude/skills/ste100`.
 - A machine without the skill gives the verdict `skipped`. The reply names the skill and its folder. The tool never refuses a text then.
+- Write each task with the template in `task-template.md`. The task needs a heading `Target` and a heading `Acceptance`. In mode `enforce`, the spawn refuses a task without them. In mode `warn`, the reply names them.
+- Do not set `timeoutMs` on the spawn call. The configured value applies.

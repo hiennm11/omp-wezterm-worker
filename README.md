@@ -38,6 +38,10 @@ writes a default config to `~/.omp/agent/wezterm-worker.json`, and installs the
 companion skill to `~/.omp/agent/skills/wezterm-omp-pane-ops/SKILL.md`. Start a
 new OMP session and the tools are live.
 
+The skill makes the main session an orchestrator. While the skill is loaded, the main
+session gives each change to a worker. It does the work itself only when the user
+confirms it for the current task.
+
 > **Run the scripts from Git Bash, not WSL.** Under WSL, `omp` on PATH is the
 > Linux build and the script would modify the wrong OMP installation. The
 > scripts detect this and refuse to run.
@@ -233,7 +237,7 @@ Then keep working; the result arrives on its own.
 | `advisor` | boolean | Optional. Set `true` to run the worker with the advisor runtime of OMP. The advisor reviews each turn of the worker and injects notes. An OMP worker only. The default is off. |
 | `placement` | `"tab"` \| `"split"` | `tab` opens a new tab in the workspace of the main session and is the default; `split` splits the pane of the main session. |
 | `isolated` | boolean | Run in a dedicated `git worktree` so parallel workers never edit the same checkout. |
-| `timeoutMs` | number | Deadline for this worker. `0` means **no deadline**. Defaults to the configured `timeoutMs` (30 min). |
+| `timeoutMs` | number | Deadline for this worker. Omit it: the configured `timeoutMs` applies. `0` means **no deadline**. A value here replaces the configured value for this worker only. |
 | `closePaneOnFinish` | boolean | Close the worker's pane when it finishes. Defaults to the config value (`true`). Set `false` to leave the pane open for inspection. |
 | `facts` | string[] | Optional keys of the promoted facts that the worker receives. The spawn writes their texts into the snapshot of the worker. The spawn refuses the whole call when a key does not exist, when a key is retracted, or when the texts hold more than 16000 characters. |
 
@@ -303,6 +307,7 @@ keeps making progress in the middle of a task.
 
 - `timeoutMs: 0` on the spawn call removes the deadline entirely.
 - The configured default is 30 minutes (`timeoutMs` in the config file).
+- Do not set `timeoutMs` on a spawn call for a normal task. The configured value applies.
 - `idleTimeoutMs` (config file, default `0` = disabled) is a separate safety
   net: it fails a worker that produced no transcript activity for that long.
   A worker that thinks or waits for a slow tool still writes to its
@@ -569,6 +574,18 @@ The setting `ste100Skill` names the folder of the skill. The default is
 folder of the user. A machine without the skill has no checker. The check then
 gives the verdict `skipped`, and the reply names the skill and its folder.
 The enforce mode never refuses a text when the checker does not run.
+
+### The shape of a task
+
+The spawn also checks the shape of the `task` text. A task needs a Markdown heading
+named `Target` and a Markdown heading named `Acceptance`. The check ignores case and
+heading level. A word inside a sentence does not count. The check does not judge the
+content of the sections. The template is `skills/wezterm-omp-pane-ops/task-template.md`.
+
+The shape check follows `commsStandard.mode`. The mode `off` skips it. The mode `warn`
+adds the missing sections to the reply. The mode `enforce` refuses the spawn with
+`details.refused` set to `taskShape`. The steer, the resume and the report do not run
+the shape check.
 
 ## Worker lifecycle
 
@@ -1183,6 +1200,7 @@ omp-wezterm-worker/
 │   │   ├── role.ts              the role of a process, main or worker
 │   │   ├── bootstrap-prompt.ts  the reporting contract of a worker
 │   │   ├── comms-check.ts       the communication check of the exchanged text
+│   │   ├── task-shape.ts        the sections that a task text needs
 │   │   ├── worker-context.ts    the run context of a worker
 │   │   └── worker-bootstrap.ts  the tools of a worker process
 │   ├── claude-mod/              the session-scoped mod of a Claude Code worker
@@ -1220,7 +1238,8 @@ omp-wezterm-worker/
 │   └── mixed-mutation.ts         the mutation check of the tests of the mixed backends
 ├── skills/
 │   └── wezterm-omp-pane-ops/
-│       └── SKILL.md             operating knowledge for the model
+│       ├── SKILL.md             operating knowledge for the model
+│       └── task-template.md     the template of a task text
 ├── tooling/
 │   ├── ste100-docs.ts           the document check of the skill
 │   ├── trial.ts                 the Windows trial runner
@@ -1286,6 +1305,7 @@ omp-wezterm-worker/
 │   ├── architecture.test.ts     the size, import and runtime rules
 │   ├── ste100-docs.test.ts      the document check of the skill
 │   ├── comms-check.test.ts      the communication check of the skill
+│   ├── task-shape.test.ts       the sections that a task text needs
 │   ├── trial-report.test.ts     the text of the Windows trial report
 │   ├── trial-paths.test.ts      the paths that the report hides
 │   ├── registration.test.ts     the tools that the extension registers
@@ -1470,6 +1490,7 @@ breaks a test.
 | `nested.integration.test.ts` | A real worker cannot launch a worker and opens no pane. A second spawn is refused while one worker is active. |
 | `ste100-docs.test.ts` | The document check gives every document and the reporting contract to the checker of the skill. The check fails with the code 2 when the skill is not built. |
 | `comms-check.test.ts` | A text that scores 80 or more passes. A low score warns in the warn mode and fails in the enforce mode. The checker runs with node on a file that holds the text. A missing skill gives the verdict skipped with a note. A Vietnamese text, a short text and the off mode never start the checker. |
+| `task-shape.test.ts` | A heading of any level and any case names a section. A section inside a sentence does not count. The enforce mode refuses a task without Acceptance before a pane opens. The warn mode only warns. |
 | `claude-argv.test.ts` | A new Claude Code worker and a resumed one both get the path of the contract file. The contract never goes into the argv as text. The argv holds no prompt. The task prompt names the task file and holds no line break. |
 | `claude-contract-file.test.ts` | The contract file holds the reporting contract and the same bytes for every run. A spawn on Herdr gives the program the path of the contract file. A spawn on Herdr starts Claude bare, then sends the one-line task prompt through the agent prompt. A resume writes its own contract file. |
 | `launch-delivery.test.ts` | The default bound waits 1000 ms and polls 30 times. A session file that the send created is the evidence. A transcript that grew past the size of the baseline is the evidence. A transcript of the size of the baseline is no evidence. The action waits before the bound and sends one Enter at the bound. The action fails after the Enter and the bound. The wait sends one Enter and returns when the worker took the task. The wait fails when the worker never took the task. The wait sends no Enter when the worker took the task at once. |
