@@ -7,7 +7,7 @@
  */
 
 import { controlRefusal } from "./authority.ts";
-import { isRemovedBackend } from "./backend.ts";
+import { isRemovedBackend, isUnimplementedBackend, unimplementedRunStatus } from "./backend.ts";
 import type { LifecycleDb } from "./db.ts";
 import type { Job, JobStatus } from "./job.ts";
 import { taskKey } from "./owner.ts";
@@ -98,7 +98,8 @@ function writeRun(db: LifecycleDb, job: Job): void {
  * again, so it is history.
  *
  * A run of the removed backend is always history. The extension can no
- * longer attach to it, so it never becomes alive.
+ * longer attach to it, so it never becomes alive. A run of a backend that is
+ * not implemented is history too, because no launch of it exists.
  */
 export function loadRuns(db: LifecycleDb): RunRows {
 	const rows = db.handle.prepare("SELECT id, status, payload FROM runs ORDER BY created_at").all() as Array<{
@@ -114,9 +115,12 @@ export function loadRuns(db: LifecycleDb): RunRows {
 		/* A run of the removed backend never runs again. The status becomes
 		   the status of an ended run, so the status tool lists it as history. */
 		job.status = removedRunStatus(job);
+		/* A run of a backend that is not implemented never runs again. */
+		job.status = unimplementedRunStatus(job);
 		const active = job.status === "running" || job.status === "queued";
-		if (active && job.paneId !== null && !isRemovedBackend(job)) alive.push(job);
-		else finished.push(job);
+		if (active && job.paneId !== null && !isRemovedBackend(job) && !isUnimplementedBackend(job)) {
+			alive.push(job);
+		} else finished.push(job);
 	}
 	return { alive, finished };
 }

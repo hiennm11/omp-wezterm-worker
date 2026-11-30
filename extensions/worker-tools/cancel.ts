@@ -3,6 +3,7 @@
  */
 
 import { controlRefusal, refusalDetails } from "../lib/authority.ts";
+import { unimplementedRunRefusal } from "../lib/backend.ts";
 import type { ToolCtx } from "../lib/host.ts";
 import { isActive } from "../lib/job.ts";
 import { cancelJob } from "../lib/lifecycle.ts";
@@ -40,6 +41,12 @@ export function registerCancelTool({ pi, rt }: ToolDeps): void {
 			   before the reach into the pane. */
 			const removed = removedBackendRefusal(job);
 			if (removed) return reply(removed, { workerId: job.id, refused: "removedBackend" }, true);
+			/* A run of a backend that is not implemented never cancels. The
+			   refusal comes before the reach into the pane. */
+			const unimplemented = unimplementedRunRefusal(job);
+			if (unimplemented) {
+				return reply(unimplemented, { workerId: job.id, refused: "backend" }, true);
+			}
 			if (!isActive(job)) {
 				return reply(`Worker ${job.id} is already ${job.status}.`, { workerId: job.id, status: job.status });
 			}

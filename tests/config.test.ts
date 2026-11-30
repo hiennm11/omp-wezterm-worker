@@ -18,6 +18,7 @@ test("a missing config file leaves the defaults", () => {
 	const cfg = loadConfig(join(tmpdir(), `no-such-config-${Date.now()}.json`), {});
 	assert.equal(cfg.ompBin, DEFAULT_CONFIG.ompBin);
 	assert.equal(cfg.herdrBin, DEFAULT_CONFIG.herdrBin);
+	assert.equal(cfg.agyBin, DEFAULT_CONFIG.agyBin);
 	assert.equal(cfg.placement, DEFAULT_CONFIG.placement);
 	assert.equal(cfg.closePaneOnFinish, DEFAULT_CONFIG.closePaneOnFinish);
 });
@@ -26,6 +27,7 @@ test("the file overrides the defaults", () => {
 	const file = configFile({
 		ompBin: "/opt/omp",
 		herdrBin: "/opt/herdr",
+		agyBin: "/opt/agy",
 		placement: "tab",
 		stateDir: "/tmp/state",
 		defaultCwd: "/tmp/work",
@@ -42,6 +44,7 @@ test("the file overrides the defaults", () => {
 	const cfg = loadConfig(file, {});
 	assert.equal(cfg.ompBin, "/opt/omp");
 	assert.equal(cfg.herdrBin, "/opt/herdr");
+	assert.equal(cfg.agyBin, "/opt/agy");
 	assert.equal(cfg.placement, "tab");
 	assert.equal(cfg.stateDir, "/tmp/state");
 	assert.equal(cfg.defaultCwd, "/tmp/work");
@@ -209,4 +212,17 @@ test("the config file names the binary of WezTerm", () => {
 test("the environment names the binary of WezTerm", () => {
 	const cfg = loadConfig(undefined, { OMP_WORKER_WEZTERM_BIN: "/from/env/wezterm" });
 	assert.equal(cfg.weztermBin, "/from/env/wezterm");
+});
+
+test("the config file names the binary of Antigravity CLI", () => {
+	const file = configFile({ agyBin: "/opt/agy" });
+	const cfg = loadConfig(file, {});
+	assert.equal(cfg.agyBin, "/opt/agy");
+});
+
+test("the default binary of Antigravity CLI is agy", () => {
+	assert.equal(DEFAULT_CONFIG.agyBin, "agy");
+	const file = configFile({ ompBin: "omp" });
+	const cfg = loadConfig(file, {});
+	assert.equal(cfg.agyBin, "agy");
 });

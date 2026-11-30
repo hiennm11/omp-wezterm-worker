@@ -9,7 +9,7 @@
  * bridge for the notes and the bridge gives the text that the worker reads.
  */
 
-import { REMOVED_BACKEND } from "./backend.ts";
+import { REMOVED_BACKEND, unimplementedRefusal } from "./backend.ts";
 import { REMOVED_BACKEND_REFUSAL } from "./removed-backend.ts";
 
 /**
@@ -87,10 +87,12 @@ export function noteWrittenText(seq: number): string {
  * Every backend that the extension runs today has a channel. A run of the
  * removed backend has no channel, because no worker of that backend runs.
  * Its refusal names the removed backend, so the user knows that the run is
- * old.
+ * old. A run of the Antigravity CLI has no channel yet, because the launch
+ * does not exist. Its refusal names that backend.
  */
 export function channelBackendRefusal(backend: string): string | null {
 	if (backend === REMOVED_BACKEND) return REMOVED_BACKEND_REFUSAL;
+	if (backend === "agy") return unimplementedRefusal("agy");
 	return null;
 }
 

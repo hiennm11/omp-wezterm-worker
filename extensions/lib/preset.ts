@@ -39,7 +39,7 @@ function validField(field: (typeof PRESET_FIELDS)[number], value: unknown): bool
 		case "isolated":
 			return typeof value === "boolean";
 		case "backend":
-			return value === "omp" || value === "claude";
+			return value === "omp" || value === "claude" || value === "agy";
 		case "advisor":
 			return typeof value === "boolean";
 	}

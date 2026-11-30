@@ -21,6 +21,8 @@ export interface WorkerConfig {
 	ompBin: string;
 	/** The binary of Claude Code. A Claude worker runs this program. */
 	claudeBin: string;
+	/** The binary of Antigravity CLI. An agy worker runs this program. */
+	agyBin: string;
 	/** The binary of Herdr. Herdr opens the pane of a worker. */
 	herdrBin: string;
 	/** The binary of WezTerm. WezTerm opens the pane of a worker. */
@@ -57,6 +59,7 @@ export interface WorkerConfig {
 export const DEFAULT_CONFIG: WorkerConfig = {
 	ompBin: "omp",
 	claudeBin: "claude",
+	agyBin: "agy",
 	herdrBin: "herdr",
 	weztermBin: "wezterm",
 	runtime: "auto",
@@ -83,6 +86,7 @@ export const DEFAULT_CONFIG: WorkerConfig = {
 const CONFIG_STRING_KEYS = [
 	"ompBin",
 	"claudeBin",
+	"agyBin",
 	"herdrBin",
 	"weztermBin",
 	"stateDir",

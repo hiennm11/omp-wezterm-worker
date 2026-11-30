@@ -6,7 +6,7 @@
  * here and both callers use it.
  */
 
-import { readBackend } from "./backend.ts";
+import { isUnimplementedBackend, readBackend, unimplementedRunRefusal } from "./backend.ts";
 import type { Job } from "./job.ts";
 import { settleDetachedJob, stopJob } from "./lifecycle.ts";
 import { monitorJob, monitorNativeJob } from "./monitor.ts";
@@ -39,6 +39,18 @@ export async function attachWorker(rt: WorkerRuntime, job: Job, notify: (job: Jo
 	const backend = readBackend(job);
 	if (backend === "omp") {
 		monitorJob(rt, job, notify);
+		return;
+	}
+	/* A run of a backend that is not implemented has no bridge and no
+	   launch. The extension never runs it as another backend. */
+	if (isUnimplementedBackend(job)) {
+		await stopJob(
+			rt,
+			job,
+			"failed",
+			unimplementedRunRefusal(job) ?? "The backend of this worker is not implemented.",
+		);
+		notify(job);
 		return;
 	}
 	try {

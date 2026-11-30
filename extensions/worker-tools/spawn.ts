@@ -40,7 +40,7 @@ import {
  */
 function readBackendParam(value: string | undefined): WorkerBackend | null {
 	if (value === undefined) return "omp";
-	if (value === "omp" || value === "claude") return value;
+	if (value === "omp" || value === "claude" || value === "agy") return value;
 	return null;
 }
 
@@ -113,8 +113,9 @@ export function registerSpawnTool({ pi, rt, deliver }: ToolDeps): void {
 				.string()
 				.optional()
 				.describe(
-					"The CLI that runs the worker: 'omp' (default) or 'claude'. " +
+					"The CLI that runs the worker: 'omp' (default), 'claude' or 'agy'. " +
 						"A Claude worker runs a real Claude Code session in its pane. " +
+						"An agy worker runs the Antigravity CLI, but the launch does not exist yet, so the spawn is refused. " +
 						"The extension never falls back to another backend.",
 				),
 			advisor: z
@@ -254,35 +255,40 @@ export function registerSpawnTool({ pi, rt, deliver }: ToolDeps): void {
 					true,
 				);
 			}
-			const job =
-				backend === "claude"
-					? await spawnClaudeWorker(rt, {
-							jobId: admitted.jobId,
-							task: spawnParams.task,
-							cwd: resolve(spawnParams.cwd || ctx.cwd),
-							label: spawnParams.label,
-							model: spawnParams.model ?? null,
-							sessionId: randomUUID(),
-							isolated: spawnParams.isolated,
-							timeoutMs: spawnParams.timeoutMs,
-							closePaneOnFinish: spawnParams.closePaneOnFinish,
-							facts: read && "texts" in read ? read.texts : null,
-						})
-					: await spawnWorker(rt, {
-							jobId: admitted.jobId,
-							task: spawnParams.task,
-							cwd: spawnParams.cwd || ctx.cwd,
-							label: spawnParams.label,
-							model: spawnParams.model,
-							tools: spawnParams.tools,
-							thinking,
-							advisor: spawnParams.advisor,
-							placement,
-							isolated: spawnParams.isolated,
-							timeoutMs: spawnParams.timeoutMs,
-							closePaneOnFinish: spawnParams.closePaneOnFinish,
-							facts: read && "texts" in read ? read.texts : null,
-						});
+			/* The launch of the Antigravity CLI does not exist yet. The
+			   branch refuses it, so the extension never falls back to OMP
+			   and never falls back to Claude Code. */
+			if (backend === "agy") {
+				return reply(backendRefusal(backend) ?? "", { backend }, true);
+			}
+			const job = await (backend === "claude"
+				? spawnClaudeWorker(rt, {
+						jobId: admitted.jobId,
+						task: spawnParams.task,
+						cwd: resolve(spawnParams.cwd || ctx.cwd),
+						label: spawnParams.label,
+						model: spawnParams.model ?? null,
+						sessionId: randomUUID(),
+						isolated: spawnParams.isolated,
+						timeoutMs: spawnParams.timeoutMs,
+						closePaneOnFinish: spawnParams.closePaneOnFinish,
+						facts: read && "texts" in read ? read.texts : null,
+					})
+				: spawnWorker(rt, {
+						jobId: admitted.jobId,
+						task: spawnParams.task,
+						cwd: spawnParams.cwd || ctx.cwd,
+						label: spawnParams.label,
+						model: spawnParams.model,
+						tools: spawnParams.tools,
+						thinking,
+						advisor: spawnParams.advisor,
+						placement,
+						isolated: spawnParams.isolated,
+						timeoutMs: spawnParams.timeoutMs,
+						closePaneOnFinish: spawnParams.closePaneOnFinish,
+						facts: read && "texts" in read ? read.texts : null,
+					}));
 
 			if (job.status === "failed") {
 				return reply(
