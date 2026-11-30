@@ -179,6 +179,66 @@ The proof needs the directory of `agy` on the PATH of the pane. The command
 must use the Windows form with a semicolon. The form with a colon does not
 work.
 
+## The usage of the turn
+
+The command `/usage` of the TUI shows the panel of the quota of the account.
+The panel holds the account and the group of the models and the remaining
+weekly limit as a percentage. The panel holds no count of tokens. The TUI
+mode therefore reports no measured usage of a turn.
+
+The print mode reports the usage. The command `agy --output-format json -p`
+answers with the field `usage`. The observed answer was:
+
+```json
+{"conversation_id":"0b900245-c384-4f2c-96eb-17ae9d3234ed","status":"SUCCESS","response":"OK\n",
+ "duration_seconds":3.3881245,"num_turns":1,
+ "usage":{"input_tokens":3121,"output_tokens":20,"thinking_tokens":18,
+ "cache_read_tokens":8192,"total_tokens":3141}}
+```
+
+The proof runs the TUI, because ADR 0010 requires the real interface of the
+CLI. The extension therefore has no measured usage of a turn in the TUI mode.
+
+## The steering of a worker
+
+The command `herdr agent prompt <name> <text>` writes the text into the
+composer of the TUI and presses the key of the enter. The model answered `OK`
+to the text `Say OK`. The flag `--wait` of that command never matched the
+state `working`, because Antigravity CLI reports no state to Herdr. The
+command therefore ends with the error `timeout` and the text still arrives.
+
+## The arguments of the session
+
+The command `herdr agent start <name> --kind agy --pane <id> -- <args>`
+passes the arguments through. The answer of Herdr holds the field `argv`:
+
+```json
+{"argv":["agy","--settings","C:\\Users\\Admin\\AppData\\Local\\Temp\\agytrust6\\settings.json","--effort","low"]}
+```
+
+The start reached the state `idle`. The pane showed the effort of the flag
+`--effort low` in the status line of the TUI.
+
+The flag `--model` and the flag `--effort` conflict. The observed error of
+the two flags together was:
+
+```
+error: invalid model selection (--model "gemini-4-neon-high" --effort "low"):
+--model gemini-4-neon-high conflicts with --effort=low
+```
+
+The name of a model holds its effort. The list of `agy models` holds 27
+entries. The first entries are `gemini-4-neon-high`, `gemini-4-neon-xhigh`,
+`gemini-4-neon-medium` and `gemini-4-neon-low`.
+
+## The path of the pane
+
+Antigravity CLI runs the hook of a session through the command processor of
+Windows. The pane must hold the directory `C:\Windows\System32` in its
+PATH, or every hook of the session fails with the error `exec: "cmd":
+executable file not found in %PATH%`.
+
+## The open questions of issue 251
 ## The open questions of issue 251
 
 | Question | Answer | Evidence |
