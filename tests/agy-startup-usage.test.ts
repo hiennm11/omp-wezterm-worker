@@ -23,7 +23,7 @@ import { createDeliver } from "../extensions/lib/deliver.ts";
 import { pendingEvents } from "../extensions/lib/events.ts";
 import { spawnAgyWorker } from "../extensions/lib/spawn-agy.ts";
 import { statusRow } from "../extensions/lib/status-row.ts";
-import { formatUsage, usageReport } from "../extensions/lib/usage.ts";
+import { formatUsage, usageReport } from "../extensions/lib/usage-report.ts";
 import { agyFixture, fakeClock, flush, TASK } from "./agy-helpers.ts";
 import { freshDb } from "./execution-helpers.ts";
 

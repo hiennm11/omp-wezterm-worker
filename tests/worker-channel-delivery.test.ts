@@ -11,7 +11,7 @@ import { test } from "node:test";
 import { newestNotes, selectNotes } from "../extensions/lib/channel-select.ts";
 import { readChannelNotes } from "../extensions/lib/channel-store.ts";
 import { formatDelivery } from "../extensions/lib/deliver.ts";
-import { usageReport } from "../extensions/lib/usage.ts";
+import { usageReport } from "../extensions/lib/usage-report.ts";
 import { registerNoteToMainTool } from "../extensions/worker-tools/note-to-main.ts";
 import { registerNoteToWorkerTool } from "../extensions/worker-tools/note-to-worker.ts";
 import { registerStatusTool } from "../extensions/worker-tools/status.ts";

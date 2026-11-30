@@ -11,7 +11,7 @@ import { requestUsageOf } from "../lib/native-usage-report.ts";
 import { selectStatusJobs } from "../lib/status-list.ts";
 import { type StatusRow, statusRow } from "../lib/status-row.ts";
 import { listSessionFiles, summarizeSession } from "../lib/transcript.ts";
-import { formatUsage, jobUsage, requestWorkerIds } from "../lib/usage.ts";
+import { formatUsage, jobUsage, requestWorkerIds } from "../lib/usage-report.ts";
 import { reply, type ToolDeps } from "./kit.ts";
 
 /** The number of finished workers that the list shows without a worker id. */

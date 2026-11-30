@@ -19,7 +19,8 @@ import { nativeJobUsageReport, requestUsageOf } from "./native-usage-report.ts";
 import { generationOf } from "./owner.ts";
 import { turnsLabel } from "./restored-run.ts";
 import type { WorkerRuntime } from "./runtime.ts";
-import { formatUsage, jobUsage, type UsageReport } from "./usage.ts";
+import type { UsageReport } from "./usage.ts";
+import { formatUsage, jobUsage } from "./usage-report.ts";
 import { writeUnderAuthority } from "./write-authority.ts";
 
 /** The usage of the worker and of the request the worker belongs to. */
