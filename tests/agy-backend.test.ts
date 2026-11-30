@@ -15,8 +15,8 @@ import { backendLabel, backendRefusal, readBackend } from "../extensions/lib/bac
 import { DEFAULT_CONFIG, loadConfig } from "../extensions/lib/config.ts";
 import { type LifecycleDb, openDatabase } from "../extensions/lib/db.ts";
 import { freshRunState, type Job } from "../extensions/lib/job.ts";
-import { createRuntime, type WorkerRuntime } from "../extensions/lib/runtime.ts";
 import { loadRuns, persistRuns } from "../extensions/lib/runs.ts";
+import { createRuntime, type WorkerRuntime } from "../extensions/lib/runtime.ts";
 import { registerSpawnTool } from "../extensions/worker-tools/spawn.ts";
 
 /** A database in a fresh directory. */

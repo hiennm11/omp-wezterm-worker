@@ -3,7 +3,7 @@
  */
 
 import { cleanupRefusal, refusalDetails } from "../lib/authority.ts";
-import { readBackend } from "../lib/backend.ts";
+import { readBackend, unimplementedRunRefusal } from "../lib/backend.ts";
 import { checkComms } from "../lib/comms-check.ts";
 import type { ToolCtx } from "../lib/host.ts";
 import { isActive } from "../lib/job.ts";
@@ -73,6 +73,12 @@ export function registerResumeTool({ pi, rt, deliver }: ToolDeps): void {
 			   before the launch, so no pane opens. */
 			const removed = removedBackendRefusal(job);
 			if (removed) return reply(removed, { workerId: job.id, refused: "removedBackend" }, true);
+			/* A run of a backend that is not implemented never resumes. The
+			   refusal comes before the launch, so no pane opens. */
+			const unimplemented = unimplementedRunRefusal(job);
+			if (unimplemented) {
+				return reply(unimplemented, { workerId: job.id, refused: "backend" }, true);
+			}
 			if (isActive(job)) {
 				return reply(
 					`Worker ${job.id} is still ${job.status}. Steer it instead of resuming it.`,

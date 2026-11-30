@@ -9,7 +9,7 @@
  * native report never claims a zero that the native program did not report.
  */
 
-import { readBackend } from "./backend.ts";
+import { isUnimplementedBackend, readBackend } from "./backend.ts";
 import type { Job } from "./job.ts";
 import { type NativeTotals, nativeUsageTotals } from "./native-usage.ts";
 import { combineReports, jobUsage, type UsageReport } from "./usage.ts";
@@ -102,7 +102,7 @@ export function requestUsageOf(
 	});
 	const reports = kept.map((id) => {
 		const job = jobs.get(id) as Job;
-		if (readBackend(job) === "omp") return jobUsage(job);
+		if (readBackend(job) === "omp" || isUnimplementedBackend(job)) return jobUsage(job);
 		return nativeJobUsageReport(job, states.get(id) ?? null);
 	});
 	return combineReports(reports);

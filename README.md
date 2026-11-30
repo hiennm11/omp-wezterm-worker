@@ -230,7 +230,7 @@ Then keep working; the result arrives on its own.
 | `task` | string | Required. Self-contained instructions. The worker sees **only** this text. |
 | `cwd` | string | Absolute path. Defaults to the calling session's cwd. |
 | `label` | string | Human label; shown in the pane tab title. |
-| `backend` | `"omp"` \| `"claude"` | The CLI that runs the worker. Defaults to `omp`. The extension never falls back to another backend. |
+| `backend` | `"omp"` \| `"claude"` \| `"agy"` | The CLI that runs the worker. Defaults to `omp`. The launch of `agy` does not exist yet, so a spawn that names it is refused. The extension never falls back to another backend. |
 | `model` | string | Optional model selector, e.g. `omniroute/minimax/MiniMax-M3.1-Flash`. Omit for omp's default. The role aliases `smol`, `task` and `slow` select a model. These aliases apply to an OMP worker only. A Claude Code worker receives the value unchanged. |
 | `tools` | string[] | Optional tool list, e.g. `["read","grep","glob"]`. Omit for the default set. An OMP worker only. |
 | `thinking` | string | Optional thinking level of OMP: `off`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` or `auto`. Omit for the default level of OMP. An OMP worker only. A spawn parameter wins over the config file. |
@@ -290,6 +290,20 @@ report tool and the command bridge.
 
 The next owner reads the saved Claude report when it restores a released run.
 The report remains bound to its original run.
+
+### The Antigravity CLI backend
+
+The Antigravity CLI backend is known, but its launch does not exist yet. A
+spawn that names `backend: "agy"` is refused, and the reply names the
+backend. The extension never runs that spawn as OMP and never runs it as
+Claude Code.
+
+| Rule | Behavior |
+|---|---|
+| The spawn | A spawn that names `agy` is refused before the launch. The reply names the backend. |
+| The label | The messages of the tools name the backend `Antigravity CLI`. |
+| The stored run | A run that the database holds with the backend `agy` loads as history. The status tool lists it as an ended run. |
+| The configuration | The key `agyBin` names the binary of Antigravity CLI. The default is `agy`. |
 
 ### The removed Codex backend
 
@@ -464,6 +478,7 @@ extension never reads the pane screen text to get a result.
 ```json
 {
 	"ompBin": "omp",
+	"agyBin": "agy",
 	"herdrBin": "herdr",
 	"placement": "tab",
 	"stateDir": "C:/Users/<you>/.omp/agent/wezterm-workers",
@@ -1539,6 +1554,7 @@ breaks a test.
 | `registration.test.ts` | The extension registers the tools that the agent needs. It registers the roster command. |
 | `error-drain.test.ts` | The errors of a session reach the logger when the session shuts down. The extension registers no handler for `session_end`, because OMP emits no such event. |
 | `backend.test.ts` | A run without a backend field is an OMP run. A run of the removed backend keeps its value. The removed backend is not a backend that a spawn may name. A report of an earlier cycle cannot finish newer work. |
+| `agy-backend.test.ts` | A stored run of the backend agy loads and reads as agy. A run without a backend field still reads as OMP. The label of the backend agy names the Antigravity CLI. A spawn with the backend agy is refused and never falls back to OMP. The config loader reads the key agyBin and keeps the default agy when the key is missing. |
 | `legacy-codex-run.test.ts` | A run with the backend codex still loads from the database. A run of the removed backend that was active loads as an ended run. The status tool lists it as an ended run. A resume, a steer and a cancel refuse it. The run never looks like a run of OMP. |
 | `codex-config.test.ts` | A config file with codexBin gives guidance that names the key. A config file with a codex section gives guidance that names the key. A config file with both gives one guidance line. A config file without them gives no guidance. |
 | `claude-run-state.test.ts` | A native turn starts the cycle. A call settles only when the same call settles. A failed call leaves the open calls and the completion blocker. A failed call closes its permission request. A permission request holds the completion. An accepted instruction blocks the completion until its cycle carries it. |

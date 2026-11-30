@@ -6,7 +6,7 @@
  * See docs/adr/0004 for why the channel prefers `sendUserMessage`.
  */
 
-import { backendLabel, readBackend } from "./backend.ts";
+import { backendLabel, isUnimplementedBackend, readBackend } from "./backend.ts";
 import { formatDeliveryNotes } from "./channel-delivery.ts";
 import type { ChannelNote } from "./channel-model.ts";
 import { readChannelNotes } from "./channel-store.ts";
@@ -82,19 +82,19 @@ export function createDeliver(rt: WorkerRuntime): (job: Job) => void {
 	return (job) => {
 		/* A native worker reports its usage through its bridge. The OMP
 		   reader finds no transcript, so the native totals are the measured
-		   ones. */
-		const workerUsage =
-			readBackend(job) === "omp"
-				? jobUsage(job)
-				: nativeJobUsageReport(job, rt.claudeStates.get(job.id) ?? null);
+		   ones. A run of a backend that is not implemented has no bridge, so
+		   it uses the reading of OMP. */
+		const native = readBackend(job) !== "omp" && !isUnimplementedBackend(job);
+		const workerUsage = native
+			? nativeJobUsageReport(job, rt.claudeStates.get(job.id) ?? null)
+			: jobUsage(job);
 		/* A native worker counts its cycles in its own state. The job holds
 		   the count of a finished run. */
-		const nativeCycles =
-			readBackend(job) === "omp" ? 0 : (rt.claudeStates.get(job.id)?.cycles.length ?? job.nativeCycles ?? 0);
+		const nativeCycles = native ? (rt.claudeStates.get(job.id)?.cycles.length ?? job.nativeCycles ?? 0) : 0;
 		/* A restart cut the counts of a native run. The delivery says that
 		   the counts start at the restart. */
 		const restored =
-			readBackend(job) !== "omp" &&
+			native &&
 			typeof (rt.claudeStates.get(job.id)?.usage.restoredAt ?? job.nativeUsage?.restoredAt) === "number";
 		const db = rt.openDb();
 		const attemptId = `del-${job.id}-${Date.now()}`;
