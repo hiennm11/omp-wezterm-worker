@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join, resolve, sep } from "node:path";
 import { test } from "node:test";
 
 import { recordVerdict, redactReport, scenarioVerdict } from "../tooling/backend-proof/agy.ts";
 import { mayRemove, removeFixture } from "../tooling/backend-proof/agy-cleanup.ts";
+import { createdFixtureRoots } from "../tooling/backend-proof/agy-fixture.ts";
 import { changedFiles, hashOfFile, protectedFiles } from "../tooling/backend-proof/agy-home.ts";
 import { createEvidenceStore, verdictFile } from "../tooling/backend-proof/evidence.ts";
 import { BACKENDS, parseArgs, SCENARIOS } from "../tooling/backend-proof/shared.ts";
@@ -123,6 +124,21 @@ test("the cleanup removes a folder of the proof", () => {
 		assert.equal(existsSync(folder), false, "the cleanup must remove the folder of the proof");
 	} finally {
 		rmSync(folder, { recursive: true, force: true });
+	}
+});
+
+test("the cleanup removes only the folders that the proof built", () => {
+	const roots = createdFixtureRoots();
+	assert.ok(Array.isArray(roots), "the proof must list the folders that it built");
+	for (const root of roots) {
+		assert.ok(
+			basename(root).startsWith("proof-agy-"),
+			"the proof must build its fixture under the name of the proof",
+		);
+		assert.ok(
+			resolve(root).startsWith(resolve(tmpdir()) + sep),
+			"the proof must build its fixture under the temporary folder",
+		);
 	}
 });
 
