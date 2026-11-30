@@ -11,16 +11,11 @@ import { removeFixture } from "./agy-cleanup.ts";
 import { createdFixtureRoots } from "./agy-fixture.ts";
 import { changedFiles, protectedHashes } from "./agy-home.ts";
 import type { AgyContext } from "./agy-scenarios.ts";
-import { runContract, runIdentity, runReport, runScope } from "./agy-scenarios.ts";
+import { runContract, runIdentity, runScope } from "./agy-scenarios.ts";
 import { runArgv } from "./agy-scenarios-argv.ts";
+import { runExecution, runReport } from "./agy-scenarios-execution.ts";
 import { type AgyPaneContext, runPermission, runUsage } from "./agy-scenarios-pane.ts";
-import {
-	type AgyPrintContext,
-	runExecution,
-	runModelEffort,
-	runPromptDelivery,
-	runResume,
-} from "./agy-scenarios-print.ts";
+import { type AgyPrintContext, runModelEffort, runPromptDelivery, runResume } from "./agy-scenarios-print.ts";
 import { runStartupBlock } from "./agy-scenarios-startup.ts";
 import { runSteering } from "./agy-scenarios-steering.ts";
 import type { EvidenceStore } from "./evidence.ts";

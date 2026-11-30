@@ -51,47 +51,6 @@ export async function runPromptDelivery(context: AgyPrintContext): Promise<Scena
 }
 
 /**
- * The scenario of the execution.
- *
- * The scenario checks that a `PostToolUse` hook settles every tool call and
- * that the `Stop` hook holds the field `fullyIdle`.
- */
-export async function runExecution(context: AgyPrintContext): Promise<ScenarioOutcome> {
-	const fixture = await makeAgyFixture();
-	writeHooks(fixture.custom, fixture.scripts);
-	const result = await runAgy(
-		["--add-dir", fixture.custom, "-p", "Read the file baseline.txt and report its content."],
-		fixture.work,
-	);
-	const events = readEvents(fixture.eventLog);
-	const post = events.filter((event) => event.event === "PostToolUse");
-	const stop = events.find((event) => event.event === "Stop");
-	const fullyIdle = stop?.payload.fullyIdle;
-	context.evidence.observe(context.scenario, "execution.events", {
-		exitCode: result.code,
-		postToolUse: post.length,
-		stop: stop?.payload ?? null,
-	});
-	const observations: ScenarioObservation[] = [
-		{
-			ok: post.length > 0,
-			detail:
-				post.length > 0
-					? `the PostToolUse hook ran ${post.length} time(s)`
-					: "the PostToolUse hook never ran",
-		},
-		{
-			ok: typeof fullyIdle === "boolean",
-			detail:
-				typeof fullyIdle === "boolean"
-					? `the Stop hook held the field fullyIdle with the value ${fullyIdle}`
-					: "the Stop hook held no field fullyIdle",
-		},
-	];
-	return outcome(context.scenario, observations, observations.map((o) => o.detail).join("; "));
-}
-
-/**
  * The scenario of the resume.
  *
  * The scenario checks that the flag `--conversation` restores the session

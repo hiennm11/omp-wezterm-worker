@@ -193,45 +193,6 @@ export async function runContract(context: AgyContext): Promise<ScenarioOutcome>
 }
 
 /**
- * The scenario of the report.
- *
- * The scenario checks that a local MCP server of type stdio loads, that it
- * exposes a tool and that the client calls the method `tools/list`.
- */
-export async function runReport(context: AgyContext): Promise<ScenarioOutcome> {
-	const fixture = await makeAgyFixture();
-	writeMcpConfig(fixture.custom, fixture.scripts);
-	const result = await runAgy(
-		["--add-dir", fixture.custom, "-p", "Call the proof_echo tool with the text hello."],
-		fixture.work,
-	);
-	const lines = readMcpLines(fixture.mcpLog);
-	const methods = lines.map((line) => String(line.method ?? "response"));
-	const discovered = methods.includes("server/discover");
-	const listed = methods.includes("tools/list");
-	context.evidence.observe(context.scenario, "report.mcp", {
-		exitCode: result.code,
-		methods,
-		stderr: result.stderr.slice(0, 400),
-	});
-	const observations: ScenarioObservation[] = [
-		{
-			ok: discovered,
-			detail: discovered
-				? "the client sent the method server/discover to the local MCP server"
-				: "the client sent no method server/discover to the local MCP server",
-		},
-		{
-			ok: listed,
-			detail: listed
-				? "the client called the method tools/list of the local MCP server"
-				: "the client called no method tools/list of the local MCP server",
-		},
-	];
-	return outcome(context.scenario, observations, observations.map((o) => o.detail).join("; "));
-}
-
-/**
  * The scenario of the identity.
  *
  * The scenario checks that the `conversationId` is known at the
