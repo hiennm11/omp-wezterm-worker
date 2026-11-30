@@ -9,7 +9,7 @@
 import { monitorAgyJob } from "./agy-monitor.ts";
 import { isUnimplementedBackend, readBackend, unimplementedRunRefusal } from "./backend.ts";
 import type { Job } from "./job.ts";
-import { settleDetachedJob, stopJob } from "./lifecycle.ts";
+import { settleDetachedAgyJob, settleDetachedJob, stopJob } from "./lifecycle.ts";
 import { monitorJob, monitorNativeJob } from "./monitor.ts";
 import { paneState } from "./pane.ts";
 import { reattachAgy } from "./reattach-agy.ts";
@@ -31,7 +31,10 @@ import type { WorkerRuntime } from "./runtime.ts";
 export async function attachWorker(rt: WorkerRuntime, job: Job, notify: (job: Job) => void): Promise<void> {
 	const pane = job.paneId === null ? "gone" : await paneState(rt, job);
 	if (pane === "gone") {
-		await settleDetachedJob(rt, job);
+		/* A worker of the Antigravity CLI writes no OMP transcript, so its
+		   evidence lives in its own files. */
+		if (readBackend(job) === "agy") await settleDetachedAgyJob(rt, job);
+		else await settleDetachedJob(rt, job);
 		/* The worker ended and the main session must learn it. The recovery
 		   of a later start cannot deliver it, because the recovery of the
 		   start that attached the worker already ran. */

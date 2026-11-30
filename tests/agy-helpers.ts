@@ -5,7 +5,7 @@
  * live here, so the test files do not copy them.
  */
 
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -95,8 +95,28 @@ export function agyFixture(dir?: string, options: AgyFixtureOptions = {}): AgyFi
 	const running: AgyFakeProcess[] = [];
 	const argvs: string[][] = [];
 	const prompts: string[] = [];
-	const rt = createRuntime(async (_program, args) => {
+	const rt = createRuntime(async (_program, args, cwd) => {
 		if (args.includes("--version")) return { code: 0, stdout: "1.5.20", stderr: "" };
+		/* The process table of the machine. A takeover needs the start time
+		   of its own process, so the fake answers it. */
+		if (args.join(" ").includes("Get-Process -Id")) {
+			return { code: 0, stdout: "2026-11-30T08:00:00.000Z", stderr: "" };
+		}
+		if (args.join(" ").includes("Get-CimInstance Win32_Process")) {
+			const rows = running.map((program, index) => ({
+				ProcessId: 800 + index,
+				CommandLine: `agy.EXE --add-dir ${stateDir}\\sessions\\wz-fake-${index}`,
+			}));
+			return { code: 0, stdout: JSON.stringify(rows), stderr: "" };
+		}
+		/* The status of a checkout that holds the file `dirty.txt` names
+		   that file as a change. The file is the work of the worker. */
+		if (args[0] === "status") {
+			if (cwd && existsSync(join(cwd, "dirty.txt"))) {
+				return { code: 0, stdout: "?? dirty.txt\n", stderr: "" };
+			}
+			return { code: 0, stdout: "", stderr: "" };
+		}
 		return { code: 0, stdout: "", stderr: "" };
 	});
 	rt.config.stateDir = stateDir;

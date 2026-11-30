@@ -8,6 +8,7 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { agyBoundReportOf, agyRunBlocker } from "./agy-lifecycle.ts";
 import { clearHandover } from "./bridge-handover.ts";
 import { readCallLedger } from "./calls.ts";
 import type { BridgeState } from "./claude-bridge.ts";
@@ -227,4 +228,40 @@ export async function settleDetachedJob(rt: WorkerRuntime, job: Job): Promise<vo
 	job.paneClosed = true;
 	job.pendingStop = null;
 	await finalizeJob(rt, job, pending.status, pending.error, job.result);
+}
+
+/**
+ * End a run of the Antigravity CLI whose pane is gone.
+ *
+ * The worker of this backend writes no OMP transcript, so the report file of
+ * the session directory and the cycle file of the session directory hold the
+ * evidence. A completed report of the current cycle finishes the run. An
+ * open call of the program blocks it, because the call still runs.
+ */
+export async function settleDetachedAgyJob(rt: WorkerRuntime, job: Job): Promise<void> {
+	const pending = job.pendingStop;
+	if (pending !== null) {
+		job.paneClosed = true;
+		job.pendingStop = null;
+		await finalizeJob(rt, job, pending.status, pending.error, job.result);
+		return;
+	}
+	const db = rt.openDb();
+	closeLedger(db, job, Date.now());
+	const report = agyBoundReportOf(job.sessionDir, job.id);
+	if (report?.state === "completed") {
+		const blocker = agyRunBlocker(rt.agyStates.get(job.id)) ?? completionBlockerOf(db, job.id);
+		if (!blocker) {
+			job.paneClosed = true;
+			await finalizeJob(rt, job, "completed", null, report.result ?? "");
+			return;
+		}
+		failJob(job, `Worker pane was closed before this session re-attached. ${blocker}`);
+		releaseExecutionByHolder(db, job.id, Date.now());
+		rt.persist();
+		return;
+	}
+	failJob(job, "Worker pane was closed before this session re-attached");
+	releaseExecutionByHolder(db, job.id, Date.now());
+	rt.persist();
 }
