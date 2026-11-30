@@ -11,7 +11,7 @@ import { homedir, tmpdir } from "node:os";
 import { isAbsolute, join, resolve, sep } from "node:path";
 
 /** The backends that the proof supports. */
-export const BACKENDS = ["claude"] as const;
+export const BACKENDS = ["claude", "agy"] as const;
 
 /** One backend of the proof. */
 export type Backend = (typeof BACKENDS)[number];
@@ -28,6 +28,18 @@ export const SCENARIOS = [
 	"recovery",
 	"stop",
 	"settings-usage",
+	"scope",
+	"contract",
+	"report",
+	"identity",
+	"prompt-delivery",
+	"steering",
+	"startup-block",
+	"permission",
+	"execution",
+	"model-effort",
+	"usage",
+	"argv",
 	"all",
 ] as const;
 
@@ -46,6 +58,18 @@ export const FIXED_SCENARIOS: Scenario[] = [
 	"recovery",
 	"stop",
 	"settings-usage",
+	"scope",
+	"contract",
+	"report",
+	"identity",
+	"prompt-delivery",
+	"steering",
+	"startup-block",
+	"permission",
+	"execution",
+	"model-effort",
+	"usage",
+	"argv",
 ];
 
 /** The seconds that one model scenario may take. */
