@@ -1269,7 +1269,9 @@ omp-wezterm-worker/
 │   │   ├── agy-scenarios.ts     the scenarios that run the print mode
 │   │   ├── agy-scenarios-pane.ts the scenarios that run the TUI in a pane
 │   │   ├── agy-scenarios-print.ts the scenarios that need no pane
-│   │   └── FINDINGS-draft.md    the facts that the exploration observed
+│   │   ├── agy-scenarios-startup.ts the scenario of the startup block
+│   │   ├── agy-cleanup.ts       the cleanup of the fixture of the proof
+│   │   └── CORRECTION-dialog.md the correction of the exploration
 │   ├── claude-smoke.ts          the smoke test of the Claude Code backend
 │   ├── claude-smoke-env.ts      the environment of the smoke test of Claude Code
 │   ├── claude-smoke-home.ts     the home folder of Claude Code and its sessions
