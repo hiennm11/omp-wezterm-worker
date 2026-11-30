@@ -49,10 +49,27 @@ export interface AgyRunState {
 	startNotReady: boolean;
 	/** The time of the last observation, in epoch milliseconds. */
 	lastActivityAt: number;
+	/**
+	 * The writer that puts the evidence of an observation into the ledger.
+	 *
+	 * The writer keeps the ledger of the run in the database. The state
+	 * holds no row, so the database holds the one ledger of the run. A state
+	 * without a writer changes no row, so a test can check the decisions of
+	 * the state without a database.
+	 */
+	record?: (observation: BridgeObservation) => void;
 }
 
-/** Create the state of one run. */
-export function createAgyRunState(runId: string): AgyRunState {
+/**
+ * Create the state of one run.
+ *
+ * The writer of the ledger is optional. A state without a writer changes no
+ * row, so a test can check the decisions of the state without a database.
+ */
+export function createAgyRunState(
+	runId: string,
+	record?: (observation: BridgeObservation) => void,
+): AgyRunState {
 	return {
 		runId,
 		conversationId: null,
@@ -63,6 +80,7 @@ export function createAgyRunState(runId: string): AgyRunState {
 		sessionStarted: false,
 		startNotReady: false,
 		lastActivityAt: Date.now(),
+		record,
 	};
 }
 
@@ -87,6 +105,9 @@ export function applyAgyObservation(state: AgyRunState, observation: BridgeObser
 	const payload = (observation.payload ?? {}) as Record<string, unknown>;
 	state.lastActivityAt = Date.now();
 	if (!observation.source.startsWith("agy.")) return false;
+	/* The evidence of the observation goes into the ledger of the run. The
+	   writer of the state holds the one ledger of the run. */
+	state.record?.(observation);
 	if (typeof payload.conversationId === "string") {
 		state.conversationId = payload.conversationId;
 	}

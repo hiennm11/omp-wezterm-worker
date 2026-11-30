@@ -18,8 +18,6 @@
  * of the owner.
  */
 
-import type { AgyRunState } from "./agy-run-state.ts";
-import { applyAgyObservation } from "./agy-run-state.ts";
 import type { BridgeObservation } from "./claude-bridge.ts";
 import type { LifecycleDb } from "./db.ts";
 import { findByJobId, openExecution, settleByCallId, settleByJobId } from "./executions.ts";
@@ -41,24 +39,21 @@ const BACKGROUND_OPENED = "agy.stop";
 const BACKGROUND_SETTLED = "agy.stop fullyIdle";
 
 /**
- * Apply one observation of the session to the state and the ledger of a run.
+ * The writer that puts the evidence of the observations of a run into its
+ * ledger.
  *
- * The bridge calls this function for every observation of the run. A database
- * error must not reach the bridge, because the bridge serves the worker that
+ * The function returns the writer for the state of the run. A database error
+ * must not reach the bridge, because the bridge serves the worker that
  * reports. The error goes to the error list of the runtime.
  */
-export function observeAgy(
-	rt: WorkerRuntime,
-	state: AgyRunState,
-	runId: string,
-	observation: BridgeObservation,
-): void {
-	try {
-		applyAgyObservation(state, observation);
-		recordAgyCall(rt.openDb(), runId, observation, Date.now());
-	} catch (e) {
-		rt.errors.push(e instanceof Error ? e.message : String(e));
-	}
+export function agyLedgerWriter(rt: WorkerRuntime, runId: string): (observation: BridgeObservation) => void {
+	return (observation) => {
+		try {
+			recordAgyCall(rt.openDb(), runId, observation, Date.now());
+		} catch (e) {
+			rt.errors.push(e instanceof Error ? e.message : String(e));
+		}
+	};
 }
 
 /**
