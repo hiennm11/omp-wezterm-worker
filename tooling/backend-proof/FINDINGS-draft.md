@@ -53,6 +53,23 @@ dialog appeared in this file after a person answered the dialog. The store
 never holds the name of the project of a Git repository, and the trust of a
 folder does not cover a folder below it.
 
+The flag `--settings` skips the trust dialog for one session. The file of the
+settings holds the key `trustedWorkspaces` with the path of the folder of the
+session:
+
+```json
+{ "trustedWorkspaces": ["C:\\Users\\Admin\\AppData\\Local\\Temp\\agytrust4"] }
+```
+
+The TUI started with the flag `--settings <file>` showed no trust dialog and
+reached the composer. The global file `~/.gemini/antigravity-cli/settings.json`
+held no new path after that run. The flag `--settings` therefore scopes the
+trust of a session without a change of the file of the user.
+
+The flag `--settings` accepts the key `trustedWorkspaces` and the key
+`permissions` and the key `model`. It refuses the key `hooks` and the key
+`mcpServers`.
+
 ## The scope of the hooks and of the MCP servers
 
 The `agy` binary loads the customization roots of the workspace. The

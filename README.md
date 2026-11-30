@@ -1261,6 +1261,15 @@ omp-wezterm-worker/
 │   ├── trial-fixture.ts         the repository that the trial workers use
 │   ├── backend-proof.ts         the compatibility probe of the native backends
 │   ├── backend-proof/           the modules of the probe
+│   │   ├── agy.ts               the pure parts of the proof of Antigravity CLI
+│   │   ├── agy-home.ts          the home folder of Antigravity CLI and its hashes
+│   │   ├── agy-fixture.ts       the fixture and the hooks of the proof
+│   │   ├── agy-run.ts           the runner of the thirteen scenarios
+│   │   ├── agy-session.ts       the panes and the programs of the proof
+│   │   ├── agy-scenarios.ts     the scenarios that run the print mode
+│   │   ├── agy-scenarios-pane.ts the scenarios that run the TUI in a pane
+│   │   ├── agy-scenarios-print.ts the scenarios that need no pane
+│   │   └── FINDINGS-draft.md    the facts that the exploration observed
 │   ├── claude-smoke.ts          the smoke test of the Claude Code backend
 │   ├── claude-smoke-env.ts      the environment of the smoke test of Claude Code
 │   ├── claude-smoke-home.ts     the home folder of Claude Code and its sessions
@@ -1445,6 +1454,7 @@ so the suite needs no build step and no test framework.
 | `npm run ste100` | Score every agent-facing document with the checker of the ste100 skill. The score must reach 80. |
 | `npm run trial` | Run the Windows trial with real workers. It writes `docs/trials/windows-trial.md`. |
 | `npm run proof:claude` | Run the compatibility probe against a real Claude Code session. It needs an evidence directory. |
+| `npm run proof:agy` | Run the compatibility probe against a real Antigravity CLI session. It needs an evidence directory. |
 | `npm run smoke:claude` | Run the smoke test of the Claude Code backend. It starts a real session, reports, resumes, steers and cancels. It closes only the panes and the processes that it created. |
 | `npm run typecheck` | Type check the extension, the tools and the tests. |
 | `npm run check` | Run the lint, the type check, the scores and the tests. |

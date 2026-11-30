@@ -220,11 +220,22 @@ export function runProgram(
 	});
 }
 
+/** The programs that the PATH of the machine can miss. */
+const FALLBACK_PATHS: Record<string, string> = {
+	agy: "C:\\Users\\Admin\\AppData\\Local\\agy\\bin\\agy.exe",
+};
+
 /** The version of one program, or null when the program cannot run. */
 export async function programVersion(bin: string, args: string[] = ["--version"]): Promise<string | null> {
 	const result = await runProgram(bin, args);
-	if (result.code !== 0) return null;
-	return result.stdout.trim() || result.stderr.trim() || null;
+	if (result.code === 0) {
+		return result.stdout.trim() || result.stderr.trim() || null;
+	}
+	const fallback = FALLBACK_PATHS[bin];
+	if (!fallback) return null;
+	const second = await runProgram(fallback, args);
+	if (second.code !== 0) return null;
+	return second.stdout.trim() || second.stderr.trim() || null;
 }
 
 /** The temporary directory that the proof uses for its own work. */
