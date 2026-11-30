@@ -51,6 +51,12 @@ export async function launchPane(
  * The program is the binary that the backend selected. An OMP worker starts
  * the omp binary, and a native worker starts the binary of its CLI.
  *
+ * The proof of the delivery is a function of the observations of the run.
+ * Herdr sends the task into the composer of the program, and the proof
+ * waits for the evidence that the program took it. WezTerm has no agent
+ * prompt, so the proof of that runtime is a separate function. A backend
+ * that has no proof for a runtime passes no proof for it.
+ *
  * A launch that fails after the pane opened closes that pane. Only the pane
  * that this launch opened is closed, so a pane of the user is never touched.
  */
