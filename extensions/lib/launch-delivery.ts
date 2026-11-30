@@ -167,7 +167,26 @@ function notDelivered(job: Job, detail: string | null): string {
 }
 
 /**
- * Wait for the evidence that the worker took the task.
+ * Wait for the evidence that the worker took its task, without any key.
+ *
+ * The Antigravity CLI worker proves its delivery with a hook that holds the
+ * text of the task in the field `lastUserInput`. The key of the pane must
+ * stay untouched, because a key can submit an empty instruction.
+ */
+export async function awaitEvidence(
+	job: Job,
+	found: DeliveryProof,
+	bound: DeliveryBound = DEFAULT_DELIVERY_BOUND,
+): Promise<DeliveryResult> {
+	for (let poll = 0; poll <= bound.attempts; poll += 1) {
+		if (found()) return { delivered: true, error: null };
+		await delay(bound.intervalMs);
+	}
+	return { delivered: false, error: notDelivered(job, null) };
+}
+
+/**
+ * Wait for the evidence that the worker took its task.
  *
  * The function sends one Enter when the evidence stays absent. It never
  * sends the task text again. The Enter submits the pasted block of the

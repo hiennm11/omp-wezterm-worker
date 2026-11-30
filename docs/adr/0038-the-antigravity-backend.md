@@ -241,3 +241,101 @@ Issue 256 must run a worker of this backend on WezTerm before the release covers
 ### The check for the command processor
 
 The spawn checks that `agy` resolves. The proof did not test a check for `cmd`. A pane without the directory `C:\Windows\System32` in its path starts the program, and then every hook of the session fails.
+
+## Amendment: the four points of issue 256
+
+Issue 256 tested the four points of the section "Not decided" above. The
+tests ran against the real Antigravity CLI 1.5.20 and the real Herdr 0.9.5
+on this machine, in a throwaway Herdr session. The working directory of
+every run was a new folder under the temporary folder of the machine.
+
+The extension never answered the trust dialog. The extension never answered
+a permission prompt of the program. The extension never used the flag
+`--dangerously-skip-permissions`. The extension never wrote under the home
+folder of the user.
+
+The payload files of the runs live in `tests/fixtures/agy/`.
+
+### Point 1: the prompt for the permission `mcp`
+
+Observed. The program asks the person for the permission `mcp` for every
+call of a tool of the MCP server. The pane held the question "Allow calling
+this tool?" with the six choices of the program.
+
+The rule of the key `permissions` in the settings file of the session removes
+that prompt. The run with the rule held no prompt, and the call of the
+report tool ran. The run without the rule held the prompt.
+
+The rule covers the report tools of the session only. The rule named the
+server of the session, so no other tool of the user changed.
+
+The evidence is in `tests/fixtures/agy/events-without-permissions.jsonl` and
+in `tests/fixtures/agy/events-with-permissions.jsonl`. The test is
+`tests/agy-evidence.test.ts`.
+
+The extension uses this rule in the launch. The key `permissions` of the
+file of the settings holds the rule, and the file holds no other key.
+
+### Point 2: the value `allow` of a `PreToolUse` hook
+
+Observed. The value `allow` does not suppress the prompt for the person. The
+`PreToolUse` hook of the run answered the value `allow`, and the pane still
+held the question "Run this command?" for the call of `run_command`.
+
+The value delegates to the default policy of the program, as the
+documentation of the program says. The permission flow of the user stays.
+
+The work did not stop, because the value changed no permission flow.
+
+The evidence is in `tests/fixtures/agy/events-permission-prompt.jsonl`. The
+test is `tests/agy-evidence.test.ts`.
+
+### Point 3: the payload of the tool hooks
+
+Observed. The `PreToolUse` hook holds the call in the field `toolCall`. The
+field holds the name of the tool and the id of the call. The `PostToolUse`
+hook holds the same field with the same id.
+
+The field that links a row of the ledger to its settlement is the id of the
+call in the field `toolCall.id`. The field `stepIdx` holds the same number
+in both payloads.
+
+The payload of the `PostToolUse` hook holds the field `error`. The field
+held an empty text for a call that returned.
+
+The evidence is in `tests/fixtures/agy/events-tool-call.jsonl` and in
+`tests/fixtures/agy/pretooluse.json` and in
+`tests/fixtures/agy/posttooluse.json`. The test is
+`tests/agy-evidence.test.ts`.
+
+### Point 4: the path of WezTerm
+
+Observed. The task travels in the argv of the program on WezTerm, as
+ADR 0033 says. The program takes the text of the flag
+`--prompt-interactive` as its first instruction. The `SessionStart` hook of
+that run held the text of the task in the field `lastUserInput`.
+
+The delivery proof of this backend is the text of the task in the field
+`lastUserInput` of a hook. The proof works on both runtimes.
+
+The command `herdr agent prompt` sends the text into the composer on
+Herdr. The proof of the delivery waits for the text of the task in the
+field `lastUserInput` of a hook that the bridge received.
+
+The extension never uses the flag `--wait` of that command, because the
+program reports no state to Herdr.
+
+### Two facts that the amendment adds
+
+The client of the program loads the tools of the MCP server as lazy tools.
+The model calls them through the built-in tool `call_mcp_tool`. The model
+does not see the tools of the server in its first turn. The tools of the
+server appear in the second turn.
+
+The launch therefore names the report tool in the task, so the model calls
+it. The launch sets the key `eager` for the report tool in the file of the
+MCP servers, so the tool appears in the declarations of the model.
+
+The program runs the hooks of a session through the command processor of
+Windows. The pane must hold the directory `C:\Windows\System32` in its path.
+The launch adds that directory to the path of the pane that it opens.

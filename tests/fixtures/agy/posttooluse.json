@@ -1,0 +1,23 @@
+{
+	"artifactDirectoryPath": "C:\\Users\\Admin\\.gemini\\antigravity-cli\\brain\\10b450f1-19ce-4a1e-9f66-04b85287ccef",
+	"conversationId": "10b450f1-19ce-4a1e-9f66-04b85287ccef",
+	"cwd": "C:\\Users\\Admin\\AppData\\Local\\Temp\\agyprobe-xXNnVd\\session",
+	"error": "",
+	"hookEventName": "PostToolUse",
+	"lastUserInput": "Call the tool wezterm_worker_report with the state working. Then report the exact result of the tool.",
+	"modelName": "gemini-4-neon-high",
+	"stepIdx": 5,
+	"toolCall": {
+		"args": {
+			"state": "working",
+			"toolSummary": "Report worker state working"
+		},
+		"id": "call_10479523069348889612",
+		"name": "mcp_weztermworker_wezterm_worker_report"
+	},
+	"transcriptPath": "C:\\Users\\Admin\\.gemini\\antigravity-cli\\brain\\10b450f1-19ce-4a1e-9f66-04b85287ccef\\.system_generated\\logs\\transcript_full.jsonl",
+	"workspacePaths": [
+		"C:\\Users\\Admin\\AppData\\Local\\Temp\\agyprobe-xXNnVd\\session",
+		"C:\\Users\\Admin\\AppData\\Local\\Temp\\agyprobe-xXNnVd\\work"
+	]
+}

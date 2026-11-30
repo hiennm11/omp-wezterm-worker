@@ -62,13 +62,14 @@ export async function launchProgram(
 	env?: NodeJS.ProcessEnv,
 	task?: string,
 	proof?: DeliveryProof,
+	weztermProof?: DeliveryProof,
 ): Promise<string | null> {
 	const runtime = job.runtime ?? null;
 	if (runtime === null) {
 		return "The runtime of this worker is unknown, so no pane can open.";
 	}
 	if (runtime === "wezterm") {
-		return launchWezterm(rt, job, binary, args, env, task);
+		return launchWezterm(rt, job, binary, args, env, task, weztermProof);
 	}
 	const argRefusal = argvRefusal(args);
 	if (argRefusal) return argRefusal;
@@ -271,9 +272,10 @@ async function startAgent(
  * of the configuration changes the check of the program, not the program that
  * Herdr starts.
  */
-export function agentKindOf(binary: string): "omp" | "claude" | null {
+export function agentKindOf(binary: string): "omp" | "claude" | "agy" | null {
 	const name = binary.replace(/\\/g, "/").split("/").pop()?.toLowerCase() ?? "";
 	if (name.startsWith("omp")) return "omp";
 	if (name.startsWith("claude")) return "claude";
+	if (name.startsWith("agy")) return "agy";
 	return null;
 }

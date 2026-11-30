@@ -12,6 +12,8 @@
 
 import { backendLabel, readBackend } from "./backend.ts";
 import type { Job } from "./job.ts";
+import { awaitEvidence, type DeliveryProof } from "./launch-delivery.ts";
+import { killPane } from "./pane.ts";
 import { weztermPaneId } from "./pane-id.ts";
 import { describeFailure } from "./process.ts";
 import type { WorkerRuntime } from "./runtime.ts";
@@ -33,11 +35,10 @@ export async function launchWezterm(
 	args: string[],
 	env?: NodeJS.ProcessEnv,
 	task?: string,
+	proof?: DeliveryProof,
 ): Promise<string | null> {
 	/* The task goes into the argv of the program, so the program takes it as
-	   one instruction. The launch needs no Enter key here, and it needs no
-	   proof of the delivery. Only the Herdr path sends the task into a
-	   composer, and only that path must prove the delivery. */
+	   one instruction. The launch needs no Enter key here. */
 	const argv = task ? [...args, task] : [...args];
 	const weztermArgs =
 		job.placement === "tab"
@@ -54,6 +55,18 @@ export async function launchWezterm(
 	job.status = "running";
 	job.startedAt = Date.now();
 	job.paneClosed = false;
+
+	/* The launch waits for the proof that the worker took its task. A
+	   launch without the proof fails, because the success message of a
+	   launch must name a worker that received its task. */
+	if (proof) {
+		const delivery = await awaitEvidence(job, proof, rt.deliveryBound);
+		if (!delivery.delivered) {
+			await killPane(rt, job);
+			job.paneId = null;
+			return delivery.error;
+		}
+	}
 
 	// Record which tab and window the pane landed in, so the user can find it.
 	const listing = await rt.wezterm(["list", "--format", "json"]);

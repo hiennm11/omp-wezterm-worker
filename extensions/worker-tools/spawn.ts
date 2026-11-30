@@ -20,7 +20,9 @@ import { monitorJob, monitorNativeJob } from "../lib/monitor.ts";
 import { acquireTask, bindSession, maySupervise } from "../lib/owner.ts";
 import { resolveSpawn, type SpawnPresetValues } from "../lib/preset.ts";
 import { spawnWorker } from "../lib/spawn.ts";
+import { spawnAgyWorker } from "../lib/spawn-agy.ts";
 import { spawnClaudeWorker } from "../lib/spawn-claude.ts";
+import { spawnParameterRefusal } from "../lib/spawn-parameters.ts";
 import { isSubagent } from "../lib/subagent.ts";
 import { checkTaskShape, taskShapeLine } from "../lib/task-shape.ts";
 import { isThinkingLevel, THINKING_LEVELS, type ThinkingLevel, thinkingRefusal } from "../lib/thinking.ts";
@@ -99,7 +101,7 @@ export function registerSpawnTool({ pi, rt, deliver }: ToolDeps): void {
 				.optional()
 				.describe(
 					"Tool list for the worker, e.g. ['read','grep','glob']. Omit for the default tool set. " +
-						"Only an OMP worker accepts it. A Claude Code worker refuses it.",
+						"Only an OMP worker accepts it. A Claude Code worker and an agy worker refuse it.",
 				),
 			thinking: z
 				.string()
@@ -115,7 +117,7 @@ export function registerSpawnTool({ pi, rt, deliver }: ToolDeps): void {
 				.describe(
 					"The CLI that runs the worker: 'omp' (default), 'claude' or 'agy'. " +
 						"A Claude worker runs a real Claude Code session in its pane. " +
-						"An agy worker runs the Antigravity CLI, but the launch does not exist yet, so the spawn is refused. " +
+						"An agy worker runs a real Antigravity CLI session in its pane. " +
 						"The extension never falls back to another backend.",
 				),
 			advisor: z
@@ -123,7 +125,7 @@ export function registerSpawnTool({ pi, rt, deliver }: ToolDeps): void {
 				.optional()
 				.describe(
 					"Enable the advisor runtime of OMP for this worker only. The advisor reviews each turn of the worker. " +
-						"Only an OMP worker accepts it. A Claude Code worker refuses it.",
+						"Only an OMP worker accepts it. A Claude Code worker and an agy worker refuse it.",
 				),
 			placement: z
 				.string()
@@ -182,33 +184,13 @@ export function registerSpawnTool({ pi, rt, deliver }: ToolDeps): void {
 				return reply(thinkingRefusal(requested), { backend, thinking: requested }, true);
 			}
 			const thinking: ThinkingLevel | null = requested;
-			/* The tool list of an OMP worker has no meaning for a native
-			   backend. The refusal happens before the launch. */
-			if (backend !== "omp" && spawnParams.tools?.length) {
-				return reply(
-					`The tools parameter applies to an OMP worker only. A ${backendLabel(backend)} worker uses the tools of its own CLI.`,
-					{ backend },
-					true,
-				);
+			/* The parameters of OMP have no meaning for a worker of another
+			   CLI. The refusal happens before the launch. */
+			const parameters = spawnParameterRefusal(backend, spawnParams, thinking);
+			if (parameters.message) {
+				return reply(parameters.message, { backend, ...parameters.details }, true);
 			}
-			/* The thinking level of an OMP worker has no meaning for a
-			   native backend. The refusal happens before the launch. */
-			if (backend !== "omp" && thinking !== null) {
-				return reply(
-					`The thinking parameter applies to an OMP worker only. A ${backendLabel(backend)} worker uses the thinking level of its own CLI.`,
-					{ backend, thinking },
-					true,
-				);
-			}
-			/* The advisor runtime of OMP has no meaning for a native
-			   backend. The refusal happens before the launch. */
-			if (backend !== "omp" && spawnParams.advisor === true) {
-				return reply(
-					`The advisor parameter applies to an OMP worker only. A ${backendLabel(backend)} worker has no advisor runtime.`,
-					{ backend },
-					true,
-				);
-			}
+			const agyEffort = parameters.effort;
 			/* The communication check runs before the launch. The enforce
 			   mode refuses a task that scores below the minimum score. */
 			const comms = await checkComms(
@@ -255,40 +237,47 @@ export function registerSpawnTool({ pi, rt, deliver }: ToolDeps): void {
 					true,
 				);
 			}
-			/* The launch of the Antigravity CLI does not exist yet. The
-			   branch refuses it, so the extension never falls back to OMP
-			   and never falls back to Claude Code. */
-			if (backend === "agy") {
-				return reply(backendRefusal(backend) ?? "", { backend }, true);
-			}
-			const job = await (backend === "claude"
-				? spawnClaudeWorker(rt, {
+			const job = await (backend === "agy"
+				? spawnAgyWorker(rt, {
 						jobId: admitted.jobId,
 						task: spawnParams.task,
 						cwd: resolve(spawnParams.cwd || ctx.cwd),
 						label: spawnParams.label,
 						model: spawnParams.model ?? null,
-						sessionId: randomUUID(),
+						effort: agyEffort,
 						isolated: spawnParams.isolated,
 						timeoutMs: spawnParams.timeoutMs,
 						closePaneOnFinish: spawnParams.closePaneOnFinish,
 						facts: read && "texts" in read ? read.texts : null,
 					})
-				: spawnWorker(rt, {
-						jobId: admitted.jobId,
-						task: spawnParams.task,
-						cwd: spawnParams.cwd || ctx.cwd,
-						label: spawnParams.label,
-						model: spawnParams.model,
-						tools: spawnParams.tools,
-						thinking,
-						advisor: spawnParams.advisor,
-						placement,
-						isolated: spawnParams.isolated,
-						timeoutMs: spawnParams.timeoutMs,
-						closePaneOnFinish: spawnParams.closePaneOnFinish,
-						facts: read && "texts" in read ? read.texts : null,
-					}));
+				: backend === "claude"
+					? spawnClaudeWorker(rt, {
+							jobId: admitted.jobId,
+							task: spawnParams.task,
+							cwd: resolve(spawnParams.cwd || ctx.cwd),
+							label: spawnParams.label,
+							model: spawnParams.model ?? null,
+							sessionId: randomUUID(),
+							isolated: spawnParams.isolated,
+							timeoutMs: spawnParams.timeoutMs,
+							closePaneOnFinish: spawnParams.closePaneOnFinish,
+							facts: read && "texts" in read ? read.texts : null,
+						})
+					: spawnWorker(rt, {
+							jobId: admitted.jobId,
+							task: spawnParams.task,
+							cwd: spawnParams.cwd || ctx.cwd,
+							label: spawnParams.label,
+							model: spawnParams.model,
+							tools: spawnParams.tools,
+							thinking,
+							advisor: spawnParams.advisor,
+							placement,
+							isolated: spawnParams.isolated,
+							timeoutMs: spawnParams.timeoutMs,
+							closePaneOnFinish: spawnParams.closePaneOnFinish,
+							facts: read && "texts" in read ? read.texts : null,
+						}));
 
 			if (job.status === "failed") {
 				return reply(
