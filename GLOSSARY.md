@@ -506,8 +506,20 @@ A run of the protocol harness in `tooling/backend-proof/` against a real native 
 _Avoid_: Smoke, end-to-end test, trial
 
 **Antigravity CLI**:
-The native program that the backend value `agy` runs. The label of the backend in the messages of the extension is `Antigravity CLI`. The program names its own binary `agy`.
+The native program that the backend value `agy` runs. The label of the backend in the messages of the extension is `Antigravity CLI`. The program names its own binary `agy`. A worker of this backend runs a real session of the program in a pane.
 _Avoid_: agy, Gemini CLI, Codex
+
+**Effort of the Antigravity CLI**:
+The effort of a worker of the Antigravity CLI. The parameter `thinking` maps to the flag `--effort` of the program. The program accepts only the values `low`, `medium`, `high`, `xhigh` and `max`.
+_Avoid_: Thinking level, effort
+
+**Session scope of Antigravity CLI**:
+The scope of the hooks and of the MCP servers that holds for one session of the Antigravity CLI. The launch passes the folder of the session with the flag `--add-dir`. The folder holds the file `.agents/hooks.json` and the file `.agents/mcp_config.json`.
+_Avoid_: Global scope, project scope
+
+**Rule of the report tools**:
+The rule of the key `permissions` in the file of the settings of a session of the Antigravity CLI. The rule lets the call of the report tools run without a prompt of the person. The rule covers the report tools of the session only.
+_Avoid_: Allow rule, permission rule
 
 **Trust dialog**:
 The dialog of Antigravity CLI that asks for the trust of the workspace before the first turn. The dialog blocks the session. The proof never answers it.

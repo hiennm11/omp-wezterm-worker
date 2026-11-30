@@ -3,8 +3,8 @@
  *
  * A worker runs in the CLI that the user selected. The OMP backend keeps the
  * current behavior. The Claude backend runs a real Claude Code session in a
- * pane. The Antigravity CLI backend is known but not implemented yet. The
- * Codex backend was removed. See ADR 0026.
+ * pane. The Antigravity CLI backend runs a real Antigravity CLI session in a
+ * pane. The Codex backend was removed. See ADR 0026 and ADR 0038.
  *
  * A run that the database holds without a backend field is an OMP run. The
  * migration never guesses a different backend.
@@ -27,7 +27,7 @@ export const REMOVED_BACKEND = "codex";
 export type RunBackend = WorkerBackend | typeof REMOVED_BACKEND;
 
 /** The backends that the extension can start today. */
-export const IMPLEMENTED_BACKENDS: WorkerBackend[] = ["omp", "claude"];
+export const IMPLEMENTED_BACKENDS: WorkerBackend[] = ["omp", "claude", "agy"];
 
 /** The backends that a spawn may name. */
 export const KNOWN_BACKENDS: WorkerBackend[] = ["omp", "claude", "agy"];

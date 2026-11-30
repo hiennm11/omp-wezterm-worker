@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { backendLabel, backendRefusal, readBackend } from "../extensions/lib/backend.ts";
+import { backendLabel, readBackend } from "../extensions/lib/backend.ts";
 import { DEFAULT_CONFIG, loadConfig } from "../extensions/lib/config.ts";
 import { type LifecycleDb, openDatabase } from "../extensions/lib/db.ts";
 import { freshRunState, type Job } from "../extensions/lib/job.ts";
@@ -153,11 +153,12 @@ test("the label of the backend agy names the Antigravity CLI", () => {
 	assert.equal(backendLabel("agy"), "Antigravity CLI");
 });
 
-test("a spawn with the backend agy is refused and never falls back to OMP", async () => {
+test("a spawn with the backend agy is refused when the binary of the program is missing", async () => {
 	const dir = mkdtempSync(join(tmpdir(), "wt-agy-spawn-"));
-	const rt = createRuntime(async () => ({ code: 0, stdout: "", stderr: "" }));
+	const rt = createRuntime(async () => ({ code: 1, stdout: "", stderr: "the program is missing" }));
 	rt.config.stateDir = dir;
 	rt.config.commsStandard = { mode: "off", minScore: 80 };
+	rt.config.agyBin = "agy-that-does-not-exist";
 	try {
 		const tool = spawnToolOf(rt);
 		const result = await tool.execute(
@@ -169,11 +170,8 @@ test("a spawn with the backend agy is refused and never falls back to OMP", asyn
 		);
 		assert.equal(result.isError, true);
 		const text = result.content[0]?.text ?? "";
-		assert.equal(text, backendRefusal("agy"));
-		assert.match(text, /agy/);
+		assert.match(text, /Antigravity CLI binary/);
 		assert.doesNotMatch(text, /OMP worker/, "the reply must not fall back to OMP");
-		/* The refusal comes before the launch, so no pane exists. */
-		assert.equal(rt.jobs.size, 0);
 	} finally {
 		rt.closeDb();
 		rmSync(dir, { recursive: true, force: true });

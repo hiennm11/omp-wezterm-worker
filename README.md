@@ -230,11 +230,11 @@ Then keep working; the result arrives on its own.
 | `task` | string | Required. Self-contained instructions. The worker sees **only** this text. |
 | `cwd` | string | Absolute path. Defaults to the calling session's cwd. |
 | `label` | string | Human label; shown in the pane tab title. |
-| `backend` | `"omp"` \| `"claude"` \| `"agy"` | The CLI that runs the worker. Defaults to `omp`. The launch of `agy` does not exist yet, so a spawn that names it is refused. The extension never falls back to another backend. |
+| `backend` | `"omp"` \| `"claude"` \| `"agy"` | The CLI that runs the worker. Defaults to `omp`. The extension never falls back to another backend. |
 | `model` | string | Optional model selector, e.g. `omniroute/minimax/MiniMax-M3.1-Flash`. Omit for omp's default. The role aliases `smol`, `task` and `slow` select a model. These aliases apply to an OMP worker only. A Claude Code worker receives the value unchanged. |
-| `tools` | string[] | Optional tool list, e.g. `["read","grep","glob"]`. Omit for the default set. An OMP worker only. |
-| `thinking` | string | Optional thinking level of OMP: `off`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` or `auto`. Omit for the default level of OMP. An OMP worker only. A spawn parameter wins over the config file. |
-| `advisor` | boolean | Optional. Set `true` to run the worker with the advisor runtime of OMP. The advisor reviews each turn of the worker and injects notes. An OMP worker only. The default is off. |
+| `tools` | string[] | Optional tool list, e.g. `["read","grep","glob"]`. Omit for the default set. An OMP worker only. A Claude Code worker and an `agy` worker refuse it. |
+| `thinking` | string | Optional thinking level of OMP: `off`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` or `auto`. Omit for the default level of OMP. An OMP worker only. An `agy` worker takes it as the flag `--effort` of the program, which accepts only `low`, `medium`, `high`, `xhigh` and `max`. A spawn parameter wins over the config file. |
+| `advisor` | boolean | Optional. Set `true` to run the worker with the advisor runtime of OMP. The advisor reviews each turn of the worker and injects notes. An OMP worker only. A Claude Code worker and an `agy` worker refuse it. The default is off. |
 | `placement` | `"tab"` \| `"split"` | `tab` opens a new tab in the workspace of the main session and is the default; `split` splits the pane of the main session. |
 | `isolated` | boolean | Run in a dedicated `git worktree` so parallel workers never edit the same checkout. |
 | `timeoutMs` | number | Deadline for this worker. Omit it: the configured `timeoutMs` applies. `0` means **no deadline**. A value here replaces the configured value for this worker only. |
@@ -293,17 +293,24 @@ The report remains bound to its original run.
 
 ### The Antigravity CLI backend
 
-The Antigravity CLI backend is known, but its launch does not exist yet. A
-spawn that names `backend: "agy"` is refused, and the reply names the
-backend. The extension never runs that spawn as OMP and never runs it as
-Claude Code.
+The Antigravity CLI backend runs a real Antigravity CLI session in a pane.
+The session loads the hooks and the MCP server of the session directory of
+the worker. The worker holds the contract and takes its task.
 
 | Rule | Behavior |
 |---|---|
-| The spawn | A spawn that names `agy` is refused before the launch. The reply names the backend. |
+| The spawn | A spawn that names `agy` starts a session of the Antigravity CLI in a pane of Herdr or of WezTerm. |
 | The label | The messages of the tools name the backend `Antigravity CLI`. |
-| The stored run | A run that the database holds with the backend `agy` loads as history. The status tool lists it as an ended run. |
+| The stored run | A run that the database holds with the backend `agy` loads as history. |
 | The configuration | The key `agyBin` names the binary of Antigravity CLI. The default is `agy`. |
+| The scope | The launch passes the folder of the session with the flag `--add-dir`. The extension never writes under `~/.gemini/`. |
+| The contract | A `SessionStart` hook puts the contract of the worker into the session. |
+| The task | Herdr takes the task with `herdr agent prompt`. WezTerm takes it in the argv of the program. |
+| The proof | The text of the task in the field `lastUserInput` of a hook proves the delivery. |
+| The parameters | The parameter `model` maps to the flag `--model`. The parameter `thinking` maps to the flag `--effort`. A spawn that gives both is refused. The parameters `tools` and `advisor` are refused. |
+| The permissions | The session holds a rule that lets the report tools of the session run without a prompt of the person. The rule covers the report tools only. |
+
+See [ADR 0038](docs/adr/0038-the-antigravity-backend.md) and its amendment.
 
 ### The removed Codex backend
 
@@ -1124,6 +1131,10 @@ omp-wezterm-worker/
 │   ├── lib/                     the worker lifecycle, with no tool schema
 │   │   ├── config.ts            the config file and the defaults
 │   │   ├── backend.ts           the CLI that runs a worker
+│   │   ├── agy-session.ts       the session of an Antigravity CLI worker
+│   │   ├── agy-mod.ts           the files of the session of an Antigravity CLI worker
+│   │   ├── spawn-agy.ts         starting an Antigravity CLI worker
+│   │   ├── spawn-parameters.ts  the parameters that a backend refuses
 │   │   ├── thinking.ts          the thinking level that OMP runs a worker at
 │   │   ├── job.ts               the worker record and its run state
 │   │   ├── runs.ts              the worker runs in the database
@@ -1228,6 +1239,11 @@ omp-wezterm-worker/
 │   │   ├── task-shape.ts        the sections that a task text needs
 │   │   ├── worker-context.ts    the run context of a worker
 │   │   └── worker-bootstrap.ts  the tools of a worker process
+│   ├── agy-mod/                 the session scope of an Antigravity CLI worker
+│   │   ├── hooks/
+│   │   │   └── hook.cjs         the hook of a session of the Antigravity CLI
+│   │   └── mcp/
+│   │       └── server.cjs       the MCP server of a session of the Antigravity CLI
 │   ├── claude-mod/              the session-scoped mod of a Claude Code worker
 │   │   ├── .claude-plugin/
 │   │   │   └── plugin.json      the manifest of the mod
@@ -1554,7 +1570,11 @@ breaks a test.
 | `registration.test.ts` | The extension registers the tools that the agent needs. It registers the roster command. |
 | `error-drain.test.ts` | The errors of a session reach the logger when the session shuts down. The extension registers no handler for `session_end`, because OMP emits no such event. |
 | `backend.test.ts` | A run without a backend field is an OMP run. A run of the removed backend keeps its value. The removed backend is not a backend that a spawn may name. A report of an earlier cycle cannot finish newer work. |
-| `agy-backend.test.ts` | A stored run of the backend agy loads and reads as agy. A run without a backend field still reads as OMP. The label of the backend agy names the Antigravity CLI. A spawn with the backend agy is refused and never falls back to OMP. The config loader reads the key agyBin and keeps the default agy when the key is missing. |
+| `agy-backend.test.ts` | A stored run of the backend agy loads and reads as agy. A run without a backend field still reads as OMP. The label of the backend agy names the Antigravity CLI. A spawn with the backend agy is refused when the binary of the program is missing. The config loader reads the key agyBin and keeps the default agy when the key is missing. |
+| `agy-spawn.test.ts` | A spawn with the backend agy starts a worker on Herdr and on WezTerm. The thinking parameter maps to the flag --effort of the program. The model parameter maps to the flag --model of the program. A launch that fails closes the pane that it opened. |
+| `agy-session-files.test.ts` | The session of the worker holds the hooks and the MCP server. A spawn with the tools parameter is refused for the backend agy. A spawn with the advisor parameter is refused for the backend agy. A spawn with the model and the thinking parameter is refused for the backend agy. |
+| `agy-rules.test.ts` | The extension writes nothing under the home folder of Antigravity CLI. The backend agy has no refusal now that its launch exists. The effort of the program accepts only its five values. The argv of a session holds no prompt. |
+| `agy-evidence.test.ts` | The payload of the PreToolUse hook names the call and its id. The payload of the PostToolUse hook names the same call. The hook of the start of the session holds the text of the task. The value allow of the PreToolUse hook leaves the prompt of the person. The rule of the permissions of the session lets the call of the report tool run. The rule of the permissions of the session removes the prompt of the report tool. |
 | `legacy-codex-run.test.ts` | A run with the backend codex still loads from the database. A run of the removed backend that was active loads as an ended run. The status tool lists it as an ended run. A resume, a steer and a cancel refuse it. The run never looks like a run of OMP. |
 | `codex-config.test.ts` | A config file with codexBin gives guidance that names the key. A config file with a codex section gives guidance that names the key. A config file with both gives one guidance line. A config file without them gives no guidance. |
 | `claude-run-state.test.ts` | A native turn starts the cycle. A call settles only when the same call settles. A failed call leaves the open calls and the completion blocker. A failed call closes its permission request. A permission request holds the completion. An accepted instruction blocks the completion until its cycle carries it. |

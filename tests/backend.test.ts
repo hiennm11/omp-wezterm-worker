@@ -26,10 +26,7 @@ test("a run with an unknown backend field is an OMP run", () => {
 test("an implemented backend has no refusal", () => {
 	assert.equal(backendRefusal("omp"), null);
 	assert.equal(backendRefusal("claude"), null);
-});
-
-test("the backend agy has no refusal only after its launch exists", () => {
-	assert.match(backendRefusal("agy") ?? "", /agy/);
+	assert.equal(backendRefusal("agy"), null);
 });
 
 test("the label of each backend names its CLI", () => {
@@ -47,5 +44,5 @@ test("a run of the removed backend keeps its value", () => {
 
 test("the removed backend is not a backend that a spawn may name", () => {
 	assert.deepEqual(KNOWN_BACKENDS, ["omp", "claude", "agy"]);
-	assert.deepEqual(IMPLEMENTED_BACKENDS, ["omp", "claude"]);
+	assert.deepEqual(IMPLEMENTED_BACKENDS, ["omp", "claude", "agy"]);
 });
