@@ -228,6 +228,7 @@ export async function spawnAgyWorker(rt: WorkerRuntime, params: AgySpawnParams):
 	   field `lastUserInput` proves the delivery on both runtimes. */
 	const prompt = taskFile ? agyTaskPrompt(taskFile) : undefined;
 	const inArgv = job.runtime === "wezterm" ? prompt : undefined;
+	const proof = () => prompt !== undefined && taskDelivered(bridge.observations, prompt);
 	const failure = await launchProgram(
 		rt,
 		job,
@@ -249,8 +250,8 @@ export async function spawnAgyWorker(rt: WorkerRuntime, params: AgySpawnParams):
 			WEZTERM_WORKER_CONTRACT_FILE: contractFile,
 		},
 		job.runtime === "wezterm" ? undefined : prompt,
-		() => prompt !== undefined && taskDelivered(bridge.observations, prompt),
-		() => prompt !== undefined && taskDelivered(bridge.observations, prompt),
+		proof,
+		proof,
 	);
 	if (failure) {
 		markUnused(db, attemptId, Date.now());
