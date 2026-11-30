@@ -4,108 +4,25 @@
  * The extension starts the program of the backend in a pane. A test cannot
  * start a real Antigravity CLI, so the fake stands for the program.
  *
- * The fake runs the real hook script of the session. The hook posts its
- * payload to the loopback bridge of the extension, so the proof of the
- * delivery of a task goes through the real code path.
+ * The fake runs the real hook script of the session and it starts the real
+ * MCP server of the session. The hook posts its payload to the loopback
+ * bridge of the extension, so the proof of the delivery of a task goes
+ * through the real code path. The MCP server writes the report of the worker
+ * into the report file of the run, so the report goes through the real code
+ * path too.
  */
 
 import { type ChildProcess, spawn } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { AGY_MCP_SOURCE, AGY_PROGRAM_SOURCE } from "./agy-fake-source.ts";
+
 /** The script of the fake program. */
 const AGY_SCRIPT = "agy-fake.cjs";
 
-/**
- * The source of the fake program.
- *
- * The program reads the flag `--add-dir` to find the session directory. It
- * runs the hook of the start of the session with the text of the task in the
- * field `lastUserInput`. The text comes from the flag `--prompt-interactive`
- * or from the standard input of the process.
- */
-const AGY_SOURCE = `
-const fs = require("node:fs");
-const path = require("node:path");
-const { spawnSync } = require("node:child_process");
-
-const args = process.argv.slice(2);
-
-/** The value of a flag of the argv. */
-function flagOf(name) {
-	const at = args.indexOf(name);
-	if (at < 0) return null;
-	return args[at + 1] ?? null;
-}
-
-const addDir = flagOf("--add-dir");
-const inline = flagOf("--prompt-interactive");
-
-/** The command of the hook of the start of a session. */
-function sessionStartCommand() {
-	if (!addDir) return null;
-	const file = path.join(addDir, ".agents", "hooks.json");
-	let parsed;
-	try {
-		parsed = JSON.parse(fs.readFileSync(file, "utf8"));
-	} catch {
-		return null;
-	}
-	for (const group of Object.values(parsed)) {
-		const list = group && group.SessionStart;
-		if (!Array.isArray(list) || list.length === 0) continue;
-		const first = list[0];
-		if (first && typeof first.command === "string") return first.command;
-	}
-	return null;
-}
-
-/** Run the hook of the start of the session with the text of the task. */
-function runHook(text) {
-	const command = sessionStartCommand();
-	if (!command) return;
-	const payload = {
-		hookEventName: "SessionStart",
-		conversationId: "fake-conversation",
-		cwd: process.cwd(),
-		modelName: "fake-model",
-		workspacePaths: addDir ? [addDir] : [],
-		transcriptPath: "",
-		artifactDirectoryPath: "",
-		lastUserInput: text,
-	};
-	/* The command of the hook names the program and the path of the
-	   script. The fake runs the program with the script as its argument, so
-	   the quoting of the command processor of Windows changes nothing. */
-	const parts = command.split(" ").filter(Boolean);
-	const args = parts.map((part) => (part.startsWith('"') ? part.slice(1, -1) : part));
-	const bin = args[0] ?? "node";
-	const script = args[1] ?? "";
-	const child = spawnSync(bin, [script], { input: JSON.stringify(payload), encoding: "utf8" });
-	if (child.status !== 0) {
-		process.stderr.write("the hook of the fake agy failed: " + String(child.stderr || "") + "\\n");
-		process.exit(1);
-	}
-}
-
-/* A prompt in the argv starts the turn at once. A prompt on the standard
-   input arrives after the start, the way the agent prompt of Herdr sends
-   it. */
-if (inline !== null) {
-	runHook(inline);
-	process.exit(0);
-}
-
-let buffer = "";
-process.stdin.on("data", (chunk) => {
-	buffer += chunk;
-	const at = buffer.indexOf("\\n");
-	if (at < 0) return;
-	const text = buffer.slice(0, at).trim();
-	runHook(text);
-	process.exit(0);
-});
-`;
+/** The script of the MCP client of the fake program. */
+const AGY_MCP_SCRIPT = "agy-mcp.cjs";
 
 /** The options of the fake. */
 export interface AgyFakeOptions {
@@ -130,7 +47,8 @@ export interface AgyFake {
 export function agyFake(options: AgyFakeOptions): AgyFake {
 	mkdirSync(options.dir, { recursive: true });
 	const script = join(options.dir, AGY_SCRIPT);
-	writeFileSync(script, AGY_SOURCE, "utf8");
+	writeFileSync(script, AGY_PROGRAM_SOURCE, "utf8");
+	writeFileSync(join(options.dir, AGY_MCP_SCRIPT), AGY_MCP_SOURCE, "utf8");
 	return {
 		script,
 		command: (args: string[]) => ({ bin: process.execPath, args: [script, ...args] }),
@@ -143,8 +61,14 @@ export interface AgyFakeProcess {
 	child: ChildProcess;
 	/** The promise of the exit of the fake. */
 	done: Promise<number>;
-	/** Send the text of the task to the fake. */
+	/** Send the text of an accepted input to the fake. */
 	send: (text: string) => void;
+	/** Run a hook of the session with a payload. */
+	hook: (event: string, payload: Record<string, unknown>) => Promise<unknown>;
+	/** Call a tool of the MCP server of the session. */
+	tool: (name: string, args: Record<string, unknown>) => Promise<unknown>;
+	/** Stop the fake. The test calls it before it removes the folder. */
+	stop: () => void;
 }
 
 /**
@@ -162,11 +86,53 @@ export function startAgyFake(fake: AgyFake, args: string[], env: NodeJS.ProcessE
 	});
 	const { promise, resolve } = Promise.withResolvers<number>();
 	child.on("close", (code) => resolve(code ?? -1));
+	const replies = new Map<number, (value: unknown) => void>();
+	let buffer = "";
+	let nextId = 1;
+	child.stdout.on("data", (chunk) => {
+		buffer += chunk.toString("utf8");
+		let at = buffer.indexOf("\n");
+		while (at >= 0) {
+			const line = buffer.slice(0, at);
+			buffer = buffer.slice(at + 1);
+			handleReply(line);
+			at = buffer.indexOf("\n");
+		}
+	});
+	/** Give the reply of the fake to the caller that waits for it. */
+	function handleReply(line: string): void {
+		if (!line.trim()) return;
+		let message: { id?: number; ok?: boolean; answer?: unknown };
+		try {
+			message = JSON.parse(line);
+		} catch {
+			return;
+		}
+		if (message.id === undefined) return;
+		const waiter = replies.get(message.id);
+		if (!waiter) return;
+		replies.delete(message.id);
+		waiter(message);
+	}
+	/** Send one control command to the fake and wait for its reply. */
+	function control(command: Record<string, unknown>): Promise<unknown> {
+		const id = nextId;
+		nextId += 1;
+		const waiter = Promise.withResolvers<unknown>();
+		replies.set(id, waiter.resolve);
+		child.stdin.write(`!${JSON.stringify({ ...command, id })}\n`);
+		return waiter.promise;
+	}
 	return {
 		child,
 		done: promise,
 		send: (text: string) => {
 			child.stdin.write(`${text}\n`);
+		},
+		hook: (event: string, payload: Record<string, unknown>) => control({ command: "hook", event, payload }),
+		tool: (name: string, args: Record<string, unknown>) => control({ command: "tool", tool: name, args }),
+		stop: () => {
+			child.kill();
 		},
 	};
 }
