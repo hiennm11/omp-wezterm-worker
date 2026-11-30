@@ -35,6 +35,9 @@ export async function releaseRunState(rt: WorkerRuntime, job: Job): Promise<void
 	/* The run state holds the reports and the cycles of the worker. The
 	   session that released the worker keeps no copy of them. */
 	rt.claudeStates.delete(job.id);
+	/* The state of a run of the Antigravity CLI holds its open calls. The
+	   session that released the worker keeps no copy of them. */
+	rt.agyStates.delete(job.id);
 	/* The handover file names the bridge of this session. It goes with the
 	   release, so the worker waits for its next owner. */
 	clearHandover(job.sessionDir);

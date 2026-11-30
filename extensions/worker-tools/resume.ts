@@ -116,10 +116,20 @@ export function registerResumeTool({ pi, rt, deliver }: ToolDeps): void {
 					);
 				}
 				/* A native worker resumes in the same native session. A run
-				   without a native session id cannot be resumed, because the
-				   extension never starts a different session behind the owner's
-				   back. */
+			   without a native session id cannot be resumed, because the
+			   extension never starts a different session behind the owner's
+			   back. */
 				const backend = readBackend(job);
+				/* The Antigravity CLI resumes in its own way, and that way is not
+			   built yet. The extension never resumes such a worker as a
+			   Claude Code worker. */
+				if (backend === "agy") {
+					return reply(
+						`Worker ${job.id} runs the Antigravity CLI. The extension cannot resume it yet.`,
+						{ workerId: job.id, backend, refused: "backend" },
+						true,
+					);
+				}
 				const sessionId = job.nativeSessionId ?? null;
 				if (backend !== "omp" && !sessionId) {
 					return reply(

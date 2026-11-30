@@ -6,11 +6,13 @@
  * here and both callers use it.
  */
 
+import { monitorAgyJob } from "./agy-monitor.ts";
 import { isUnimplementedBackend, readBackend, unimplementedRunRefusal } from "./backend.ts";
 import type { Job } from "./job.ts";
 import { settleDetachedJob, stopJob } from "./lifecycle.ts";
 import { monitorJob, monitorNativeJob } from "./monitor.ts";
 import { paneState } from "./pane.ts";
+import { reattachAgy } from "./reattach-agy.ts";
 import { reattachNative } from "./reattach-native.ts";
 import type { WorkerRuntime } from "./runtime.ts";
 
@@ -39,6 +41,26 @@ export async function attachWorker(rt: WorkerRuntime, job: Job, notify: (job: Jo
 	const backend = readBackend(job);
 	if (backend === "omp") {
 		monitorJob(rt, job, notify);
+		return;
+	}
+	/* A worker of the Antigravity CLI reports through its own bridge and
+	   through the report file of its session directory. The bridge of the run
+	   is new, so the worker finds it through the handover file. */
+	if (backend === "agy") {
+		try {
+			await reattachAgy(rt, job);
+		} catch (error) {
+			const message = error instanceof Error ? error.message : String(error);
+			const outcome = await stopJob(
+				rt,
+				job,
+				"failed",
+				`The Antigravity CLI worker could not be attached again: ${message}`,
+			);
+			if (!outcome.stopped) monitorAgyJob(rt, job, notify);
+			return;
+		}
+		monitorAgyJob(rt, job, notify);
 		return;
 	}
 	/* A run of a backend that is not implemented has no bridge and no

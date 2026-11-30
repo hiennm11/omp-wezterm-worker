@@ -13,6 +13,7 @@ import { readChannelNotes } from "./channel-store.ts";
 import { beginDelivery, markSent, markUncertain } from "./delivery.ts";
 import { findEventByKey, recordResultEvent, resultEventKey } from "./events.ts";
 import type { Job } from "./job.ts";
+import { nativeRunCycles } from "./native-run.ts";
 import { nativeJobUsageReport, requestUsageOf } from "./native-usage-report.ts";
 import { generationOf } from "./owner.ts";
 import { turnsLabel } from "./restored-run.ts";
@@ -83,14 +84,15 @@ export function createDeliver(rt: WorkerRuntime): (job: Job) => void {
 		/* A native worker reports its usage through its bridge. The OMP
 		   reader finds no transcript, so the native totals are the measured
 		   ones. A run of a backend that is not implemented has no bridge, so
-		   it uses the reading of OMP. */
+		   it uses the reading of OMP. The Antigravity CLI reports no token
+		   count, so its usage stays missing. */
 		const native = readBackend(job) !== "omp" && !isUnimplementedBackend(job);
 		const workerUsage = native
 			? nativeJobUsageReport(job, rt.claudeStates.get(job.id) ?? null)
 			: jobUsage(job);
 		/* A native worker counts its cycles in its own state. The job holds
 		   the count of a finished run. */
-		const nativeCycles = native ? (rt.claudeStates.get(job.id)?.cycles.length ?? job.nativeCycles ?? 0) : 0;
+		const nativeCycles = native ? nativeRunCycles(rt, job) : 0;
 		/* A restart cut the counts of a native run. The delivery says that
 		   the counts start at the restart. */
 		const restored =

@@ -5,6 +5,11 @@
  * of ADR 0024 and the fact tool of ADR 0037. Every call goes to the
  * loopback bridge of the owner, so the bridge owns the state of the run.
  *
+ * The report is the only evidence that the owner accepts. The server writes
+ * the report into the report file of the run, so a later reader finds it in
+ * one place. The report binds to the run and to the instruction cycle that
+ * was open when the worker sent it.
+ *
  * The client of the program speaks the protocol version `2026-07-28`. It
  * starts with the method `server/discover`, and it calls the method
  * `tools/call` for a tool of the server.
@@ -16,23 +21,22 @@
 const fs = require("node:fs");
 const path = require("node:path");
 
+const { REPORT_STATES, REPORT_TOOL, tools } = require("./tools.cjs");
+
 /** The protocol version that the client of the program speaks. */
 const PROTOCOL_VERSION = "2026-07-28";
 
 /** The file that holds the address and the token of the owner. */
 const HANDOVER_FILE = ".wezterm-worker-bridge.json";
 
-/** The states that the report tool accepts. */
-const REPORT_STATES = ["working", "waiting", "needs_input", "completed"];
-
-/** The name of the report tool. */
-const REPORT_TOOL = "wezterm_worker_report";
+/** The file that holds the instruction cycle of the run. */
+const CYCLE_FILE = ".wezterm-worker-cycle.json";
 
 /**
  * Read the address and the token of the owner.
  *
- * The environment of the session holds both. The handover file holds them
- * for a new owner.
+ * The environment of the session holds both. A new owner writes them into
+ * the handover file of the session directory.
  */
 function readOwner() {
 	let url = process.env.WEZTERM_WORKER_URL || "";
@@ -51,77 +55,63 @@ function readOwner() {
 	return { url, token };
 }
 
+/** The session directory of the run. */
+function sessionDir() {
+	return process.env.WEZTERM_WORKER_SESSION_DIR || "";
+}
+
+/** The id of the run. */
+function runId() {
+	return process.env.WEZTERM_WORKER_RUN_ID || "";
+}
+
+/**
+ * The instruction cycle of the run, or null when the run has no cycle.
+ *
+ * The hook of the session owns the cycle. The server reads the file that the
+ * hook writes, so the report binds to the cycle that was open.
+ */
+function currentCycleId() {
+	const dir = sessionDir();
+	if (!dir) return null;
+	try {
+		const parsed = JSON.parse(fs.readFileSync(path.join(dir, CYCLE_FILE), "utf8"));
+		if (!parsed || typeof parsed.cycleId !== "string" || !parsed.cycleId) return null;
+		return parsed.cycleId;
+	} catch {
+		return null;
+	}
+}
+
+/**
+ * The file of the reports of the run.
+ *
+ * The name of the file carries the id of the run, so the reports of two runs
+ * of the same session directory stay apart.
+ */
+function reportFile() {
+	const dir = sessionDir();
+	if (!dir) return "";
+	return path.join(dir, `.wezterm-worker-reports-${runId()}.jsonl`);
+}
+
+/**
+ * Append one report to the report file of the run.
+ *
+ * The write is one append, so a partial line never appears in the middle of
+ * the file. The file adds the time of the write, because the owner binds a
+ * report to a cycle with that time.
+ */
+function saveReport(report) {
+	const file = reportFile();
+	if (!file) throw new Error("the report file path is unavailable");
+	const line = JSON.stringify({ ...report, at: Date.now() });
+	fs.appendFileSync(file, `${line}\n`, "utf8");
+}
+
 /** Send one message to the client. */
 function send(message) {
 	process.stdout.write(`${JSON.stringify(message)}\n`);
-}
-
-/** The tools that the server exposes. */
-function tools() {
-	return [
-		{
-			name: REPORT_TOOL,
-			description:
-				"Report the state of your task. Use this tool once per instruction cycle. " +
-				"A report is the only evidence that the owner accepts. " +
-				"Report completed only when every task-owned work has finished and you observed every background result.",
-			inputSchema: {
-				type: "object",
-				properties: {
-					state: { type: "string", enum: REPORT_STATES },
-					result: { type: "string" },
-					dependency: { type: "string" },
-					resumeCondition: { type: "string" },
-					needs: { type: "string" },
-					detail: { type: "string" },
-				},
-				required: ["state"],
-			},
-		},
-		{
-			name: "wezterm_worker_note_to_main",
-			description:
-				"Write a short note to the main session. " +
-				"A note changes no state of the task and it does not wake the main session. " +
-				"The main session reads the notes with its own tool.",
-			inputSchema: {
-				type: "object",
-				properties: { text: { type: "string", description: "The text of the note. At most 4000 characters." } },
-				required: ["text"],
-			},
-		},
-		{
-			name: "wezterm_worker_notes_from_main",
-			description:
-				"Read the notes that the main session wrote for you. " +
-				"Call it at the start of each instruction cycle and before you report completed. " +
-				"Pass the number of the last note that you read, or 0 for the first read.",
-			inputSchema: {
-				type: "object",
-				properties: {
-					afterSeq: {
-						type: "number",
-						description: "The number of the last note that you read. The default is 0, which gives every note.",
-					},
-				},
-			},
-		},
-		{
-			name: "wezterm_worker_propose_fact",
-			description:
-				"Propose a fact to the main session. " +
-				"The fact waits in your session directory until the main session promotes it. " +
-				"A proposed fact changes nothing for another worker.",
-			inputSchema: {
-				type: "object",
-				properties: {
-					key: { type: "string", description: "The key of the fact. A short name that is unique in the store." },
-					text: { type: "string", description: "The text of the fact. At most 4000 characters." },
-				},
-				required: ["key", "text"],
-			},
-		},
-	];
 }
 
 /**
@@ -166,30 +156,36 @@ async function call(pathname, init) {
 /**
  * Run the report tool.
  *
- * The report is the only evidence that the owner accepts. The bridge writes
- * it into the file of the run.
+ * The report is the only evidence that the owner accepts. The server writes
+ * it into the file of the run, and it posts it to the bridge, so the owner
+ * of the run learns about it at once.
  */
 async function runReport(args) {
 	const problem = reportProblem(args);
 	if (problem) return { isError: true, text: problem };
-	const runId = process.env.WEZTERM_WORKER_RUN_ID || "";
+	const report = {
+		runId: runId(),
+		cycleId: currentCycleId(),
+		state: args.state,
+		result: args.result ?? null,
+		dependency: args.dependency ?? null,
+		resumeCondition: args.resumeCondition ?? null,
+		needs: args.needs ?? null,
+		detail: args.detail ?? null,
+	};
+	try {
+		saveReport(report);
+	} catch (error) {
+		return { isError: true, text: `the report was not saved: ${String(error && error.message)}` };
+	}
 	const body = await call("/observations", {
 		method: "POST",
 		body: JSON.stringify({
 			backend: "agy",
-			runId,
+			runId: report.runId,
 			sessionId: null,
 			source: "report",
-			payload: {
-				runId,
-				cycleId: null,
-				state: args.state,
-				result: args.result ?? null,
-				dependency: args.dependency ?? null,
-				resumeCondition: args.resumeCondition ?? null,
-				needs: args.needs ?? null,
-				detail: args.detail ?? null,
-			},
+			payload: report,
 		}),
 	});
 	if (!body) return { isError: true, text: "the owner of the run did not answer" };
@@ -200,10 +196,9 @@ async function runReport(args) {
  * Write a note of the worker to the channel of the main session.
  */
 async function runNoteToMain(args) {
-	const runId = process.env.WEZTERM_WORKER_RUN_ID || "";
 	const body = await call("/channel/notes", {
 		method: "POST",
-		body: JSON.stringify({ runId, text: typeof args.text === "string" ? args.text : "" }),
+		body: JSON.stringify({ runId: runId(), text: typeof args.text === "string" ? args.text : "" }),
 	});
 	if (!body) return { isError: true, text: "the note was not saved" };
 	return { text: String(body.text ?? "The note is in the channel of the main session.") };
@@ -213,9 +208,8 @@ async function runNoteToMain(args) {
  * Read the notes of the main session.
  */
 async function runNotesFromMain(args) {
-	const runId = process.env.WEZTERM_WORKER_RUN_ID || "";
 	const afterSeq = Number(args.afterSeq ?? 0);
-	const body = await call(`/channel/notes?runId=${encodeURIComponent(runId)}&afterSeq=${afterSeq}`, {
+	const body = await call(`/channel/notes?runId=${encodeURIComponent(runId())}&afterSeq=${afterSeq}`, {
 		method: "GET",
 	});
 	if (!body) return { isError: true, text: "the notes were not read" };
@@ -226,10 +220,9 @@ async function runNotesFromMain(args) {
  * Propose a fact of the worker.
  */
 async function runProposeFact(args) {
-	const runId = process.env.WEZTERM_WORKER_RUN_ID || "";
 	const body = await call("/facts/propose", {
 		method: "POST",
-		body: JSON.stringify({ runId, key: args.key ?? "", text: args.text ?? "" }),
+		body: JSON.stringify({ runId: runId(), key: args.key ?? "", text: args.text ?? "" }),
 	});
 	if (!body) return { isError: true, text: "the fact was not proposed" };
 	return { text: String(body.text ?? "The fact is proposed. The main session promotes it.") };

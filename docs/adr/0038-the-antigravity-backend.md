@@ -357,3 +357,91 @@ MCP servers, so the tool appears in the declarations of the model.
 The program runs the hooks of a session through the command processor of
 Windows. The pane must hold the directory `C:\Windows\System32` in its path.
 The launch adds that directory to the path of the pane that it opens.
+
+## Amendment: the worker of the Antigravity CLI
+
+Issue 257 gave the worker of this backend its report, its steering, its
+channel and its facts. The main session reads the same replies as for the
+other backends.
+
+### The report and the report file
+
+The report tool of the worker is the tool `wezterm_worker_report` of the MCP
+server of the session. It accepts the fields `state`, `result`, `dependency`,
+`resumeCondition`, `needs` and `detail`, as ADR 0024 and ADR 0037 require.
+
+The server of the session writes the report into the report file of the run.
+The file sits in the session directory of the worker, and its name carries the
+id of the run. The owner reads the file, so the report of the worker reaches
+the owner through the real code path. The server posts the report to the
+bridge as well, so the owner learns about it at once.
+
+The report binds to its run and to its instruction cycle. The rule reuses
+`report-model.ts` and `report-decision.ts`, so the state of a worker of this
+backend reads like the state of a worker of OMP.
+
+### The instruction cycle
+
+The cycle lives in the file `.wezterm-worker-cycle.json` of the session
+directory of the worker. The hook of the session writes that file, and the
+MCP server of the session reads it. Both sides therefore name the same cycle.
+
+The cycle starts at the first `SessionStart` or `PreInvocation` hook that
+holds the accepted text in the field `lastUserInput`. The same text opens no
+second cycle, so the hook of the start of the session and the hook of the
+first invocation keep one cycle. A different text opens a new cycle.
+
+The cycle ends at a `Stop` hook with the field `fullyIdle` and the value
+true. A `Stop` hook with another value leaves the cycle open.
+
+A report of an older cycle never finishes newer work. The owner keeps the
+reports of the file, and it reads only the reports of the current cycle.
+
+### The steering
+
+A steering text goes into the composer of the program with the same command
+that the other backends use. The extension never uses the flag `--wait` of
+the command `herdr agent prompt`, because the program reports no state to
+Herdr.
+
+The proof of the delivery is the text of the steering text in the field
+`lastUserInput` of a hook of the session. The state of the agent in Herdr
+proves nothing for this backend.
+
+### The channel and the facts
+
+The worker calls the tool `wezterm_worker_note_to_main`, the tool
+`wezterm_worker_notes_from_main` and the tool
+`wezterm_worker_propose_fact`. The server of the session forwards each call
+to the loopback bridge of the owner, which serves the channel and the facts
+of ADR 0024 and ADR 0037.
+
+A note of the main session reaches the worker one time. The read of the
+notes is stateless, and the number of the last note that the worker read
+names the position. The main session uses the same four channel tools for
+every backend, so it never needs to know the backend of a worker.
+
+### The reminder
+
+A cycle that ends without a report gets one reminder, as ADR 0028 says. The
+reminder goes into the pane of the worker, and the job holds the evidence id
+of the cycle and the time of the reminder. A second tick of the same cycle
+sends nothing.
+
+### What stays refused
+
+The extension refuses to resume a worker of this backend. The resume of the
+Antigravity CLI comes with issue 258, and the extension never resumes such a
+worker as a Claude Code worker.
+
+The first release creates no permission event for this backend. The extension
+never answers the prompt of the program. A report that arrives while a
+permission prompt is open must not finish the task, because the person still
+owns a decision. The open rows of the ledger of the run block the completion,
+as ADR 0010 says.
+
+### The usage
+
+The program reports no token count. Every usage field of a worker of this
+backend stays missing, and the status shows the value `unknown`. The
+extension never writes a zero.

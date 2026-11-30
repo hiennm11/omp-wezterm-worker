@@ -114,6 +114,9 @@ export async function finalizeJob(
 		job.nativeCycles = state.cycles.length;
 	}
 	rt.claudeStates.delete(job.id);
+	/* The state of a run of the Antigravity CLI holds its open calls. The
+	   run ends with the worker, so the state goes with it. */
+	rt.agyStates.delete(job.id);
 
 	rt.persist();
 }

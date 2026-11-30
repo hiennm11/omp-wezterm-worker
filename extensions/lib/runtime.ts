@@ -9,17 +9,18 @@
  * fake `exec` and needs no real process.
  */
 
+import type { AgyRunState } from "./agy-run-state.ts";
 import type { BridgeState } from "./claude-bridge.ts";
 import type { ClaudeRunState } from "./claude-run-state.ts";
 import { DEFAULT_CONFIG, type WorkerConfig } from "./config.ts";
 import { databaseFile, type LifecycleDb, openDatabase } from "./db.ts";
 import { LAYOUT_APPLY_VERB, runLayoutApply } from "./herdr-layout.ts";
-import type { ToolCtx } from "./host.ts";
 import type { Job } from "./job.ts";
 import { DEFAULT_DELIVERY_BOUND, type DeliveryBound } from "./launch-delivery.ts";
 import { type PaneRuntime, selectPaneRuntime, workspaceOf } from "./pane-runtime.ts";
 import { type RunFn, type RunResult, run } from "./process.ts";
 import { loadRuns, persistRuns } from "./runs.ts";
+import type { OwnerToolDefinition, WorkerToolDefinition } from "./tool-definition.ts";
 
 /**
  * Managed timers.
@@ -32,57 +33,6 @@ import { loadRuns, persistRuns } from "./runs.ts";
  */
 export interface TimerHost {
 	setInterval: (fn: () => void, ms: number) => NodeJS.Timeout;
-}
-
-/**
- * A tool that only a worker process may call.
- *
- * The worker bootstrap registers these tools. A main session does not get
- * them, so a main session cannot report a task state that it does not own.
- */
-export interface WorkerToolDefinition {
-	name: string;
-	label: string;
-	description: string;
-	/** The schema of the parameters. The host builds it, so the type is unknown. */
-	parameters: unknown;
-	/** When the host loads the tool. */
-	loadMode?: "essential" | "discoverable";
-	execute: (
-		id: string,
-		params: Record<string, unknown>,
-		signal?: unknown,
-		onUpdate?: unknown,
-		ctx?: ToolCtx,
-	) => Promise<{
-		content: Array<{ type: string; text: string }>;
-		details: Record<string, unknown>;
-		isError?: boolean;
-	}>;
-}
-
-/**
- * A tool that only the owner of a task may call.
- *
- * The owner tool checks the authority of the task before it acts.
- */
-export interface OwnerToolDefinition {
-	name: string;
-	label: string;
-	description: string;
-	/** The schema of the parameters. The host builds it, so the type is unknown. */
-	parameters: unknown;
-	execute: (
-		id: string,
-		params: Record<string, unknown>,
-		signal?: unknown,
-		onUpdate?: unknown,
-		ctx?: ToolCtx,
-	) => Promise<{
-		content: Array<{ type: string; text: string }>;
-		details: Record<string, unknown>;
-		isError?: boolean;
-	}>;
 }
 
 export interface WorkerRuntime {
@@ -227,6 +177,13 @@ export interface WorkerRuntime {
 	 * current cycle, the open calls and the open permission requests.
 	 */
 	readonly claudeStates: Map<string, ClaudeRunState>;
+	/**
+	 * The state of the runs that talk to the Antigravity CLI.
+	 *
+	 * A run with the backend `agy` owns one state. The state holds the open
+	 * calls and the activity of the run.
+	 */
+	readonly agyStates: Map<string, AgyRunState>;
 }
 
 /**
@@ -267,6 +224,7 @@ export function createRuntime(exec: RunFn = run): WorkerRuntime {
 		pendingActions: new Set(),
 		bridges: new Map(),
 		claudeStates: new Map(),
+		agyStates: new Map(),
 		async runAction<T>(name: string, fn: () => Promise<T>): Promise<T> {
 			rt.pendingActions.add(name);
 			try {

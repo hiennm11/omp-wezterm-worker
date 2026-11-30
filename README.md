@@ -309,6 +309,14 @@ the worker. The worker holds the contract and takes its task.
 | The proof | The text of the task in the field `lastUserInput` of a hook proves the delivery. |
 | The parameters | The parameter `model` maps to the flag `--model`. The parameter `thinking` maps to the flag `--effort`. A spawn that gives both is refused. The parameters `tools` and `advisor` are refused. |
 | The permissions | The session holds a rule that lets the report tools of the session run without a prompt of the person. The rule covers the report tools only. |
+| The report | The worker calls the tool `wezterm_worker_report` of the MCP server of the session. The report lands in the report file of the run. The report binds to its run and to its instruction cycle. |
+| The cycle | The cycle starts at the first `SessionStart` or `PreInvocation` hook that holds the accepted text in the field `lastUserInput`. The cycle ends at a `Stop` hook with the field `fullyIdle` and the value true. |
+| The steering | A steering text goes into the composer of the program. The text of the steering text in the field `lastUserInput` of a hook proves the delivery. The extension never uses the flag `--wait`. |
+| The channel | The worker calls the tools `wezterm_worker_note_to_main` and `wezterm_worker_notes_from_main`. The main session calls the same tools for every backend. |
+| The facts | The worker calls the tool `wezterm_worker_propose_fact`. The main session promotes the fact with `wezterm_worker_facts`. |
+| The reminder | A cycle that ends without a report gets one reminder, as ADR 0028 says. |
+| The resume | The extension refuses to resume a worker of this backend. The resume comes with issue 258. |
+| The usage | The program reports no token count. The status of such a worker shows the value `unknown`. |
 
 See [ADR 0038](docs/adr/0038-the-antigravity-backend.md) and its amendment.
 
@@ -1133,6 +1141,13 @@ omp-wezterm-worker/
 │   │   ├── backend.ts           the CLI that runs a worker
 │   │   ├── agy-session.ts       the session of an Antigravity CLI worker
 │   │   ├── agy-mod.ts           the files of the session of an Antigravity CLI worker
+│   │   ├── agy-cycle.ts         the instruction cycle of an Antigravity CLI worker
+│   │   ├── agy-report.ts        the report of an Antigravity CLI worker and its cycle
+│   │   ├── agy-run-state.ts     the state of an Antigravity CLI run
+│   │   ├── agy-monitor.ts       watching an Antigravity CLI worker
+│   │   ├── steer-agy.ts         steering an Antigravity CLI worker
+│   │   ├── reattach-agy.ts      the re-attachment of an Antigravity CLI worker
+│   │   ├── native-run.ts        the state of a run that talks to a native backend
 │   │   ├── spawn-agy.ts         starting an Antigravity CLI worker
 │   │   ├── spawn-parameters.ts  the parameters that a backend refuses
 │   │   ├── thinking.ts          the thinking level that OMP runs a worker at
@@ -1575,6 +1590,7 @@ breaks a test.
 | `agy-session-files.test.ts` | The session of the worker holds the hooks and the MCP server. A spawn with the tools parameter is refused for the backend agy. A spawn with the advisor parameter is refused for the backend agy. A spawn with the model and the thinking parameter is refused for the backend agy. |
 | `agy-rules.test.ts` | The extension writes nothing under the home folder of Antigravity CLI. The backend agy has no refusal now that its launch exists. The effort of the program accepts only its five values. The argv of a session holds no prompt. |
 | `agy-evidence.test.ts` | The payload of the PreToolUse hook names the call and its id. The payload of the PostToolUse hook names the same call. The hook of the start of the session holds the text of the task. The value allow of the PreToolUse hook leaves the prompt of the person. The rule of the permissions of the session lets the call of the report tool run. The rule of the permissions of the session removes the prompt of the report tool. |
+| `agy-worker.test.ts` | A report of an agy worker lands in the report file of the run. A report of an older cycle never finishes newer work. A note of the main session reaches the worker one time. A cycle that ends without a report gets one reminder. A fact that the worker proposes reaches the fact store of the owner. A steer of an agy worker takes effect and proves its delivery. |
 | `legacy-codex-run.test.ts` | A run with the backend codex still loads from the database. A run of the removed backend that was active loads as an ended run. The status tool lists it as an ended run. A resume, a steer and a cancel refuse it. The run never looks like a run of OMP. |
 | `codex-config.test.ts` | A config file with codexBin gives guidance that names the key. A config file with a codex section gives guidance that names the key. A config file with both gives one guidance line. A config file without them gives no guidance. |
 | `claude-run-state.test.ts` | A native turn starts the cycle. A call settles only when the same call settles. A failed call leaves the open calls and the completion blocker. A failed call closes its permission request. A permission request holds the completion. An accepted instruction blocks the completion until its cycle carries it. |

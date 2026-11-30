@@ -11,13 +11,25 @@ import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { test } from "node:test";
+import { afterEach, test } from "node:test";
 
 import { createRuntime, type WorkerRuntime } from "../extensions/lib/runtime.ts";
 import { spawnAgyWorker } from "../extensions/lib/spawn-agy.ts";
 import { registerSpawnTool } from "../extensions/worker-tools/spawn.ts";
-import { type AgyFakeProcess, agyFake, envOfHerdrArgs, programArgvOf, startAgyFake } from "./agy-fake.ts";
+import {
+	type AgyFakeProcess,
+	agyFake,
+	envOfHerdrArgs,
+	programArgvOf,
+	startAgyFake,
+	stopAgyFakes,
+} from "./agy-fake.ts";
 import { herdrFake } from "./herdr-fake.ts";
+
+/* The fake of the program stays alive until the test stops it. */
+afterEach(() => {
+	stopAgyFakes();
+});
 
 /** A task that passes the shape check of the extension. */
 const TASK = "Read the file baseline.txt.\n\n# Acceptance\n\nThe file holds the text BASELINE.\n";

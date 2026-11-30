@@ -23,6 +23,7 @@
 
 import { mkdirSync, writeFileSync } from "node:fs";
 import { writeAgySessionFiles } from "./agy-mod.ts";
+import { applyAgyObservation, createAgyRunState } from "./agy-run-state.ts";
 import {
 	type AgyEffort,
 	agyArgv,
@@ -37,11 +38,9 @@ import { attachAttempt, markIssued, markUnused, reserveAttempt } from "./attempt
 import { writeNativeContract } from "./bootstrap-prompt.ts";
 import { handoverFile, writeHandover } from "./bridge-handover.ts";
 import { startBridge } from "./claude-bridge.ts";
-import { createClaudeRunState } from "./claude-run-state.ts";
 import { createGroup, setGroupWorktree } from "./groups.ts";
 import { freshRunState, type Job } from "./job.ts";
 import { finalizeJob } from "./lifecycle.ts";
-import { observeNative } from "./native-ledger.ts";
 import { launchProgram } from "./pane-launch.ts";
 import { paneSessionRefusal } from "./pane-session.ts";
 import type { WorkerRuntime } from "./runtime.ts";
@@ -177,12 +176,12 @@ export async function spawnAgyWorker(rt: WorkerRuntime, params: AgySpawnParams):
 
 	/* The bridge holds the observations of the run and the commands of the
 	   owner. It binds to the loopback interface with a random token. */
-	const state = createClaudeRunState(jobId);
-	rt.claudeStates.set(jobId, state);
+	const state = createAgyRunState(jobId);
+	rt.agyStates.set(jobId, state);
 	const bridge = await startBridge(
 		jobId,
 		(observation) => {
-			observeNative(rt, state, jobId, observation);
+			applyAgyObservation(state, observation);
 		},
 		job.sessionDir,
 	);
@@ -213,7 +212,7 @@ export async function spawnAgyWorker(rt: WorkerRuntime, params: AgySpawnParams):
 			await finalizeJob(rt, job, "failed", e instanceof Error ? e.message : String(e), null);
 			await bridge.close();
 			rt.bridges.delete(jobId);
-			rt.claudeStates.delete(jobId);
+			rt.agyStates.delete(jobId);
 			return job;
 		}
 	}
@@ -258,7 +257,7 @@ export async function spawnAgyWorker(rt: WorkerRuntime, params: AgySpawnParams):
 		await finalizeJob(rt, job, "failed", failure, null);
 		await bridge.close();
 		rt.bridges.delete(jobId);
-		rt.claudeStates.delete(jobId);
+		rt.agyStates.delete(jobId);
 		return job;
 	}
 	attachAttempt(db, attemptId, job.paneId, job.sessionFile, null, Date.now());

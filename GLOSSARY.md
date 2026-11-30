@@ -583,6 +583,33 @@ worker holds it. A resume keeps the snapshot of its source run. The snapshot
 never changes, so a later retraction does not reach a worker that started.
 _Avoid_: Fact, note, channel note
 
+**Cycle of the Antigravity CLI**:
+The instruction cycle of a worker of the Antigravity CLI. It starts at the
+first `SessionStart` or `PreInvocation` hook that holds the accepted text in
+the field `lastUserInput`. It ends at a `Stop` hook with the field `fullyIdle`
+and the value true. A `Stop` hook with another value leaves the cycle open.
+The cycle lives in the file `.wezterm-worker-cycle.json` of the session
+directory, so the report of the worker and the owner name the same cycle.
+_Avoid_: Turn, instruction cycle of OMP
+
+**Delivery proof of the Antigravity CLI**:
+The text of an accepted input in the field `lastUserInput` of a hook of the
+session. It proves that the program took a task or a steering text. The
+state of the agent in Herdr proves nothing for this backend.
+_Avoid_: Delivery proof, wait flag
+
+**Report file of the Antigravity CLI**:
+The file of a session directory that holds the reports of a run of the
+Antigravity CLI. The MCP server of the session writes it, so the report of
+the worker reaches the owner through the real code path.
+_Avoid_: Report file, bridge log
+
+**Permission prompt of the Antigravity CLI**:
+The question that the program of a worker asks the person. The first release
+raises no event for it, because the extension cannot see the prompt. The
+extension never answers the prompt.
+_Avoid_: Permission request, trust dialog
+
 ## Eval terms
 
 **Experiment**:
