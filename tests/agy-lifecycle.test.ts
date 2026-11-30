@@ -10,7 +10,7 @@
  */
 
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
@@ -118,6 +118,8 @@ test("a cleanup of an agy worker keeps the dirty work and the native history", a
 		   directory. The cleanup never removes it. */
 		const history = join(fixture.rt.config.stateDir, "agy-home", "conversations");
 		assert.ok(existsSync(history), "the history of the conversation is missing");
+		const historyFile = join(history, "fake-conversation.jsonl");
+		assert.ok(existsSync(historyFile), "the history of the conversation holds no file");
 
 		const result = await mainToolOf(fixture.rt, registerCleanupTool, "wezterm_worker_cleanup").execute(
 			"t1",
@@ -131,8 +133,11 @@ test("a cleanup of an agy worker keeps the dirty work and the native history", a
 		/* The dirty work stays. */
 		assert.equal(result.details.keptWorktree, worktreePath, "the cleanup removed the work of the worker");
 		assert.equal(existsSync(join(worktreePath, "dirty.txt")), true, "the cleanup removed the work of the worker");
-		/* The native history stays. */
-		assert.equal(existsSync(history), true, "the cleanup removed the history of the conversation");
+		/* The native history stays. The cleanup removes the session directory
+		   of the run, and the history of the conversation sits outside it. */
+		assert.equal(existsSync(historyFile), true, "the cleanup removed the history of the conversation");
+		assert.match(readFileSync(historyFile, "utf8"), /Read the file/, "the cleanup emptied the history");
+		assert.equal(existsSync(job.sessionDir), false, "the cleanup kept the session directory");
 	} finally {
 		await fixture.cleanup();
 	}
