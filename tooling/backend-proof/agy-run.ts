@@ -7,6 +7,8 @@
  */
 
 import { recordVerdict } from "./agy.ts";
+import { removeFixture } from "./agy-cleanup.ts";
+import { createdFixtureRoots } from "./agy-fixture.ts";
 import { changedFiles, protectedHashes } from "./agy-home.ts";
 import type { AgyContext } from "./agy-scenarios.ts";
 import { runContract, runIdentity, runReport, runScope } from "./agy-scenarios.ts";
@@ -64,19 +66,26 @@ export async function runAgyProof(options: AgyProofOptions): Promise<ProofOutcom
 		results.push(recordVerdict(options.evidence, name, await action()));
 	};
 
-	await run("scope", () => runScope(context));
-	await run("contract", () => runContract(context));
-	await run("report", () => runReport(context));
-	await run("identity", () => runIdentity(context));
-	await run("prompt-delivery", () => runPromptDelivery(printContext));
-	await run("steering", () => runSteering(paneContext));
-	await run("startup-block", () => runStartupBlock(paneContext));
-	await run("permission", () => runPermission(paneContext));
-	await run("execution", () => runExecution(printContext));
-	await run("resume", () => runResume(printContext));
-	await run("model-effort", () => runModelEffort(printContext));
-	await run("usage", () => runUsage(paneContext));
-	await run("argv", () => runArgv(paneContext));
+	try {
+		await run("scope", () => runScope(context));
+		await run("contract", () => runContract(context));
+		await run("report", () => runReport(context));
+		await run("identity", () => runIdentity(context));
+		await run("prompt-delivery", () => runPromptDelivery(printContext));
+		await run("steering", () => runSteering(paneContext));
+		await run("startup-block", () => runStartupBlock(paneContext));
+		await run("permission", () => runPermission(paneContext));
+		await run("execution", () => runExecution(printContext));
+		await run("resume", () => runResume(printContext));
+		await run("model-effort", () => runModelEffort(printContext));
+		await run("usage", () => runUsage(paneContext));
+		await run("argv", () => runArgv(paneContext));
+	} finally {
+		/* The proof removes only the folders that it built itself. */
+		for (const root of createdFixtureRoots()) {
+			removeFixture(root);
+		}
+	}
 
 	const after = protectedHashes();
 	const changed = changedFiles(before, after);

@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
 import { recordVerdict, redactReport, scenarioVerdict } from "../tooling/backend-proof/agy.ts";
+import { mayRemove, removeFixture } from "../tooling/backend-proof/agy-cleanup.ts";
 import { changedFiles, hashOfFile, protectedFiles } from "../tooling/backend-proof/agy-home.ts";
 import { createEvidenceStore, verdictFile } from "../tooling/backend-proof/evidence.ts";
 import { BACKENDS, parseArgs, SCENARIOS } from "../tooling/backend-proof/shared.ts";
@@ -83,6 +84,46 @@ test("the runner records the verdict of a scenario under the name of the scenari
 	});
 	assert.equal(result.scenario, "scope", "the result must name its scenario");
 	assert.deepEqual(recorded, [{ scenario: "scope", verdict: "pass", detail: "the hook ran" }]);
+});
+
+test("the cleanup accepts a folder of the proof under the temporary folder", () => {
+	const folder = join(tmpdir(), "proof-agy-abc123");
+	assert.equal(mayRemove(folder), true, "the cleanup must accept a folder of the proof");
+});
+
+test("the cleanup refuses a folder with another name", () => {
+	assert.equal(mayRemove(join(tmpdir(), "other-proof-abc123")), false);
+	assert.equal(mayRemove(join(tmpdir(), "proof-claude-abc123")), false);
+	assert.equal(mayRemove(join(tmpdir(), "abc123")), false);
+});
+
+test("the cleanup refuses a folder of the proof outside the temporary folder", () => {
+	assert.equal(mayRemove(join("C:\\Users\\Admin", "proof-agy-abc123")), false);
+	assert.equal(
+		mayRemove(join("C:\\Users\\Admin\\AppData\\Local\\Temp\\proof-agy-abc123", "..", "..")),
+		false,
+	);
+});
+
+test("the cleanup keeps a folder that it must not remove", () => {
+	const folder = join(tmpdir(), "keep-me-abc123");
+	mkdirSync(folder, { recursive: true });
+	try {
+		assert.equal(removeFixture(folder), null, "the cleanup must keep a folder with another name");
+		assert.equal(existsSync(folder), true, "the cleanup must not remove a folder with another name");
+	} finally {
+		rmSync(folder, { recursive: true, force: true });
+	}
+});
+
+test("the cleanup removes a folder of the proof", () => {
+	const folder = mkdtempSync(join(tmpdir(), "proof-agy-"));
+	try {
+		assert.equal(removeFixture(folder), folder, "the cleanup must remove a folder of the proof");
+		assert.equal(existsSync(folder), false, "the cleanup must remove the folder of the proof");
+	} finally {
+		rmSync(folder, { recursive: true, force: true });
+	}
 });
 
 test("the proof protects the hooks of the user and the trust of the user", () => {
