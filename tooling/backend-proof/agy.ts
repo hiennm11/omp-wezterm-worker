@@ -19,6 +19,36 @@ export interface ScenarioObservation {
 /** The verdict of one scenario. */
 export type Verdict = "pass" | "fail" | "unavailable";
 
+/** The result of one scenario of the proof. */
+export interface ScenarioResult {
+	/** The name of the scenario. */
+	scenario: string;
+	/** The verdict of the scenario. */
+	verdict: Verdict;
+	/** The reason of the verdict. */
+	detail: string;
+}
+
+/** The part of the evidence store that holds a verdict. */
+export interface VerdictSink {
+	/** Record the result of one scenario. */
+	verdict: (scenario: string, verdict: Verdict, detail: string) => void;
+}
+
+/**
+ * Name the result of a scenario and record its verdict.
+ *
+ * The function gives the result the name of its scenario, so the report of a
+ * run names the scenario and not the selection of the request. The function
+ * records the verdict in the evidence store, so the file of the verdicts
+ * holds the result of every scenario.
+ */
+export function recordVerdict(evidence: VerdictSink, name: string, result: ScenarioResult): ScenarioResult {
+	const named = { ...result, scenario: name };
+	evidence.verdict(name, named.verdict, named.detail);
+	return named;
+}
+
 /** The scenarios of the Antigravity CLI proof. */
 export const AGY_SCENARIOS = [
 	"scope",

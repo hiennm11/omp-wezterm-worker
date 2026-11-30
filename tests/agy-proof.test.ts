@@ -1,8 +1,12 @@
 import assert from "node:assert/strict";
+import { existsSync, mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 
-import { redactReport, scenarioVerdict } from "../tooling/backend-proof/agy.ts";
+import { recordVerdict, redactReport, scenarioVerdict } from "../tooling/backend-proof/agy.ts";
 import { changedFiles, hashOfFile, protectedFiles } from "../tooling/backend-proof/agy-home.ts";
+import { createEvidenceStore, verdictFile } from "../tooling/backend-proof/evidence.ts";
 import { BACKENDS, parseArgs, SCENARIOS } from "../tooling/backend-proof/shared.ts";
 
 test("the argument parser accepts the backend agy", () => {
@@ -50,6 +54,35 @@ test("the scenario list holds the thirteen scenarios of the proof", () => {
 
 test("the hash of a missing file is the text missing", () => {
 	assert.equal(hashOfFile("C:\\proof\\does-not-exist.json"), "missing");
+});
+
+test("the evidence store writes the verdict of a scenario into its file", () => {
+	const dir = mkdtempSync(join(tmpdir(), "proof-agy-test-"));
+	const store = createEvidenceStore(dir, "agy", "run-1");
+	store.verdict("scope", "pass", "the hook ran");
+	assert.equal(existsSync(verdictFile(dir)), true, "the store must write the file of the verdicts");
+	const written = JSON.parse(readFileSync(verdictFile(dir), "utf8")) as {
+		backend: string;
+		results: Array<{ scenario: string; verdict: string; detail: string }>;
+	};
+	assert.equal(written.backend, "agy");
+	assert.deepEqual(written.results, [{ scenario: "scope", verdict: "pass", detail: "the hook ran" }]);
+});
+
+test("the runner records the verdict of a scenario under the name of the scenario", () => {
+	const recorded: Array<{ scenario: string; verdict: string; detail: string }> = [];
+	const sink = {
+		verdict: (scenario: string, verdict: string, detail: string) => {
+			recorded.push({ scenario, verdict, detail });
+		},
+	};
+	const result = recordVerdict(sink, "scope", {
+		scenario: "all",
+		verdict: "pass",
+		detail: "the hook ran",
+	});
+	assert.equal(result.scenario, "scope", "the result must name its scenario");
+	assert.deepEqual(recorded, [{ scenario: "scope", verdict: "pass", detail: "the hook ran" }]);
 });
 
 test("the proof protects the hooks of the user and the trust of the user", () => {
