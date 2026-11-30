@@ -1,0 +1,235 @@
+# The Antigravity backend
+
+Status: accepted design. The owner delegated the decision to the orchestrator on 2026-11-30.
+
+## Context
+
+A user of Antigravity CLI wants a worker that runs in that CLI. The extension has no such backend today. ADR 0010 names the backends OMP and Claude Code CLI.
+
+Issue 251 asked for the design of the backend. The owner accepted the selection of that issue on 2026-11-30. The owner then gave the decision to the orchestrator.
+
+The proof of issue 253 ran against the real program. It used Antigravity CLI 1.5.20 and Herdr 0.9.5. Its evidence sits in three comments on that issue.
+
+- Comment 7269429484 holds the verdicts of the scenarios.
+- Comment 7269736564 holds the findings of the exploration.
+- Comment 7269702408 holds the correction of the exploration.
+
+Every decision of this ADR names a scenario and a comment. A decision that no comment supports stays under the last section of this ADR.
+
+## The decision
+
+### The backend value and the program
+
+The backend value is `agy`. The label of the backend in the messages of the extension is `Antigravity CLI`. The config key is `agyBin`. The spawn schema receives the value `agy`. ADR 0010 forbids that change without an ADR.
+
+Evidence: the scenario `argv` in comment 7269429484. The answer of `herdr agent start` holds the field `argv` with the program `agy`.
+
+The worker runs the interactive TUI of the program. The extension never runs the print mode of the program. ADR 0010 requires the real interface of the CLI.
+
+Evidence: the scenarios `usage` and `report` in comment 7269429484. The print mode reports the usage, and it cannot ask for a permission.
+
+### The session scope
+
+The launch uses one session directory. That directory holds the file `.agents/hooks.json` and the file `.agents/mcp_config.json`. The launch passes the directory with the flag `--add-dir`.
+
+The extension never writes under `~/.gemini/`. The extension never writes a file `.agents/` in the repository of the user.
+
+Evidence: the scenario `scope` in comment 7269429484 and the table of the scope in comment 7269736564. The flag loads the hook and the MCP server of the added folder. It writes no global file and no file of the repository. The flag `--settings` refuses the key `hooks` and the key `mcpServers`.
+
+### The contract and the task
+
+The contract reaches the worker through a `SessionStart` hook. That hook puts a `systemMessage` into the session. The output of the hook looks like this:
+
+```json
+{"injectSteps":[{"systemMessage":{"systemMessage":"<text>"}}]}
+```
+
+Evidence: the scenario `contract` in comment 7269429484. The model followed the message and answered `ALPHA`.
+
+The task goes to the worker by `herdr agent prompt` after the start. The prompt has one line. It names the task file. This path follows ADR 0033.
+
+Evidence: the scenarios `prompt-delivery` and `steering` in comment 7269429484. The hook saw the whole text in the field `lastUserInput`. The command `herdr agent prompt` writes the text into the composer, and the model answered `OK`.
+
+### The hooks and the bridge
+
+The hooks of a session are command hooks. Each hook runs a script of the session directory. That script reads the JSON on stdin. The script posts that JSON to the loopback bridge of the owner.
+
+The bridge binds to 127.0.0.1. The bridge needs a bearer token. The bridge uses the handover file of ADR 0010.
+
+Evidence: the scenarios `contract`, `steering` and `execution` in comment 7269429484. The hooks of the session ran, and their output reached the model. The bridge and the handover file are the design of ADR 0010.
+
+A hook that can receive a decision of the program never answers `auto_approve`, `deny` or `ask`. The owner asked for the value `allow` in every such hook. The proof never showed that value, so this ADR does not decide it. The value and its risk sit under the last section of this ADR.
+
+### The report and the tools
+
+The worker reports through an MCP server of type stdio. That server lives in the session directory. The server exposes the report tool, the four channel tools of ADR 0024 and the fact tool of ADR 0037. The server forwards each call to the bridge.
+
+The report tool accepts the same fields as the report tool of OMP and of Claude Code: `state`, `result`, `dependency`, `resumeCondition`, `needs` and `detail`.
+
+Evidence: the scenario `report` in comment 7269429484. The client of the program sent the method `server/discover` and the method `tools/call`, and the model called the tool. The proof covered the report tool only.
+
+### The startup block
+
+The extension does not pass `trustedWorkspaces`. The extension never answers the trust dialog.
+
+A worker that waits at the trust dialog creates the startup block event of ADR 0010. The fact that proves the block is the error `agent_not_ready` of the command `herdr agent start`. The `SessionStart` hook never ran in that session. The hook ran in the session that trusts the folder.
+
+Evidence: the scenario `startup-block` in comment 7269429484. The comment 7269702408 records that the exploration answered the dialog for the person and changed the file of the trust of the user.
+
+### The instruction cycle
+
+The instruction cycle starts at the first `PreInvocation` or `SessionStart` hook that holds the text of the accepted input in the field `lastUserInput`. The cycle ends at a `Stop` hook with the field `fullyIdle` and the value true. A `Stop` hook with another value leaves the cycle open.
+
+The delivery proof of a steering text is that text in the field `lastUserInput`.
+
+Evidence: the scenarios `identity`, `prompt-delivery` and `execution` in comment 7269429484.
+
+### The execution ledger
+
+The ledger opens a row at a `PreToolUse` hook. The ledger settles that row at a `PostToolUse` hook. A `PostToolUse` with the field `error` settles the row as failed. A call of the report tool opens no row.
+
+A background task settles when a later `Stop` hook holds the field `fullyIdle` and the value true. A row that the supervisor cannot link stays open. An open row blocks a completion report.
+
+Evidence: the scenario `execution` in comment 7269429484. The hook `PostToolUse` ran two times for one turn that read one file. The field `fullyIdle` reported that a background command ran, and it reported no running task after that command ended. ADR 0010 holds the rule that an open row blocks a completion report.
+
+### The permissions of the worker
+
+The extension never uses the flag `--dangerously-skip-permissions` for a worker. The worker keeps the permission rules of the user. ADR 0010 holds the same rule for a native worker.
+
+Evidence: the scenario `report` in comment 7269429484. The proof used that flag in the print mode only, because the print mode cannot ask for a permission. The TUI mode asks the person.
+
+### The permissions
+
+The proof shows that a person must answer the permission `mcp` for each tool call in the TUI. This is a risk of the design.
+
+The candidate fix is a rule named `allow` in the key `permissions` of a session settings file. The launch passes that file with the flag `--settings`. The proof did not test that rule. This ADR decides nothing about that rule. Issue 256 must test it first. The work stops when a person must answer each report, and the owner decides then.
+
+Evidence: the scenario `report` in comment 7269429484. The TUI mode asks the person for that permission. The key `permissions` exists in the flag `--settings`, as comment 7269736564 shows.
+
+### The usage
+
+The TUI of the program reports no token count. The first release reports every usage field of an `agy` worker as missing. The extension never writes a zero.
+
+Evidence: the scenario `usage` in comment 7269429484. The panel of the command `/usage` holds no count of tokens.
+
+### The resume
+
+The extension keeps the `conversationId` that the `SessionStart` hook reports. A resume starts the program with the flag `--conversation` and that id. The resume uses the same session directory. The proof shows that the resumed session loads the same hooks. A resume sends no task.
+
+Evidence: the scenarios `identity` and `resume` in comment 7269429484.
+
+### The parameters
+
+The parameter `model` maps to the flag `--model`. The parameter `thinking` maps to the flag `--effort`. The flag `--effort` accepts only the values `low`, `medium`, `high`, `xhigh` and `max`.
+
+A spawn that gives both `model` and `thinking` fails, because the two flags conflict. The extension refuses that spawn. The extension refuses the values `off`, `minimal` and `auto`. The extension refuses the parameters `tools` and `advisor` for this backend.
+
+Evidence: the scenario `model-effort` in comment 7269429484. The two flags together fail with the error `invalid model selection`. ADR 0010 makes the parameter `tools` an OMP-only parameter. ADR 0035 refuses the parameter `advisor` for a native backend.
+
+### The path of the pane
+
+The pane of an `agy` worker must find `cmd`. Antigravity CLI runs the hooks of a session through the command processor of Windows. The extension never replaces the path of a pane. The spawn checks that `agy` resolves. The spawn refuses with a clear message when it does not resolve.
+
+Evidence: the last part of comment 7269429484 and the section about the path of the pane in comment 7269736564. Without the directory `C:\Windows\System32` in the path of the pane, every hook of the session fails with the error `exec: "cmd": executable file not found in %PATH%`.
+
+### The state in Herdr
+
+`agy` reports no state to Herdr. The flag `--wait` of the command `herdr agent prompt` never matches `working`. The extension must not use that flag. The extension must not use the state of the agent in Herdr to prove a delivery for this backend.
+
+Evidence: the scenario `steering` in comment 7269429484. The command ends with the error `timeout`, and the text still arrives. The scenario `argv` shows that `herdr agent start --kind agy` reached `idle`.
+
+### The rate limit
+
+The first release has no rate-limit event. No signal of `agy` exists today. The choice of the owner in issue 251 holds.
+
+### The two runtimes
+
+The backend runs on Herdr and on WezTerm, as ADR 0027 requires. The proof ran on Herdr only. The path of WezTerm stays under the last section of this ADR.
+
+## What is lost
+
+The first release creates no permission event for `agy`. The person sees a prompt in the pane, and the owner learns nothing about it.
+
+The extension cannot monitor a permission request of the program. A call that waits for the person leaves its row open, and an open row blocks the completion report.
+
+The TUI reports no token count. Every usage field of an `agy` worker stays missing, and the status shows the value `unknown`.
+
+The first release has no rate-limit event for `agy`.
+
+The delivery proof of this backend is the text of a hook. It is not the state of the agent in Herdr. A tool that waits for the flag `--wait` waits until that command times out.
+
+A worker in a new repository waits at the trust dialog of the program. The extension does not answer that dialog, so the person must answer it.
+
+The extension never runs the print mode, so it never reads the usage that the print mode reports.
+
+## Tradeoffs
+
+The hooks and the MCP server of a session live in the session directory. The extension writes files that the program of the user reads. A global file would change the behavior of every session of the user.
+
+The MCP server adds a program that each session starts. A worker of OMP writes its report into a file, and that path needs no server.
+
+The contract arrives as a system message at the first turn. The first turn then holds the contract and the task.
+
+A report of this backend waits for a person. The call of the report tool needs the permission `mcp`, and the TUI asks the person for that permission.
+
+The proof ran on one runtime only. The backend must still keep the rules of ADR 0027 for both runtimes.
+
+## Not decided
+
+### The value of a hook decision
+
+The proof showed the values `ask` and `deny` for a `PreToolUse` hook, and the value `continue` for a `Stop` hook. The proof never showed the value `allow`. The scenario `permission` in comment 7269429484 shows only that the value `ask` put a prompt in the pane.
+
+The owner decision of issue 251 says that the extension never answers a permission request of `agy`. ADR 0010 says the same. The owner of this design asked for the value `allow` in every hook that waits for a decision.
+
+The two rules contradict each other. The value `allow` approves a call on behalf of the person. ADR 0010 forbids that. The proof gives no fact about that value, so this ADR decides nothing about it.
+
+Issue 256 must test what the value `allow` does before the extension uses it. Until then the extension sends nothing to the program.
+
+### The permission event of `agy`
+
+The first release creates no permission event for this backend. The proof holds no observation of a permission request. The only evidence of a request is the text of the pane. ADR 0010 says that the text of a pane proves nothing.
+
+An open row of the ledger blocks the completion report. A person who does not answer the prompt of the pane blocks the run in that way.
+
+A probe would give the fact. The probe runs a worker of this backend and answers one permission request of the program in the pane. It records the payload of the `PreToolUse` hook at that moment, and it records the answer of the person. A payload that names the call and its kind of permission can give the event.
+
+Issue 256 must run that probe before the release adds a permission event for this backend.
+
+### The trust flag
+
+The flag `--settings` with the key `trustedWorkspaces` skips the trust dialog for one session. The scenario `scope` in comment 7269429484 and comment 7269736564 show that the flag works and that the file of the user stays the same.
+
+The risk is that the flag trusts a folder for the person. The comment 7269702408 records that the exploration answered the dialog and changed the file of the trust of the user. The owner did not choose whether that flag belongs to the launch.
+
+### The allow rule of the permission `mcp`
+
+The key `permissions` of a session settings file can hold a rule named `allow`. The proof did not test it. Issue 256 must test it first. The owner makes the choice about when a person must answer each report.
+
+### The usage file of a session
+
+The file `transcript_full.jsonl` of the session can hold the usage of a turn. The proof did not read that file. The path of the file appears in the payload of the `SessionStart` hook in comment 7269736564. Issue 256 must read that file before the extension claims that no usage exists.
+
+### The set of the other tools of the server
+
+ADR 0024 names four channel tools. ADR 0037 names one fact tool for the worker. The proof covered the report tool only. It says nothing about the other tools.
+
+The extension must test that the client of the program calls the other tools of the server. A tool that the client never calls changes no state of the task.
+
+### The fields of the tool hooks
+
+The comments show the payload of the `SessionStart`, the `Stop` and the `PreInvocation` hooks. They do not show the payload of the `PreToolUse` and the `PostToolUse` hooks. The field that links a row of the ledger to its settlement stays unproven.
+
+The rule that a row that the supervisor cannot link stays open covers that gap until issue 256 reads those payloads.
+
+The scenario `prompt-delivery` in comment 7269429484 shows a hook that holds the whole text of a steering input in the field `lastUserInput`. The comment does not name that hook. The cycle rule uses the `SessionStart` and the `PreInvocation` hooks. Issue 256 must show which one holds the text of a steering input.
+
+### The path of WezTerm
+
+The proof ran on Herdr 0.9.5 only. ADR 0027 requires both runtimes. On WezTerm the task must travel in the argv of the program, because WezTerm has no agent prompt. ADR 0033 keeps that path.
+
+Issue 256 must run a worker of this backend on WezTerm before the release covers that runtime.
+
+### The check for the command processor
+
+The spawn checks that `agy` resolves. The proof did not test a check for `cmd`. A pane without the directory `C:\Windows\System32` in its path starts the program, and then every hook of the session fails.

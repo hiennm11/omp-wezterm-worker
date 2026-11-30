@@ -2,7 +2,7 @@
 
 An OMP extension that runs a worker session independently inside a Herdr or
 WezTerm pane or tab. The user sees a long task run live, and the main agent
-keeps working. The worker runs in OMP or in Claude Code CLI.
+keeps working. The worker runs in OMP, in Claude Code CLI or in Antigravity CLI.
 
 ## Language
 
@@ -24,7 +24,7 @@ The OMP session that spawned the worker and receives its events.
 _Avoid_: Parent session, host session
 
 **Worker backend**:
-The CLI that runs the worker: OMP or Claude Code CLI.
+The CLI that runs the worker: OMP, Claude Code CLI or Antigravity CLI.
 _Avoid_: Model, provider, agent type
 
 **Removed backend**:
@@ -514,8 +514,12 @@ The dialog of Antigravity CLI that asks for the trust of the workspace before th
 _Avoid_: Permission prompt, startup block
 
 **Session scope**:
-The scope of the hooks and of the MCP servers that holds for one session only. Antigravity CLI loads the scope with the flag `--add-dir` and with the flag `--settings`. The scope writes no global file and no file of the repository.
+The scope of the hooks and of the MCP servers that holds for one session only. Antigravity CLI loads the scope with the flag `--add-dir`. The flag `--settings` cannot carry the hooks and the MCP servers. The scope writes no global file and no file of the repository.
 _Avoid_: Global scope, project scope
+
+**Hook**:
+A command that the native program of a worker runs at a named point of a session. A hook can send an answer to the program.
+_Avoid_: Plugin, event, listener
 
 **Smoke**:
 A run of the real extension through its own tools against a real native program. It shows what the extension does. A criterion of a backend closes with a smoke or with a test of the behavior, and never with a proof alone.
