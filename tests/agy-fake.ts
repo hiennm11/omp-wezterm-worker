@@ -72,6 +72,20 @@ export interface AgyFakeProcess {
 }
 
 /**
+ * The fakes that a test run started.
+ *
+ * A fake of the program stays alive until the test stops it. The list holds
+ * every fake, so a test can stop them all in its cleanup.
+ */
+const running = new Set<AgyFakeProcess>();
+
+/** Stop every fake of the program that a test run started. */
+export function stopAgyFakes(): void {
+	for (const fake of running) fake.stop();
+	running.clear();
+}
+
+/**
  * Start the fake of the program.
  *
  * The function starts the fake with the argv that the pane runtime passed.
@@ -123,7 +137,7 @@ export function startAgyFake(fake: AgyFake, args: string[], env: NodeJS.ProcessE
 		child.stdin.write(`!${JSON.stringify({ ...command, id })}\n`);
 		return waiter.promise;
 	}
-	return {
+	const process_: AgyFakeProcess = {
 		child,
 		done: promise,
 		send: (text: string) => {
@@ -135,6 +149,9 @@ export function startAgyFake(fake: AgyFake, args: string[], env: NodeJS.ProcessE
 			child.kill();
 		},
 	};
+	running.add(process_);
+	child.on("close", () => running.delete(process_));
+	return process_;
 }
 
 /**

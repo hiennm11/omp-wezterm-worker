@@ -1,0 +1,126 @@
+/**
+ * Watching a worker of the Antigravity CLI.
+ *
+ * The worker of this backend writes no OMP transcript. It reports through its
+ * own bridge, and its session directory holds the report file of the run.
+ * The supervisor reads both.
+ *
+ * The report of the current cycle ends the worker. A report of an older
+ * cycle never finishes newer work. A cycle that ends without a report gets
+ * one reminder, as ADR 0028 says.
+ */
+
+import { type AgyCycle, readAgyCycle } from "./agy-cycle.ts";
+import { agyBoundReport } from "./agy-report.ts";
+import { agyCompletionBlocker } from "./agy-run-state.ts";
+import type { CycleState } from "./cycle-state.ts";
+import { isActive, type Job } from "./job.ts";
+import { completionBlockerOf } from "./ledger-sync.ts";
+import { finalizeJob, stopJob } from "./lifecycle.ts";
+import { runMonitorAction } from "./monitor-actions.ts";
+import { monitorVerdict } from "./monitor-authority.ts";
+import { createPaneWatch } from "./monitor-pane.ts";
+import { taskKey } from "./owner.ts";
+import { readOwnership } from "./ownership.ts";
+import { settleMissingReport } from "./report-reminder.ts";
+import { readReports } from "./report-store.ts";
+import type { WorkerRuntime } from "./runtime.ts";
+
+/**
+ * The state of the cycle of a run of this backend.
+ *
+ * The cycle of the program ends at a `Stop` hook with the field `fullyIdle`
+ * and the value true. The state of the cycle names the evidence id of the
+ * cycle, so the reminder of ADR 0028 belongs to one cycle.
+ */
+export function agyCycleState(cycle: AgyCycle | null, now: number): CycleState {
+	const evidenceId = cycle?.cycleId ?? "agy-no-cycle";
+	return {
+		evidenceId,
+		terminalTurn: cycle !== null && cycle.closedAt !== null ? 1 : 0,
+		closed: cycle !== null && cycle.closedAt !== null,
+		thinking: false,
+		closedSince: cycle?.closedAt ?? now,
+		lastEntryId: cycle?.cycleId ?? null,
+		lastEntryAt: cycle?.startedAt ?? now,
+	};
+}
+
+/**
+ * Watch a worker of the Antigravity CLI.
+ *
+ * The monitor reads the report file of the run and the cycle file of the
+ * session. The report of the current cycle ends the worker, and the
+ * outstanding work blocks it.
+ */
+export function monitorAgyJob(rt: WorkerRuntime, job: Job, notify: (job: Job) => void): void {
+	rt.stopMonitor(job.id);
+	const watchPane = createPaneWatch(rt, job, notify);
+
+	const end = (status: "completed" | "failed", error: string | null, result: string | null) => {
+		void runMonitorAction(rt, job.id, async () => {
+			await finalizeJob(rt, job, status, error, result);
+			notify(job);
+		});
+	};
+
+	const stop = (status: "failed" | "cancelled", error: string) => {
+		void runMonitorAction(rt, job.id, async () => {
+			const hadFailure = job.pendingStop?.failure != null;
+			const outcome = await stopJob(rt, job, status, error);
+			if (outcome.stopped || !hadFailure) notify(job);
+		});
+	};
+
+	const tick = () => {
+		if (!isActive(job)) {
+			rt.stopMonitor(job.id);
+			return;
+		}
+		/* A monitor without the authority must not end the worker. */
+		const verdict = monitorVerdict(readOwnership(rt.openDb(), taskKey(job.id)).owner, rt.sessionId);
+		if (verdict === "stop") {
+			rt.stopMonitor(job.id);
+			return;
+		}
+		if (verdict === "wait") return;
+		if (rt.stopping.has(job.id)) return;
+		const now = Date.now();
+		if (job.pendingStop) return stop(job.pendingStop.status, job.pendingStop.error);
+
+		const state = rt.agyStates.get(job.id);
+		if (!state) return;
+
+		watchPane();
+
+		/* The worker writes no OMP transcript, so its activity comes from the
+		   observations of the hooks. */
+		job.lastActivityAt = state.lastActivityAt;
+
+		/* The cycle file of the session names the cycle that runs now. The
+		   report file holds every report of the run. A report of an older
+		   cycle never finishes newer work. */
+		const cycle = readAgyCycle(job.sessionDir);
+		const reports = readReports(job.sessionDir, job.id);
+		const bound = agyBoundReport(reports, cycle?.cycleId ?? null);
+
+		if (!bound && cycle !== null && cycle.closedAt !== null) {
+			/* The cycle ended without a report. The worker gets one reminder,
+			   as ADR 0028 says. The owner wakes when the reminder fails. */
+			settleMissingReport(rt, job, agyCycleState(cycle, now), now);
+		}
+
+		if (bound?.state !== "completed") return;
+
+		/* The work that the worker still owes blocks the completion. An open
+		   call blocks it too, because a call of the program that never
+		   settles leaves no transcript behind. */
+		const blocker = agyCompletionBlocker(state);
+		if (blocker) return;
+		if (completionBlockerOf(rt.openDb(), job.id)) return;
+
+		end("completed", null, bound.result ?? "");
+	};
+
+	rt.monitors.set(job.id, rt.startInterval(tick, rt.config.pollMs));
+}

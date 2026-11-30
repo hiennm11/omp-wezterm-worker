@@ -20,6 +20,7 @@ import { readCallLedger } from "./calls.ts";
 import { readChannelNotes } from "./channel-store.ts";
 import { isActive, type Job, type JobStatus } from "./job.ts";
 import { completionBlockerOf, transcriptOf } from "./ledger-sync.ts";
+import { nativeRunCycles, nativeRunSummary } from "./native-run.ts";
 import { nativeJobUsageReport } from "./native-usage-report.ts";
 import { taskKey } from "./owner.ts";
 import { readOwnership } from "./ownership.ts";
@@ -100,7 +101,8 @@ export function statusRow(
 	/* A native worker reports its usage through its bridge. The OMP reader
 	   finds no transcript, so the native totals are the measured ones. A run
 	   of a backend that is not implemented has no bridge, so it uses the
-	   reading of OMP. */
+	   reading of OMP. The Antigravity CLI reports no token count, so its
+	   usage stays missing. */
 	const measured =
 		removed || unimplemented || backend === "omp"
 			? usage
@@ -108,10 +110,7 @@ export function statusRow(
 	/* A restart cut the counts of a native run. The row says that the
 	   counts start at the restart. */
 	const restored = !removed && !unimplemented && isRestored(rt, j);
-	const turns =
-		removed || unimplemented || backend === "omp"
-			? j.turns
-			: (rt.claudeStates.get(j.id)?.cycles.length ?? j.nativeCycles ?? 0);
+	const turns = removed || unimplemented || backend === "omp" ? j.turns : nativeRunCycles(rt, j);
 	const owner = readOwnership(rt.openDb(), taskKey(j.id)).owner;
 	const supervision = supervisionLine(
 		removed ? { ...j, status } : j,
@@ -215,17 +214,19 @@ function nativeSummary(rt: WorkerRuntime, job: Job): string | null {
 	/* A run of a backend that is not implemented has no bridge, so it has no
 	   native state. */
 	if (isUnimplementedBackend(job)) return null;
-	const state = rt.claudeStates.get(job.id);
-	if (!state) {
-		/* A finished native run holds no state. Its cycles and its reports
-		   stay on the job, so the summary still names them. */
-		if (job.nativeCycles === undefined) return "no native state";
-		return `${job.nativeCycles} cycle(s), finished`;
+	const claude = rt.claudeStates.get(job.id);
+	if (claude) {
+		const notice = snapshotNotice(isRestored(rt, job), claude.snapshotAt);
+		return (
+			`cycle ${claude.currentCycleId ?? "-"}, ${claude.openCalls.size} open call(s), ` +
+			`${claude.openApprovals.size} open approval(s), ${claude.reports.length} report(s)` +
+			(notice === null ? "" : `, ${notice}`)
+		);
 	}
-	const notice = snapshotNotice(isRestored(rt, job), state.snapshotAt);
-	return (
-		`cycle ${state.currentCycleId ?? "-"}, ${state.openCalls.size} open call(s), ` +
-		`${state.openApprovals.size} open approval(s), ${state.reports.length} report(s)` +
-		(notice === null ? "" : `, ${notice}`)
-	);
+	const agy = nativeRunSummary(rt, job);
+	if (agy !== null) return agy;
+	/* A finished native run holds no state. Its cycles and its reports
+	   stay on the job, so the summary still names them. */
+	if (job.nativeCycles === undefined) return "no native state";
+	return `${job.nativeCycles} cycle(s), finished`;
 }

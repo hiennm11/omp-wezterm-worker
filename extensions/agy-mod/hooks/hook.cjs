@@ -7,6 +7,12 @@
  * session, and the handover file of the session directory holds them for a
  * new owner.
  *
+ * The hook owns the instruction cycle of the run. The cycle starts at the
+ * first `SessionStart` or `PreInvocation` hook that holds the accepted text
+ * in the field `lastUserInput`. The cycle ends at a `Stop` hook with the
+ * field `fullyIdle` and the value true. A `Stop` hook with another value
+ * leaves the cycle open.
+ *
  * The hook never approves a call and never refuses a call. The value `allow`
  * lets the call proceed and delegates to the next hook or to the default
  * policy of the program.
@@ -23,6 +29,9 @@ const ALLOW = "allow";
 
 /** The file that holds the address and the token of the owner. */
 const HANDOVER_FILE = ".wezterm-worker-bridge.json";
+
+/** The file that holds the instruction cycle of the run. */
+const CYCLE_FILE = ".wezterm-worker-cycle.json";
 
 /**
  * Read the address and the token of the owner.
@@ -73,11 +82,86 @@ function lastUserInputOf(payload) {
 	return "";
 }
 
+/** The session directory of the run. */
+function sessionDir() {
+	return process.env.WEZTERM_WORKER_SESSION_DIR || "";
+}
+
+/** The file of the instruction cycle of the run. */
+function cycleFile() {
+	const dir = sessionDir();
+	return dir ? path.join(dir, CYCLE_FILE) : "";
+}
+
+/**
+ * The instruction cycle of the run, or null when the run has no cycle.
+ *
+ * A missing file or a malformed file gives null. The caller then treats the
+ * run as a run without a cycle.
+ */
+function readCycle() {
+	const file = cycleFile();
+	if (!file) return null;
+	let parsed;
+	try {
+		parsed = JSON.parse(fs.readFileSync(file, "utf8"));
+	} catch {
+		return null;
+	}
+	if (!parsed || typeof parsed.cycleId !== "string" || !parsed.cycleId) return null;
+	return {
+		cycleId: parsed.cycleId,
+		startedAt: typeof parsed.startedAt === "number" ? parsed.startedAt : 0,
+		closedAt: typeof parsed.closedAt === "number" ? parsed.closedAt : null,
+		input: typeof parsed.input === "string" ? parsed.input : "",
+	};
+}
+
+/** Write the instruction cycle of the run. */
+function writeCycle(cycle) {
+	const file = cycleFile();
+	if (!file) return;
+	try {
+		fs.writeFileSync(file, JSON.stringify(cycle), "utf8");
+	} catch {
+		/* the cycle stays unknown when the file cannot be written */
+	}
+}
+
+/**
+ * The cycle that an accepted input opens.
+ *
+ * The hook of the start of a session and the hook of the first invocation
+ * hold the same text. The same text opens no second cycle, so one input
+ * keeps one cycle. A different text opens a new cycle.
+ */
+function cycleForInput(text) {
+	const current = readCycle();
+	if (current && current.input === text && current.closedAt === null) return current;
+	const cycle = {
+		cycleId: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
+		startedAt: Date.now(),
+		closedAt: null,
+		input: text,
+	};
+	writeCycle(cycle);
+	return cycle;
+}
+
+/** Close the instruction cycle of the run. */
+function closeCycle() {
+	const current = readCycle();
+	if (!current || current.closedAt !== null) return current;
+	const closed = { ...current, closedAt: Date.now() };
+	writeCycle(closed);
+	return closed;
+}
+
 /**
  * Post one observation to the bridge of the owner.
  *
- * The function never throws. A bridge that does not answer must not break
- * the session of the worker.
+ * The function never throws. A bridge that does not answer must not break the
+ * session of the worker.
  */
 async function observe(source, payload) {
 	const { url, token } = readOwner();
@@ -134,6 +218,35 @@ function sessionStartOutput() {
 	return JSON.stringify({ injectSteps: [{ systemMessage: { systemMessage: text } }] });
 }
 
+/**
+ * The payload that the observation of the owner holds.
+ *
+ * The payload names the cycle of the run, the time of the hook, the text of
+ * the accepted input and the call of a tool. The owner reads the cycle from
+ * it.
+ */
+function observationPayload(event, payload, cycle) {
+	const body = {
+		event,
+		at: Date.now(),
+		lastUserInput: lastUserInputOf(payload),
+		cycleId: cycle ? cycle.cycleId : null,
+	};
+	if (payload && typeof payload === "object") {
+		if (typeof payload.conversationId === "string") body.conversationId = payload.conversationId;
+		if (typeof payload.fullyIdle === "boolean") body.fullyIdle = payload.fullyIdle;
+		if (typeof payload.error === "string") body.error = payload.error;
+		const call = payload.toolCall;
+		if (call && typeof call === "object") {
+			body.toolCall = {
+				id: typeof call.id === "string" ? call.id : null,
+				name: typeof call.name === "string" ? call.name : null,
+			};
+		}
+	}
+	return body;
+}
+
 async function main() {
 	const raw = fs.readFileSync(0, "utf8");
 	let payload = {};
@@ -143,11 +256,15 @@ async function main() {
 		payload = { raw };
 	}
 	const event = eventNameOf(payload);
-	await observe(`agy.${event.toLowerCase()}`, {
-		event,
-		lastUserInput: lastUserInputOf(payload),
-		payload,
-	});
+	const text = lastUserInputOf(payload);
+	let cycle = readCycle();
+	if ((event === "SessionStart" || event === "PreInvocation") && text) {
+		cycle = cycleForInput(text);
+	}
+	if (event === "Stop" && payload.fullyIdle === true) {
+		cycle = closeCycle();
+	}
+	await observe(`agy.${event.toLowerCase()}`, observationPayload(event, payload, cycle));
 	if (event === "SessionStart") {
 		process.stdout.write(sessionStartOutput());
 		return;

@@ -4,6 +4,7 @@
 
 import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
+import { monitorAgyJob } from "../lib/agy-monitor.ts";
 import {
 	backendLabel,
 	backendRefusal,
@@ -290,6 +291,7 @@ export function registerSpawnTool({ pi, rt, deliver }: ToolDeps): void {
 			/* A native backend reports through its own bridge. The
 			   supervisor reads the native state instead of the transcript. */
 			if (readBackend(job) === "omp") monitorJob(rt, job, deliver);
+			else if (readBackend(job) === "agy") monitorAgyJob(rt, job, deliver);
 			else monitorNativeJob(rt, job, deliver);
 
 			const lines = [

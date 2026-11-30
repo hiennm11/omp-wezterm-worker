@@ -34,6 +34,9 @@ const HOOK_SCRIPT = "hook.cjs";
 /** The name of the MCP server script of the package. */
 const MCP_SCRIPT = "server.cjs";
 
+/** The name of the script of the tools of the MCP server. */
+const MCP_TOOLS_SCRIPT = "tools.cjs";
+
 /**
  * The hook that covers the tools of the session.
  *
@@ -58,12 +61,17 @@ function copyHookScript(sessionDir: string): string {
 
 /**
  * The MCP server script of one session, with its path.
+ *
+ * The copy lives in the session directory, so the program of the user never
+ * runs a script of the extension directory. The script of the tools of the
+ * server goes with it, because the server requires it.
  */
 function copyMcpScript(sessionDir: string): string {
 	const dir = join(sessionDir, AGY_CUSTOM_DIR, "mcp");
 	mkdirSync(dir, { recursive: true });
 	const target = join(dir, MCP_SCRIPT);
 	copyFileSync(join(AGY_MOD_DIR, "mcp", MCP_SCRIPT), target);
+	copyFileSync(join(AGY_MOD_DIR, "mcp", MCP_TOOLS_SCRIPT), join(dir, MCP_TOOLS_SCRIPT));
 	return target;
 }
 

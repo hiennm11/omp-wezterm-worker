@@ -9,9 +9,10 @@ import type { ToolCtx } from "../lib/host.ts";
 import { isActive } from "../lib/job.ts";
 import { taskKey } from "../lib/owner.ts";
 import { readOwnership } from "../lib/ownership.ts";
-import { paneState } from "../lib/pane.ts";
+import { paneState, sendToPane } from "../lib/pane.ts";
 import { removedBackendRefusal } from "../lib/removed-backend.ts";
 import { steerWorker } from "../lib/steer.ts";
+import { steerAgyWorker } from "../lib/steer-agy.ts";
 import { steerNative } from "../lib/steer-native.ts";
 import { stopIntentRefusal } from "../lib/stop-reconcile.ts";
 import { subagentControlRefusal } from "../lib/subagent.ts";
@@ -110,6 +111,55 @@ export function registerSteerTool({ pi, rt }: ToolDeps): void {
 				/* A native worker takes the instruction through its bridge. The
 				   native prompt API queues it, so a running tool is not
 				   interrupted. */
+				if (readBackend(job) === "agy") {
+					const bridge = rt.bridges.get(job.id);
+					if (!bridge) {
+						return reply(
+							`Worker ${job.id} has no native bridge. Its process may have exited.`,
+							{ workerId: job.id, status: job.status, paneId },
+							true,
+						);
+					}
+					/* The proof of the delivery is the text of the instruction
+					   in the field `lastUserInput` of a hook of the session. */
+					const outcome = await steerAgyWorker(
+						async (text) => sendToPane(rt, job, text),
+						() => bridge.observations,
+						params.message,
+					);
+					if (!outcome.ok) {
+						return reply(
+							`Could not confirm the instruction to worker ${job.id}: ${outcome.error ?? "unknown error"}`,
+							{
+								workerId: job.id,
+								status: job.status,
+								paneId,
+								error: outcome.error,
+								attempts: outcome.attempts,
+								delivered: false,
+							},
+							true,
+						);
+					}
+					job.steers += 1;
+					job.lastActivityAt = Date.now();
+					rt.persist();
+					const sent = [
+						`Sent to worker ${job.id} in pane ${paneId}:\n${params.message}\n\n` +
+							"The worker continues working; its final result is still delivered back automatically.",
+					];
+					const sentNotice = commsNoticeLine(comms, rt.config.commsStandard);
+					if (sentNotice) sent.push(sentNotice);
+					return reply(sent.join("\n"), {
+						workerId: job.id,
+						status: job.status,
+						paneId,
+						steers: job.steers,
+						attempts: outcome.attempts,
+						delivered: true,
+						...commsDetails(comms),
+					});
+				}
 				if (readBackend(job) !== "omp") {
 					const bridge = rt.bridges.get(job.id);
 					const state = rt.claudeStates.get(job.id);
