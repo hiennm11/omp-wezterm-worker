@@ -103,9 +103,12 @@ export function agyFixture(dir?: string, options: AgyFixtureOptions = {}): AgyFi
 			return { code: 0, stdout: "2026-11-30T08:00:00.000Z", stderr: "" };
 		}
 		if (args.join(" ").includes("Get-CimInstance Win32_Process")) {
-			const rows = running.map((program, index) => ({
+			/* The command line of every program of the pane. The line names
+			   the session directory of its run, so the recovery finds the
+			   worker after a crash of the owner. */
+			const rows = argvs.map((argv, index) => ({
 				ProcessId: 800 + index,
-				CommandLine: `agy.EXE --add-dir ${stateDir}\\sessions\\wz-fake-${index}`,
+				CommandLine: `agy.EXE ${argv.join(" ")}`,
 			}));
 			return { code: 0, stdout: JSON.stringify(rows), stderr: "" };
 		}

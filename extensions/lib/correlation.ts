@@ -52,7 +52,7 @@ export function nativeJobIdOfCommandLine(commandLine: string): string | null {
  * line of the process carries the job id.
  */
 export function agyJobIdOfCommandLine(commandLine: string): string | null {
-	const match = /--add-dir\s+"?([^"\s]*?[\\/]sessions[\\/](wz-[^"\\/]+))/i.exec(commandLine);
+	const match = /--add-dir\s+"?([^"\s]*?[\\/]sessions[\\/](wz-[^"\\/\s]+))/i.exec(commandLine);
 	if (!match) return null;
 	return match[2];
 }

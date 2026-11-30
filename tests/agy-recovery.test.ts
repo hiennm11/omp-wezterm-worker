@@ -17,8 +17,11 @@ import { test } from "node:test";
 
 import { markIssued, readAttempt, reserveAttempt } from "../extensions/lib/attempts.ts";
 import { agyJobIdOfCommandLine, workersOf } from "../extensions/lib/correlation.ts";
+import { findLiveWorkers } from "../extensions/lib/process-table.ts";
 import { reconcileAttempts } from "../extensions/lib/recovery.ts";
 import { createRuntime, type WorkerRuntime } from "../extensions/lib/runtime.ts";
+import { spawnAgyWorker } from "../extensions/lib/spawn-agy.ts";
+import { agyFixture, TASK } from "./agy-helpers.ts";
 
 /** A runtime with a database in a fresh directory. */
 function freshRuntime(): { rt: WorkerRuntime; dir: string } {
@@ -46,27 +49,37 @@ test("the process table finds the worker of the Antigravity CLI", () => {
 	assert.equal(workers[0].jobId, "wz-agy1");
 });
 
-test("a launch of the Antigravity CLI without a receipt never starts a second worker", () => {
-	const { rt, dir } = freshRuntime();
+test("a launch of the Antigravity CLI without a receipt never starts a second worker", async () => {
+	const fixture = agyFixture();
 	try {
-		/* The crash left the attempt without a receipt. The process of the
-		   worker still runs, so the recovery finds it. */
-		reserveAttempt(rt.openDb(), "att-agy-1", "wz-agy1", 1000);
-		markIssued(rt.openDb(), "att-agy-1", 1001);
+		/* The launch of the worker started the program. The crash of the
+		   owner came before the receipt, so the attempt stays open. */
+		const job = await spawnAgyWorker(fixture.rt, {
+			jobId: "wz-agy-crash",
+			task: TASK,
+			cwd: fixture.dir,
+		});
+		assert.equal(job.status, "running", job.error ?? "the spawn was refused");
+		/* The crash came before the receipt. The attempt of the launch goes
+		   back to the issued state, so the recovery looks for the worker. */
+		const attemptId = `att-${job.id}`;
+		markIssued(fixture.rt.openDb(), attemptId, 1001);
 
-		const workers = workersOf([
-			{ processId: 1, commandLine: 'agy.EXE --add-dir "C:\\state\\sessions\\wz-agy1"' },
-		]);
-		const outcomes = reconcileAttempts(rt, workers, "session-new", 1002);
+		/* The recovery reads the process table of the machine. The program of
+		   the pane runs, and its command line names the session directory of
+		   the run. The recovery finds the worker, so it starts no second
+		   worker. */
+		const workers = await findLiveWorkers(fixture.rt);
+		const outcomes = reconcileAttempts(fixture.rt, workers, "session-new", 1002, job.id);
 		assert.equal(outcomes.length, 1);
 		assert.equal(outcomes[0].kind, "attached", "the recovery did not find the worker");
+		assert.equal(outcomes[0].jobId, job.id);
+		assert.equal(readAttempt(fixture.rt.openDb(), attemptId)?.state, "attached");
 
-		/* The attempt holds a receipt now, so a second recovery sends no
-		   command and starts no second worker. */
-		const state = readAttempt(rt.openDb(), "att-agy-1")?.state;
-		assert.equal(state, "attached");
+		/* The program of the pane runs one time. The recovery never sends a
+		   launch command again. */
+		assert.equal(fixture.argvs().length, 1, "the recovery started a second worker");
 	} finally {
-		rt.closeDb();
-		rmSync(dir, { recursive: true, force: true });
+		await fixture.cleanup();
 	}
 });
