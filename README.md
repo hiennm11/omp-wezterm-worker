@@ -323,6 +323,12 @@ the worker. The worker holds the contract and takes its task.
 | The takeover | The new owner starts a new bridge, and the worker finds it through the handover file. |
 | The recovery | The process table finds a live worker of this backend by the session directory in its command line. A launch without a receipt never starts a second worker. |
 | The usage | The program reports no token count. The status of such a worker shows the value `unknown`. |
+| The ledger | A `PreToolUse` hook opens a row of the ledger. A `PostToolUse` hook settles the row of the same call. A `PostToolUse` hook with the field `error` settles the row as failed. A call of the report tool opens no row. An open row blocks a completion report. |
+| The background task | A `Stop` hook with the field `fullyIdle` and the value false opens the row of a background task. A later `Stop` hook with the value true settles that row. A row that the supervisor cannot link stays open. |
+| The startup block | The error `agent_not_ready` of `herdr agent start` and a missing `SessionStart` hook raise the event of the startup block. A later `SessionStart` hook resolves it. The extension never reads the text of the pane and never answers the trust dialog. |
+| The activity | The worker writes no OMP transcript. The last hook observation is the sign of activity, so the idle deadline never stops a worker that keeps working. |
+| The permission event | The first release raises no permission event. The proof holds no observation of a request. Issue 256 records a probe that can give the fact. |
+| The rate limit | The first release raises no rate-limit event. |
 
 See [ADR 0038](docs/adr/0038-the-antigravity-backend.md) and its amendment.
 
@@ -1150,6 +1156,9 @@ omp-wezterm-worker/
 │   │   ├── agy-cycle.ts         the instruction cycle of an Antigravity CLI worker
 │   │   ├── agy-report.ts        the report of an Antigravity CLI worker and its cycle
 │   │   ├── agy-run-state.ts     the state of an Antigravity CLI run
+│   │   ├── agy-ledger.ts        the execution ledger of an Antigravity CLI run
+│   │   ├── agy-startup.ts       the startup block of an Antigravity CLI worker
+│   │   ├── agy-usage.ts         the usage of an Antigravity CLI worker
 │   │   ├── agy-monitor.ts       watching an Antigravity CLI worker
 │   │   ├── agy-conversation.ts  the conversation id of an Antigravity CLI run
 │   │   ├── agy-delivery.ts      the delivery proof of an Antigravity CLI worker
@@ -1606,6 +1615,8 @@ breaks a test.
 | `agy-lifecycle.test.ts` | A stop of an agy worker kills only the pane of that worker. A worker of the Antigravity CLI that loses its pane delivers its result. A cleanup of an agy worker keeps the dirty work and the native history. A release of an agy worker keeps the worker running. A takeover of an agy worker gives the new owner a bridge again. |
 | `agy-recovery.test.ts` | The job id of a worker of the Antigravity CLI comes from its session directory. A command line of the Antigravity CLI without a session directory names no worker. The process table finds the worker of the Antigravity CLI. A launch of the Antigravity CLI without a receipt never starts a second worker. |
 | `agy-worker.test.ts` | A report of an agy worker lands in the report file of the run. A report of an older cycle never finishes newer work. A note of the main session reaches the worker one time. A cycle that ends without a report gets one reminder. A stop hook with fullyIdle false keeps the cycle open. A report that arrives while a call waits for the person does not finish the task. A fact that the worker proposes reaches the fact store of the owner. A steer of an agy worker takes effect and proves its delivery. |
+| `agy-ledger.test.ts` | The payload of the PreToolUse hook opens a row of the ledger. The payload of the PostToolUse hook settles the row of the same call. A PostToolUse hook with the field error settles the row as failed. A call of the report tool opens no row. A Stop hook with the field fullyIdle settles the row of the background task. A Stop hook with the field fullyIdle false leaves a foreground call open. A row that the supervisor cannot link stays open. An open row blocks a completion report. |
+| `agy-startup-usage.test.ts` | The error agent_not_ready of herdr agent start with a missing SessionStart raises the startup block. A later SessionStart hook resolves the startup block. Every usage field of an agy worker stays missing. The status tool shows the word unknown for every missing usage field. The delivery shows the word unknown for every missing usage field. The result of a worker of the Antigravity CLI reaches the owner. The last hook observation is the sign of activity of an agy worker. |
 | `legacy-codex-run.test.ts` | A run with the backend codex still loads from the database. A run of the removed backend that was active loads as an ended run. The status tool lists it as an ended run. A resume, a steer and a cancel refuse it. The run never looks like a run of OMP. |
 | `codex-config.test.ts` | A config file with codexBin gives guidance that names the key. A config file with a codex section gives guidance that names the key. A config file with both gives one guidance line. A config file without them gives no guidance. |
 | `claude-run-state.test.ts` | A native turn starts the cycle. A call settles only when the same call settles. A failed call leaves the open calls and the completion blocker. A failed call closes its permission request. A permission request holds the completion. An accepted instruction blocks the completion until its cycle carries it. |

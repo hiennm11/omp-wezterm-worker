@@ -88,11 +88,12 @@ export function createDeliver(rt: WorkerRuntime): (job: Job) => void {
 		   it uses the reading of OMP. The Antigravity CLI reports no token
 		   count, so every usage field of that run stays missing. */
 		const native = readBackend(job) !== "omp" && !isUnimplementedBackend(job);
-		const workerUsage = readBackend(job) === "agy"
-			? agyUsageReport()
-			: native
-				? nativeJobUsageReport(job, rt.claudeStates.get(job.id) ?? null)
-				: jobUsage(job);
+		const workerUsage =
+			readBackend(job) === "agy"
+				? agyUsageReport()
+				: native
+					? nativeJobUsageReport(job, rt.claudeStates.get(job.id) ?? null)
+					: jobUsage(job);
 		/* A native worker counts its cycles in its own state. The job holds
 		   the count of a finished run. */
 		const nativeCycles = native ? nativeRunCycles(rt, job) : 0;

@@ -516,3 +516,69 @@ A worker of this backend that loses its pane delivers its result, as ADR
 directory and the cycle file of the session directory, because the worker
 writes no OMP transcript. A report of an older cycle never finishes newer
 work.
+
+## Amendment: the ledger, the startup block and the usage of issue 259
+
+Issue 259 gave the extension the evidence of a worker of the Antigravity
+CLI. The extension now keeps the execution ledger of the run, raises the
+event of the startup block, and reports the usage of the run as missing.
+
+The tests use the payload files under `tests/fixtures/agy/`. They come from
+real runs of the Antigravity CLI 1.5.20 in a Herdr 0.9.5 pane. The test
+files are `tests/agy-ledger.test.ts` and `tests/agy-startup-usage.test.ts`.
+
+### The execution ledger
+
+The ledger opens a row at a `PreToolUse` hook. The ledger settles that row
+at a `PostToolUse` hook with the same id in the field `toolCall.id`. A
+`PostToolUse` hook with the field `error` settles the row as failed. A call
+of the report tool opens no row, because the report file is its own
+evidence, as ADR 0010 says.
+
+A background task opens a row at a `Stop` hook with the field `fullyIdle` and
+the value false, because the program still runs that task. A later `Stop`
+hook with the value true settles the row. A `Stop` hook settles no
+foreground call, so a call that waits for the person keeps its row open.
+
+A settlement without the id of a call names no row. That row stays open, and
+an open row blocks a completion report, as ADR 0010 says.
+
+The ledger of the run lives in the database, so the rows survive a restart
+of the owner.
+
+Evidence: the payload files `events-tool-call.jsonl`,
+`events-permission-prompt.jsonl`, `posttooluse.json` and `pretooluse.json`.
+The test is `tests/agy-ledger.test.ts`.
+
+### The startup block
+
+The error `agent_not_ready` of the command `herdr agent start` and a missing
+`SessionStart` hook raise the event of the startup block. The extension
+never reads the text of the pane, because the pane text proves nothing
+(ADR 0010). The extension never answers the trust dialog.
+
+A later `SessionStart` hook resolves the event. The worker that waits at the
+trust dialog keeps its pane, so the person can answer the dialog.
+
+Evidence: the source `startup-block.start` of the proof of issue 253. The
+answer of the real command holds the error `agent_not_ready`. The test is
+`tests/agy-startup-usage.test.ts`.
+
+### The usage
+
+Every usage field of a worker of this backend stays missing. The status tool
+and the delivery show the word `unknown` for each missing field. The
+extension never writes a zero.
+
+### The activity
+
+A worker of this backend writes no OMP transcript. The last hook observation
+is the sign of activity, so the idle deadline never stops a worker that keeps
+working, as ADR 0010 says.
+
+### What stays refused
+
+The first release raises no permission event for this backend, and it raises
+no rate-limit event. The proof holds no observation of a permission request,
+and the pane text proves nothing. Issue 256 records a probe that can give
+the fact. When the probe gives it, the owner opens a new ticket.

@@ -18,6 +18,7 @@ import type { CycleState } from "./cycle-state.ts";
 import { isActive, type Job } from "./job.ts";
 import { completionBlockerOf } from "./ledger-sync.ts";
 import { finalizeJob, stopJob } from "./lifecycle.ts";
+import { deadlineMessage } from "./monitor.ts";
 import { runMonitorAction } from "./monitor-actions.ts";
 import { monitorVerdict } from "./monitor-authority.ts";
 import { createPaneWatch } from "./monitor-pane.ts";
@@ -95,8 +96,13 @@ export function monitorAgyJob(rt: WorkerRuntime, job: Job, notify: (job: Job) =>
 		watchPane();
 
 		/* The worker writes no OMP transcript, so its activity comes from the
-		   observations of the hooks. */
+		   observations of the hooks. The last hook observation is the sign
+		   of activity, so the idle deadline never stops a worker that keeps
+		   working. */
 		job.lastActivityAt = state.lastActivityAt;
+
+		const deadline = deadlineMessage(job, now);
+		if (deadline) return stop("failed", deadline);
 
 		/* A session that started later resolves the event of the startup
 		   block. The person answered the trust dialog of the program. */
