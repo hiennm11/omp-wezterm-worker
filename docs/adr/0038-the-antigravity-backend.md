@@ -58,7 +58,13 @@ The bridge binds to 127.0.0.1. The bridge needs a bearer token. The bridge uses 
 
 Evidence: the scenarios `contract`, `steering` and `execution` in comment 7269429484. The hooks of the session ran, and their output reached the model. The bridge and the handover file are the design of ADR 0010.
 
-A hook that can receive a decision of the program never answers `auto_approve`, `deny` or `ask`. The owner asked for the value `allow` in every such hook. The proof never showed that value, so this ADR does not decide it. The value and its risk sit under the last section of this ADR.
+A hook that receives a decision of the program answers `allow`. The value `allow` lets the tool call proceed. It delegates to the next hook or to the default policy of the program. The page of the documentation [Hooks](https://antigravity.google/docs/hooks?tab=cli) defines that value.
+
+A `Stop` hook that answers `allow` lets the stop happen. The value `continue` keeps the agent going, and the scenario `steering` in comment 7269429484 used that value on purpose.
+
+The extension never answers `auto_approve`, `deny`, `ask` or `force_ask`. The value `auto_approve` approves a call that the default policy would ask about. The values `ask` and `force_ask` prompt the person.
+
+Evidence: the documentation of the program defines the value `allow`. The page of the documentation [Hooks](https://antigravity.google/docs/hooks?tab=cli) holds that definition. The proof never saw that value. The scenario `permission` in comment 7269429484 shows the value `ask` and a prompt in the pane.
 
 ### The report and the tools
 
@@ -102,7 +108,9 @@ Evidence: the scenario `report` in comment 7269429484. The proof used that flag 
 
 The proof shows that a person must answer the permission `mcp` for each tool call in the TUI. This is a risk of the design.
 
-The candidate fix is a rule named `allow` in the key `permissions` of a session settings file. The launch passes that file with the flag `--settings`. The proof did not test that rule. This ADR decides nothing about that rule. Issue 256 must test it first. The work stops when a person must answer each report, and the owner decides then.
+The candidate fix is a rule in the key `permissions` of a session settings file. That rule lets the call of the tool run without a prompt. The launch passes that file with the flag `--settings`.
+
+The proof did not test that rule. This ADR decides nothing about that rule. Issue 256 must test it first. The work stops when a person must answer each report, and the owner decides then.
 
 Evidence: the scenario `report` in comment 7269429484. The TUI mode asks the person for that permission. The key `permissions` exists in the flag `--settings`, as comment 7269736564 shows.
 
@@ -148,7 +156,7 @@ The backend runs on Herdr and on WezTerm, as ADR 0027 requires. The proof ran on
 
 ## What is lost
 
-The first release creates no permission event for `agy`. The person sees a prompt in the pane, and the owner learns nothing about it.
+The first release creates no permission event for `agy`. The person sees a prompt in the pane, and the owner learns nothing about it. The last section holds the open question about that prompt.
 
 The extension cannot monitor a permission request of the program. A call that waits for the person leaves its row open, and an open row blocks the completion report.
 
@@ -170,21 +178,21 @@ The MCP server adds a program that each session starts. A worker of OMP writes i
 
 The contract arrives as a system message at the first turn. The first turn then holds the contract and the task.
 
+Every hook of the session returns the value `allow`. The extension takes part in the gating of every call, even though it never approves a call itself. The value delegates to the default policy of the program.
+
 A report of this backend waits for a person. The call of the report tool needs the permission `mcp`, and the TUI asks the person for that permission.
 
 The proof ran on one runtime only. The backend must still keep the rules of ADR 0027 for both runtimes.
 
 ## Not decided
 
-### The value of a hook decision
+### The behaviour of the value `allow` in the TUI
 
-The proof showed the values `ask` and `deny` for a `PreToolUse` hook, and the value `continue` for a `Stop` hook. The proof never showed the value `allow`. The scenario `permission` in comment 7269429484 shows only that the value `ask` put a prompt in the pane.
+The documentation defines the value `allow`. The page of the documentation [Hooks](https://antigravity.google/docs/hooks?tab=cli) says that the value lets the tool call proceed. The same page says that the value delegates to the next hook or to the default policy. The proof never saw that value in a TUI. The scenario `permission` in comment 7269429484 shows only the value `ask` and a prompt in the pane.
 
-The owner decision of issue 251 says that the extension never answers a permission request of `agy`. ADR 0010 says the same. The owner of this design asked for the value `allow` in every hook that waits for a decision.
+Issue 256 must show what the value `allow` does in the TUI. The observation must show that the prompt for the person still appears for a call that needs a permission. A TUI that suppresses that prompt would change the permission flow of the user.
 
-The two rules contradict each other. The value `allow` approves a call on behalf of the person. ADR 0010 forbids that. The proof gives no fact about that value, so this ADR decides nothing about it.
-
-Issue 256 must test what the value `allow` does before the extension uses it. Until then the extension sends nothing to the program.
+The work stops when `allow` suppresses the prompt or changes the permission flow. The owner decides then.
 
 ### The permission event of `agy`
 
@@ -204,7 +212,7 @@ The risk is that the flag trusts a folder for the person. The comment 7269702408
 
 ### The allow rule of the permission `mcp`
 
-The key `permissions` of a session settings file can hold a rule named `allow`. The proof did not test it. Issue 256 must test it first. The owner makes the choice about when a person must answer each report.
+The key `permissions` of a session settings file can hold a rule that lets a call run without a prompt. The proof did not test it. Issue 256 must test it first. The owner makes the choice about when a person must answer each report.
 
 ### The usage file of a session
 
