@@ -31,7 +31,10 @@ export function writeLongSourceTranscript(sessionDir: string, turns: number): vo
 	const lines: string[] = [];
 	for (let turn = 0; turn < turns; turn++) {
 		lines.push(
-			JSON.stringify({ type: "message", message: { role: "user", content: [{ type: "text", text: `task ${turn}` }] } }),
+			JSON.stringify({
+				type: "message",
+				message: { role: "user", content: [{ type: "text", text: `task ${turn}` }] },
+			}),
 		);
 		lines.push(
 			JSON.stringify({
@@ -50,7 +53,11 @@ export function writeLongSourceTranscript(sessionDir: string, turns: number): vo
  * the transcript, and it records no user message.
  */
 export function appendBootstrapEntry(sessionDir: string): void {
-	const entry = { type: "custom", customType: "memory-bootstrap", content: "The memory profile of the worker." };
+	const entry = {
+		type: "custom",
+		customType: "memory-bootstrap",
+		content: "The memory profile of the worker.",
+	};
 	appendFileSync(join(sessionDir, TRANSCRIPT), `${JSON.stringify(entry)}\n`, "utf8");
 }
 
