@@ -10,13 +10,7 @@ import { changedFiles, protectedHashes } from "./agy-home.ts";
 import type { AgyContext } from "./agy-scenarios.ts";
 import { runContract, runIdentity, runReport, runScope } from "./agy-scenarios.ts";
 import { runArgv } from "./agy-scenarios-argv.ts";
-import {
-	type AgyPaneContext,
-	runPermission,
-	runStartupBlock,
-	runSteering,
-	runUsage,
-} from "./agy-scenarios-pane.ts";
+import { type AgyPaneContext, runPermission, runSteering, runUsage } from "./agy-scenarios-pane.ts";
 import {
 	type AgyPrintContext,
 	runExecution,
@@ -24,6 +18,7 @@ import {
 	runPromptDelivery,
 	runResume,
 } from "./agy-scenarios-print.ts";
+import { runStartupBlock } from "./agy-scenarios-startup.ts";
 import type { EvidenceStore } from "./evidence.ts";
 import type { ScenarioOutcome } from "./scenarios.ts";
 import type { ProofArgs } from "./shared.ts";
