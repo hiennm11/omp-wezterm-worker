@@ -23,8 +23,9 @@
 
 import { mkdirSync, writeFileSync } from "node:fs";
 import { rememberConversation } from "./agy-conversation.ts";
+import { observeAgy } from "./agy-ledger.ts";
 import { writeAgySessionFiles } from "./agy-mod.ts";
-import { applyAgyObservation, createAgyRunState } from "./agy-run-state.ts";
+import { createAgyRunState } from "./agy-run-state.ts";
 import {
 	type AgyEffort,
 	agyArgv,
@@ -35,6 +36,7 @@ import {
 	panePathWith,
 	writeAgySettings,
 } from "./agy-session.ts";
+import { isAgyStartupBlock, recordAgyStartupBlock } from "./agy-startup.ts";
 import { attachAttempt, markIssued, markUnused, reserveAttempt } from "./attempts.ts";
 import { writeNativeContract } from "./bootstrap-prompt.ts";
 import { handoverFile, writeHandover } from "./bridge-handover.ts";
@@ -182,7 +184,7 @@ export async function spawnAgyWorker(rt: WorkerRuntime, params: AgySpawnParams):
 	const bridge = await startBridge(
 		jobId,
 		(observation) => {
-			applyAgyObservation(state, observation);
+			observeAgy(rt, state, jobId, observation);
 			/* The program names its conversation in the payload of the hook
 			   of the start. The id names the history of the run, so a resume
 			   can restore it. */
@@ -256,9 +258,27 @@ export async function spawnAgyWorker(rt: WorkerRuntime, params: AgySpawnParams):
 		job.runtime === "wezterm" ? undefined : prompt,
 		proof,
 		proof,
+		/* A blocked start keeps its pane. The person answers the trust
+		   dialog of the program in that pane. */
+		(failure) => isAgyStartupBlock(failure),
 	);
 	if (failure) {
 		markUnused(db, attemptId, Date.now());
+		/* A worker that waits at the trust dialog of the program keeps its
+		   run and its pane. The person answers the dialog in the pane, and
+		   a later `SessionStart` hook resolves the block. The extension
+		   never answers the dialog. */
+		if (isAgyStartupBlock(failure)) {
+			state.startNotReady = true;
+			/* The run stays running, so the supervisor watches the pane
+			   and the owner sees the event of the block. */
+			job.status = "running";
+			job.startedAt = Date.now();
+			job.error = failure;
+			recordAgyStartupBlock(rt, jobId, "trust_dialog", Date.now());
+			rt.persist();
+			return job;
+		}
 		await finalizeJob(rt, job, "failed", failure, null);
 		await bridge.close();
 		rt.bridges.delete(jobId);

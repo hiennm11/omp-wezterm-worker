@@ -31,6 +31,14 @@ export interface HerdrFakeOptions {
 	brokenList?: boolean;
 	/** The agent start fails. */
 	failAgentStart?: boolean;
+	/**
+	 * The agent start fails with the error `agent_not_ready`.
+	 *
+	 * The command `herdr agent start` answers with that error when the
+	 * program of the pane did not become ready for prompts. The text is
+	 * the answer of the real command.
+	 */
+	agentNotReady?: boolean;
 	/** The agent prompt fails. */
 	failAgentPrompt?: boolean;
 	/** The pane read fails. */
@@ -181,6 +189,15 @@ export function herdrFake(options: HerdrFakeOptions = {}): HerdrFake {
 			};
 		}
 		if (args[0] === "agent" && args[1] === "start") {
+			if (options.agentNotReady) {
+				return {
+					code: 1,
+					stdout: "",
+					stderr:
+						'{"error":{"code":"agent_not_ready","message":"agent is blocked during startup ' +
+						'and is not ready for prompts"},"id":"cli:agent:start"}',
+				};
+			}
 			if (options.failAgentStart) return { code: 1, stdout: "", stderr: "the agent did not start" };
 			const dash = args.indexOf("--");
 			const argv = dash < 0 ? [] : args.slice(dash + 1);

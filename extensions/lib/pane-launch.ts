@@ -69,6 +69,7 @@ export async function launchProgram(
 	task?: string,
 	proof?: DeliveryProof,
 	weztermProof?: DeliveryProof,
+	keepPane?: (failure: string) => boolean,
 ): Promise<string | null> {
 	const runtime = job.runtime ?? null;
 	if (runtime === null) {
@@ -87,8 +88,13 @@ export async function launchProgram(
 	job.paneId = paneId;
 	const started = await startAgent(rt, paneId, job, binary, args);
 	if (started !== null) {
-		await killPane(rt, job);
-		job.paneId = null;
+		/* A blocked start keeps its pane. The person answers the trust
+		   dialog of the program in that pane, so the pane must stay open.
+		   The caller names the failures that keep the pane. */
+		if (!keepPane?.(started)) {
+			await killPane(rt, job);
+			job.paneId = null;
+		}
 		return started;
 	}
 	if (task) {

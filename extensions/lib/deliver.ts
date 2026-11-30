@@ -6,6 +6,7 @@
  * See docs/adr/0004 for why the channel prefers `sendUserMessage`.
  */
 
+import { agyUsageReport } from "./agy-usage.ts";
 import { backendLabel, isUnimplementedBackend, readBackend } from "./backend.ts";
 import { formatDeliveryNotes } from "./channel-delivery.ts";
 import type { ChannelNote } from "./channel-model.ts";
@@ -85,11 +86,13 @@ export function createDeliver(rt: WorkerRuntime): (job: Job) => void {
 		   reader finds no transcript, so the native totals are the measured
 		   ones. A run of a backend that is not implemented has no bridge, so
 		   it uses the reading of OMP. The Antigravity CLI reports no token
-		   count, so its usage stays missing. */
+		   count, so every usage field of that run stays missing. */
 		const native = readBackend(job) !== "omp" && !isUnimplementedBackend(job);
-		const workerUsage = native
-			? nativeJobUsageReport(job, rt.claudeStates.get(job.id) ?? null)
-			: jobUsage(job);
+		const workerUsage = readBackend(job) === "agy"
+			? agyUsageReport()
+			: native
+				? nativeJobUsageReport(job, rt.claudeStates.get(job.id) ?? null)
+				: jobUsage(job);
 		/* A native worker counts its cycles in its own state. The job holds
 		   the count of a finished run. */
 		const nativeCycles = native ? nativeRunCycles(rt, job) : 0;

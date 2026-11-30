@@ -9,6 +9,7 @@
  * new owner reads them, so the report of the worker is not lost.
  */
 
+import { observeAgy } from "./agy-ledger.ts";
 import { applyAgyObservation, createAgyRunState } from "./agy-run-state.ts";
 import { writeHandover } from "./bridge-handover.ts";
 import { startBridge } from "./claude-bridge.ts";
@@ -29,7 +30,7 @@ export async function reattachAgy(rt: WorkerRuntime, job: Job): Promise<void> {
 	const bridge = await startBridge(
 		job.id,
 		(observation) => {
-			applyAgyObservation(state, observation);
+			observeAgy(rt, state, job.id, observation);
 		},
 		job.sessionDir,
 	);
