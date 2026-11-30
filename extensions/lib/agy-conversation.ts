@@ -41,15 +41,21 @@ export function rememberConversation(job: Job, observation: { source: string; pa
 }
 
 /**
- * True when a session named the conversation of a resumed run.
+ * True when the session of a resumed run named the conversation of its
+ * source run.
  *
- * The proof of a resume without a message is that the resumed session named
- * the conversation of its source run. A session that named another
- * conversation did not restore the history of the run.
+ * The proof of a resume without a message is the hook of the start of the
+ * resumed session. The hook of the start names the conversation that the
+ * program restored. Another hook proves nothing, because the program of the
+ * source run shares the session directory of the resume, and its hooks reach
+ * the bridge of the resume.
  */
 export function conversationResumed(
 	observations: readonly { source: string; payload: unknown }[],
 	conversationId: string,
 ): boolean {
-	return observations.some((observation) => conversationIdOf(observation) === conversationId);
+	return observations.some(
+		(observation) =>
+			observation.source === "agy.sessionstart" && conversationIdOf(observation) === conversationId,
+	);
 }

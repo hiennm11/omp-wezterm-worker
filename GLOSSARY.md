@@ -602,6 +602,8 @@ _Avoid_: Delivery proof, wait flag
 The session of the program that the flag `--conversation` names. The program
 reports its id in the payload of the `SessionStart` hook. The extension keeps
 that id on the job of the run, so a resume restores the history of the run.
+Only the hook of the start of the session proves that the program restored
+the conversation.
 _Avoid_: Native session id, transcript
 
 **Resume of the Antigravity CLI**:

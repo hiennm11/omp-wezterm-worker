@@ -474,7 +474,9 @@ success.
 A resume without a follow-up message proves its delivery with the
 conversation that the resumed session named. A resumed session restores the
 history of that conversation, so it names it in the payload of the hook of
-the start.
+the start. Only the hook of the start proves the resume. The program of the
+source run shares the session directory of the resume, so its other hooks
+reach the bridge of the resume.
 
 A resumed run keeps the backend and the history of its source run. The
 extension never resumes such a worker as a Claude Code worker.

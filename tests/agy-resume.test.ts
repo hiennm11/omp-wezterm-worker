@@ -146,6 +146,27 @@ test("a resume that proves nothing fails", async () => {
 	}
 });
 
+test("a resume that restores another conversation fails", async () => {
+	/* The program of the pane names another conversation, so the resumed
+	   session did not restore the history of its source run. */
+	const fixture = agyFixture(undefined, { conversation: "another-conversation" });
+	try {
+		const source = await sourceRun(fixture, "wz-agy-resume-other-src");
+
+		const result = await resumeTool(fixture).execute(
+			"t1",
+			{ workerId: source.id },
+			undefined,
+			undefined,
+			CONTEXT,
+		);
+		assert.equal(result.isError, true, "a resume of another conversation reported success");
+		assert.match(result.content[0]?.text ?? "", /was not delivered/);
+	} finally {
+		await fixture.cleanup();
+	}
+});
+
 test("a resume with a message proves its delivery with the text in lastUserInput", async () => {
 	const fixture = agyFixture();
 	try {
