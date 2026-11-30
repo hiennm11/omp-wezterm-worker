@@ -20,18 +20,20 @@ import { mkdirSync } from "node:fs";
 
 import { conversationResumed } from "./agy-conversation.ts";
 import { inputDelivered } from "./agy-delivery.ts";
+import { writeAgySessionFiles } from "./agy-mod.ts";
 import { applyAgyObservation, createAgyRunState } from "./agy-run-state.ts";
 import { agyResumeArgv, checkAgy, panePathWith, writeAgySettings } from "./agy-session.ts";
 import { attachAttempt, markIssued, markUnused, reserveAttempt } from "./attempts.ts";
 import { writeNativeContract } from "./bootstrap-prompt.ts";
 import { handoverFile, writeHandover } from "./bridge-handover.ts";
 import { startBridge } from "./claude-bridge.ts";
+import type { LifecycleDb } from "./db.ts";
 import { freeEndedHolder } from "./group-holder.ts";
 import { groupOfRun, releaseExecutionByHolder, reserveExecution } from "./groups.ts";
 import { freshRunState, type Job } from "./job.ts";
 import { awaitEvidence } from "./launch-delivery.ts";
 import { launchProgram } from "./pane-launch.ts";
-import { sendToPane } from "./pane.ts";
+import { killPane, sendToPane } from "./pane.ts";
 import { checkSourcePane } from "./resume-guard.ts";
 import type { WorkerRuntime } from "./runtime.ts";
 import { writeRunContext } from "./worker-context.ts";
@@ -133,8 +135,10 @@ export async function resumeAgyWorker(rt: WorkerRuntime, params: AgyResumeParams
 	}
 
 	/* The resumed session reuses the session directory of its source run. The
-	   hooks and the MCP server of that directory load again. */
+	   hooks and the MCP server of that directory load again. A cleanup of the
+	   source run may have removed them, so the resume writes them again. */
 	mkdirSync(job.sessionDir, { recursive: true });
+	writeAgySessionFiles(job.sessionDir);
 	const settingsFile = writeAgySettings(job.sessionDir);
 
 	/* The contract travels in a file, because the text has line breaks and
@@ -201,14 +205,7 @@ export async function resumeAgyWorker(rt: WorkerRuntime, params: AgyResumeParams
 	);
 	if (failure) {
 		markUnused(db, attemptId, Date.now());
-		job.status = "failed";
-		job.error = failure;
-		job.finishedAt = Date.now();
-		releaseExecutionByHolder(db, jobId, Date.now());
-		await bridge.close();
-		rt.bridges.delete(jobId);
-		rt.agyStates.delete(jobId);
-		return job;
+		return failedResume(rt, db, job, failure);
 	}
 	attachAttempt(db, attemptId, job.paneId, job.sessionFile, null, Date.now());
 
@@ -221,27 +218,42 @@ export async function resumeAgyWorker(rt: WorkerRuntime, params: AgyResumeParams
 	if (message) {
 		const sent = await sendToPane(rt, job, message);
 		if (!sent.ok) {
-			job.status = "failed";
-			job.error = `The follow-up message did not reach the worker: ${sent.error}`;
-			job.finishedAt = Date.now();
-			releaseExecutionByHolder(db, jobId, Date.now());
-			await bridge.close();
-			rt.bridges.delete(jobId);
-			rt.agyStates.delete(jobId);
-			return job;
+			return failedResume(rt, db, job, `The follow-up message did not reach the worker: ${sent.error}`);
 		}
 	}
 	const delivery = await awaitEvidence(job, proof, rt.deliveryBound);
 	if (!delivery.delivered) {
-		job.status = "failed";
-		job.error = delivery.error;
-		job.finishedAt = Date.now();
-		releaseExecutionByHolder(db, jobId, Date.now());
-		await bridge.close();
-		rt.bridges.delete(jobId);
-		rt.agyStates.delete(jobId);
-		return job;
+		return failedResume(rt, db, job, delivery.error);
 	}
+	rt.persist();
+	return job;
+}
+
+/**
+ * End a resume that failed.
+ *
+ * The function closes the pane that the resume opened, so a failed resume
+ * leaves no program behind. It closes the bridge of the run and it frees
+ * the group of the task.
+ */
+async function failedResume(rt: WorkerRuntime, db: LifecycleDb, job: Job, error: string): Promise<Job> {
+	job.status = "failed";
+	job.error = error;
+	job.finishedAt = Date.now();
+	if (job.paneId !== null && !job.paneClosed) {
+		const failure = await killPane(rt, job);
+		job.paneClosed = failure === null;
+		/* A closed pane is gone. The run holds no pane, so the owner sees
+		   that the program of the pane died with the resume. */
+		if (job.paneClosed) job.paneId = null;
+	}
+	releaseExecutionByHolder(db, job.id, Date.now());
+	const bridge = rt.bridges.get(job.id);
+	if (bridge) {
+		rt.bridges.delete(job.id);
+		await bridge.close();
+	}
+	rt.agyStates.delete(job.id);
 	rt.persist();
 	return job;
 }
