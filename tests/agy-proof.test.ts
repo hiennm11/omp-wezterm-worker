@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { redactReport, scenarioVerdict } from "../tooling/backend-proof/agy.ts";
-import { hashOfFile } from "../tooling/backend-proof/agy-home.ts";
+import { changedFiles, hashOfFile, protectedFiles } from "../tooling/backend-proof/agy-home.ts";
 import { BACKENDS, parseArgs, SCENARIOS } from "../tooling/backend-proof/shared.ts";
 
 test("the argument parser accepts the backend agy", () => {
@@ -50,6 +50,34 @@ test("the scenario list holds the thirteen scenarios of the proof", () => {
 
 test("the hash of a missing file is the text missing", () => {
 	assert.equal(hashOfFile("C:\\proof\\does-not-exist.json"), "missing");
+});
+
+test("the proof protects the hooks of the user and the trust of the user", () => {
+	const files = protectedFiles();
+	assert.ok(
+		files.some((file) => file.endsWith(".gemini\\config\\hooks.json")),
+		"the proof must protect the hooks of the user",
+	);
+	assert.ok(
+		files.some((file) => file.endsWith(".gemini\\antigravity-cli\\settings.json")),
+		"the proof must protect the trust of the user",
+	);
+});
+
+test("an unchanged hash gives no changed file", () => {
+	const before = { "C:\\a.json": "abc", "C:\\b.json": "def" };
+	assert.deepEqual(changedFiles(before, { ...before }), []);
+});
+
+test("a changed hash gives the changed file", () => {
+	const before = { "C:\\a.json": "abc", "C:\\b.json": "def" };
+	assert.deepEqual(changedFiles(before, { "C:\\a.json": "abc", "C:\\b.json": "xyz" }), ["C:\\b.json"]);
+});
+
+test("a file that appears gives the new file", () => {
+	assert.deepEqual(changedFiles({ "C:\\a.json": "abc" }, { "C:\\a.json": "abc", "C:\\b.json": "x" }), [
+		"C:\\b.json",
+	]);
 });
 
 test("the verdict of a scenario with no observation is unavailable", () => {
