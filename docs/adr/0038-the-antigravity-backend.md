@@ -325,6 +325,24 @@ field `lastUserInput` of a hook that the bridge received.
 The extension never uses the flag `--wait` of that command, because the
 program reports no state to Herdr.
 
+### The launch of the extension against the real program
+
+Observed. The launch of the extension started a real session of the
+Antigravity CLI in a pane of Herdr. The launch sent the task with the
+command `herdr agent prompt`, and the `SessionStart` hook of the session
+held the text of the task in the field `lastUserInput`. The launch returned
+the state `running`.
+
+The bridge of the run received the observations of the hooks
+`SessionStart`, `PreInvocation`, `PreToolUse`, `PostToolUse` and `Stop`. The
+task text reached the bridge with the first observation.
+
+The launch ran in the folder `C:\Users\Admin`, which the trust store of the
+user holds. The trust of a folder does not cover a folder below it, so a
+worker in another folder waits at the trust dialog of the program. The
+extension never passes the flag `trustedWorkspaces` and never answers that
+dialog, as this ADR decides.
+
 ### Two facts that the amendment adds
 
 The client of the program loads the tools of the MCP server as lazy tools.

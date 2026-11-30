@@ -68,6 +68,26 @@ function hashOfFolder(folder: string): string {
 	return hash.digest("hex");
 }
 
+test("a spawn with a path that holds no command processor is refused", async () => {
+	const dir = mkdtempSync(join(tmpdir(), "wt-agy-cmd-"));
+	const rt = herdrRuntime(dir);
+	const before = process.env.PATH;
+	try {
+		/* The program runs the hooks of a session through the command
+		   processor of Windows. A pane without that directory fails every
+		   hook of the session. */
+		process.env.PATH = "C:\\Users\\Admin\\scoop\\apps\\pwsh\\current";
+		const job = await spawnAgyWorker(rt, { jobId: "wz-agy-cmd", task: TASK, cwd: dir });
+		assert.equal(job.status, "failed");
+		assert.match(job.error ?? "", /command processor/);
+	} finally {
+		process.env.PATH = before;
+		for (const bridge of rt.bridges.values()) await bridge.close();
+		rt.closeDb();
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
 test("the extension writes nothing under the home folder of Antigravity CLI", async () => {
 	const dir = mkdtempSync(join(tmpdir(), "wt-agy-home-"));
 	const rt = herdrRuntime(dir);

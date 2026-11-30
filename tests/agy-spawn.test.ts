@@ -122,6 +122,67 @@ test("a spawn with the backend agy starts a worker on Herdr", async () => {
 	}
 });
 
+test("a spawn with the backend agy waits for the hook that proves the delivery", async () => {
+	const dir = mkdtempSync(join(tmpdir(), "wt-agy-proof-"));
+	const { rt } = herdrRuntime(dir, "agy");
+	try {
+		const job = await spawnAgyWorker(rt, {
+			jobId: "wz-agy-proof",
+			task: TASK,
+			cwd: dir,
+		});
+		const bridge = rt.bridges.get("wz-agy-proof");
+		assert.ok(bridge, "the run holds no bridge");
+		/* The proof of the delivery is the text of the task in the field
+		   `lastUserInput` of a hook that the bridge received. */
+		const observed = bridge.observations.filter((observation) => observation.source.startsWith("agy."));
+		assert.ok(observed.length > 0, "the bridge received no hook of the session");
+		const payload = observed[0].payload as { lastUserInput?: string };
+		assert.match(payload.lastUserInput ?? "", /Read the file/);
+		assert.equal(job.status, "running", job.error ?? "the spawn was refused");
+	} finally {
+		for (const bridge of rt.bridges.values()) await bridge.close();
+		rt.closeDb();
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+test("a spawn whose hook never arrives fails and closes its pane", async () => {
+	const dir = mkdtempSync(join(tmpdir(), "wt-agy-nohook-"));
+	const { rt } = herdrRuntime(dir, "agy");
+	/* The program of the pane never runs the hook of the session, so the
+	   bridge receives no text of the task. The launch has no proof. */
+	rt.herdr = async (args) => {
+		if (args[0] === "tab" && args[1] === "create") {
+			return {
+				code: 0,
+				stdout: JSON.stringify({ result: { root_pane: { pane_id: "w1:p9", tab_id: "w1:t1" } } }),
+				stderr: "",
+			};
+		}
+		if (args[0] === "pane" && args[1] === "close") return { code: 0, stdout: "", stderr: "" };
+		if (args[0] === "pane" && args[1] === "list") {
+			return {
+				code: 0,
+				stdout: JSON.stringify({ result: { panes: [{ pane_id: "w1:p9", tab_id: "w1:t1" }] } }),
+				stderr: "",
+			};
+		}
+		if (args[0] === "agent" && args[1] === "start") return { code: 0, stdout: "{}", stderr: "" };
+		return { code: 0, stdout: "", stderr: "" };
+	};
+	try {
+		const job = await spawnAgyWorker(rt, { jobId: "wz-agy-nohook", task: TASK, cwd: dir });
+		assert.equal(job.status, "failed");
+		assert.match(job.error ?? "", /was not delivered/);
+		assert.equal(job.paneId, null, "the failed launch kept its pane");
+	} finally {
+		for (const bridge of rt.bridges.values()) await bridge.close();
+		rt.closeDb();
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
 test("a spawn with the backend agy starts a worker on WezTerm", async () => {
 	const dir = mkdtempSync(join(tmpdir(), "wt-agy-wezterm-"));
 	const { rt, started } = weztermRuntime(dir, "agy");
