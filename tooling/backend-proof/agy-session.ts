@@ -116,12 +116,6 @@ export async function paneScrollback(paneId: string, lines = 400): Promise<strin
 	return result.stdout;
 }
 
-/** Start a program in a pane and wait for it to end. */
-export async function runInPane(paneId: string, command: string): Promise<number> {
-	const result = await runProgram("herdr", ["pane", "run", paneId, command]);
-	return result.code;
-}
-
 /** The state of the agent of a pane. */
 export interface AgentState {
 	/** The state of the agent, for example `idle` or `blocked`. */
