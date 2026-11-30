@@ -2,6 +2,7 @@
  * wezterm_worker_resume
  */
 
+import { monitorAgyJob } from "../lib/agy-monitor.ts";
 import { cleanupRefusal, refusalDetails } from "../lib/authority.ts";
 import { readBackend, unimplementedRunRefusal } from "../lib/backend.ts";
 import { checkComms } from "../lib/comms-check.ts";
@@ -12,6 +13,7 @@ import { monitorJob, monitorNativeJob } from "../lib/monitor.ts";
 import { acquireTask, bindSession, maySupervise, taskKey } from "../lib/owner.ts";
 import { readOwnership } from "../lib/ownership.ts";
 import { removedBackendRefusal } from "../lib/removed-backend.ts";
+import { resumeAgyWorker } from "../lib/resume-agy.ts";
 import { resumeClaudeWorker } from "../lib/resume-claude.ts";
 import { resumeWorker } from "../lib/spawn.ts";
 import { stopIntentRefusal } from "../lib/stop-reconcile.ts";
@@ -120,16 +122,6 @@ export function registerResumeTool({ pi, rt, deliver }: ToolDeps): void {
 			   extension never starts a different session behind the owner's
 			   back. */
 				const backend = readBackend(job);
-				/* The Antigravity CLI resumes in its own way, and that way is not
-			   built yet. The extension never resumes such a worker as a
-			   Claude Code worker. */
-				if (backend === "agy") {
-					return reply(
-						`Worker ${job.id} runs the Antigravity CLI. The extension cannot resume it yet.`,
-						{ workerId: job.id, backend, refused: "backend" },
-						true,
-					);
-				}
 				const sessionId = job.nativeSessionId ?? null;
 				if (backend !== "omp" && !sessionId) {
 					return reply(
@@ -148,12 +140,19 @@ export function registerResumeTool({ pi, rt, deliver }: ToolDeps): void {
 										? params.placement
 										: rt.config.placement,
 							})
-						: await resumeClaudeWorker(rt, {
-								jobId: admitted.jobId,
-								source: job,
-								sessionId: sessionId as string,
-								message: params.message,
-							});
+						: backend === "agy"
+							? await resumeAgyWorker(rt, {
+									jobId: admitted.jobId,
+									source: job,
+									conversationId: sessionId as string,
+									message: params.message,
+								})
+							: await resumeClaudeWorker(rt, {
+									jobId: admitted.jobId,
+									source: job,
+									sessionId: sessionId as string,
+									message: params.message,
+								});
 				if (resumed.status === "failed") {
 					return reply(
 						`Could not resume worker: ${resumed.error ?? "unknown error"}`,
@@ -163,6 +162,7 @@ export function registerResumeTool({ pi, rt, deliver }: ToolDeps): void {
 				}
 				/* A native worker reports through its own bridge. */
 				if (readBackend(resumed) === "omp") monitorJob(rt, resumed, deliver);
+				else if (readBackend(resumed) === "agy") monitorAgyJob(rt, resumed, deliver);
 				else monitorNativeJob(rt, resumed, deliver);
 				const transcript = resumed.sessionFile ?? resumed.sessionDir;
 				return reply(
