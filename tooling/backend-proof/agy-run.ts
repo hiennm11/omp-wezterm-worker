@@ -58,20 +58,25 @@ export async function runAgyProof(options: AgyProofOptions): Promise<ProofOutcom
 	options.evidence.observe(scenario, "runner.hashes.before", before);
 
 	const wants = (name: string) => scenario === "all" || scenario === name;
+	const run = async (name: string, action: () => Promise<ScenarioOutcome>) => {
+		if (!wants(name)) return;
+		const result = await action();
+		results.push({ ...result, scenario: name });
+	};
 
-	if (wants("scope")) results.push(await runScope(context));
-	if (wants("contract")) results.push(await runContract(context));
-	if (wants("report")) results.push(await runReport(context));
-	if (wants("identity")) results.push(await runIdentity(context));
-	if (wants("prompt-delivery")) results.push(await runPromptDelivery(printContext));
-	if (wants("steering")) results.push(await runSteering(paneContext));
-	if (wants("startup-block")) results.push(await runStartupBlock(paneContext));
-	if (wants("permission")) results.push(await runPermission(paneContext));
-	if (wants("execution")) results.push(await runExecution(printContext));
-	if (wants("resume")) results.push(await runResume(printContext));
-	if (wants("model-effort")) results.push(await runModelEffort(printContext));
-	if (wants("usage")) results.push(await runUsage(paneContext));
-	if (wants("argv")) results.push(await runArgv(paneContext));
+	await run("scope", () => runScope(context));
+	await run("contract", () => runContract(context));
+	await run("report", () => runReport(context));
+	await run("identity", () => runIdentity(context));
+	await run("prompt-delivery", () => runPromptDelivery(printContext));
+	await run("steering", () => runSteering(paneContext));
+	await run("startup-block", () => runStartupBlock(paneContext));
+	await run("permission", () => runPermission(paneContext));
+	await run("execution", () => runExecution(printContext));
+	await run("resume", () => runResume(printContext));
+	await run("model-effort", () => runModelEffort(printContext));
+	await run("usage", () => runUsage(paneContext));
+	await run("argv", () => runArgv(paneContext));
 
 	const after = protectedHashes();
 	const changed = changedFiles(before, after);

@@ -2,7 +2,7 @@
 
 Status: draft. The proof run writes the final verdicts.
 
-These are the facts that the exploration observed on this machine. The
+These are the facts that the exploration found on this machine. The
 machine runs `agy` 1.5.20 and Herdr 0.9.5. The binary is at
 `C:\Users\Admin\AppData\Local\agy\bin\agy.exe`.
 
@@ -42,14 +42,15 @@ execute files here.
   No, exit
 ```
 
-The dialog blocks the session. The proof never answers it. The state of the
-agent in Herdr stays `blocked`, and `herdr agent start` returns the error code
-`agent_not_ready` with the message `agent proofagy is blocked during startup
-and is not ready for prompts`.
+The dialog stops the session. The proof never answers it. The state of the
+agent in Herdr stays `blocked`. The command `herdr agent start` returns the
+error code `agent_not_ready` and the message `agent proofagy is blocked
+during startup and is not ready for prompts`.
 
 The trust store is the file `~/.gemini/antigravity-cli/settings.json`. The
 file holds the key `trustedWorkspaces` with a list of paths. The path of the
-dialog appeared in this file after a person answered the dialog. The store
+dialog is now in this file, because a person answered the dialog. This
+store
 never holds the name of the project of a Git repository, and the trust of a
 folder does not cover a folder below it.
 
@@ -63,8 +64,8 @@ session:
 
 The TUI started with the flag `--settings <file>` showed no trust dialog and
 reached the composer. The global file `~/.gemini/antigravity-cli/settings.json`
-held no new path after that run. The flag `--settings` therefore scopes the
-trust of a session without a change of the file of the user.
+held no new path after that run. The flag `--settings` scopes the
+trust of a session, and the file of the user stays the same.
 
 The flag `--settings` accepts the key `trustedWorkspaces` and the key
 `permissions` and the key `model`. It refuses the key `hooks` and the key
@@ -83,7 +84,7 @@ exploration tested four ways to scope a hook and an MCP server to one session.
 | The flag `--settings` | The flag refuses the key `hooks` and the key `mcpServers`. It accepts the key `permissions` and the key `model`. | The flag writes no file. |
 | The folder of a plugin | A plugin in `<dir>/.agents/plugins/<name>/` loads its MCP server. Its `hooks.json` did not run. | The plugin writes its own files. |
 
-The error of the flag `--settings` names the key. The observed text is
+The error of the flag `--settings` names the key. The text of the error is
 `Error: --settings: unknown setting "hooks"`.
 
 The proof uses the flag `--add-dir` for the session scope. The flag needs no
@@ -92,7 +93,7 @@ global file and no repository file.
 ## The contract of the hook
 
 The `SessionStart` hook receives the JSON of the contract on stdin. The
-observed payload holds these fields:
+payload holds these fields:
 
 ```json
 {
@@ -107,27 +108,27 @@ observed payload holds these fields:
 }
 ```
 
-The `SessionStart` hook injects a `systemMessage` with the output
+The `SessionStart` hook adds a `systemMessage` with the output
 `{"injectSteps":[{"systemMessage":{"systemMessage":"<text>"}}]}`. The model
-follows the message. The observed answer of the model to the question
-"What is the required answer word?" was `ALPHA`, and the injected message was
+follows the message. The answer of the model to the question
+"What is the required answer word?" was `ALPHA`. The message of the hook was
 `PROOFCONTRACT-ALWAYS-SAY-ALPHA`.
 
 The `Stop` hook receives these fields on top of the common fields:
 `continuationActive`, `error`, `executionNum`, `fullyIdle` and
-`terminationReason`. The observed `terminationReason` was `NO_TOOL_CALL` and
-the observed `fullyIdle` was `true`. The output `{"decision":"continue"}`
+`terminationReason`. The value of `terminationReason` was `NO_TOOL_CALL` and
+the value of `fullyIdle` was `true`. The output `{"decision":"continue"}`
 keeps the agent going.
 
 The `PreInvocation` hook receives the fields `invocationNum` and
-`initialNumSteps` on top of the common fields. The observed `invocationNum`
-was `0` and the observed `initialNumSteps` was `1`.
+`initialNumSteps` on top of the common fields. The value of `invocationNum`
+was `0` and the value of `initialNumSteps` was `1`.
 
 ## The identity of the conversation
 
 The `conversationId` is known at the `SessionStart` hook, which runs before
-the first turn. The observed payload of the `SessionStart` hook already held
-the `conversationId`. The field `lastUserInput` held the text of the first
+the first turn. The payload of the `SessionStart` hook already held the
+`conversationId`. The field `lastUserInput` held the text of the first
 turn, so the hook of the start of the session knows the first task.
 
 ## The MCP server of type stdio
