@@ -7,18 +7,7 @@
  * same replies as for the other backends.
  */
 
-import { reportState, type TaskState } from "./report-decision.ts";
 import type { WorkerReport } from "./report-model.ts";
-
-/** The state of the reports of the current cycle of a run. */
-export interface AgyReportDecision {
-	/** The state that the reports of the cycle prove. */
-	state: TaskState;
-	/** The result of the last completed report, when there is one. */
-	result: string | null;
-	/** The number of the reports of the cycle. */
-	count: number;
-}
 
 /**
  * The reports of a run that belong to the current instruction cycle.
@@ -46,16 +35,4 @@ export function agyReportsOfCycle(reports: WorkerReport[], cycleId: string | nul
 export function agyBoundReport(reports: WorkerReport[], cycleId: string | null): WorkerReport | null {
 	const ofCycle = agyReportsOfCycle(reports, cycleId);
 	return ofCycle.at(-1) ?? null;
-}
-
-/**
- * The state that the reports of the current cycle prove.
- *
- * The function reuses the decision of the report store, so the state of a
- * worker of this backend reads like the state of a worker of OMP.
- */
-export function agyReportDecision(reports: WorkerReport[], cycleId: string | null): AgyReportDecision {
-	const ofCycle = agyReportsOfCycle(reports, cycleId);
-	const { state, result } = reportState(ofCycle);
-	return { state, result, count: ofCycle.length };
 }

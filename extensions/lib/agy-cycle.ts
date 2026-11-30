@@ -66,37 +66,3 @@ export function readAgyCycle(sessionDir: string): AgyCycle | null {
 		note: value.note === true,
 	};
 }
-
-/**
- * The cycle that an accepted input opens.
- *
- * The same text opens no second cycle, so the hook of the start of a session
- * and the hook of the first invocation keep one cycle. A different text opens
- * a new cycle. A text that repeats after the cycle closed opens a new cycle
- * too.
- *
- * The function is a pure function of the cycle and the text, so a test can
- * check it without a pane.
- */
-export function cycleForInput(current: AgyCycle | null, text: string, now: number): AgyCycle {
-	if (current && current.input === text && current.closedAt === null) return current;
-	return {
-		cycleId: `${now.toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
-		startedAt: now,
-		closedAt: null,
-		input: text,
-		note: false,
-	};
-}
-
-/**
- * The cycle that a stop hook ends.
- *
- * The cycle ends only when the field `fullyIdle` holds the value true. A
- * `Stop` hook with another value leaves the cycle open.
- */
-export function closedCycle(current: AgyCycle | null, fullyIdle: unknown, now: number): AgyCycle | null {
-	if (!current || current.closedAt !== null) return current;
-	if (fullyIdle !== true) return current;
-	return { ...current, closedAt: now };
-}

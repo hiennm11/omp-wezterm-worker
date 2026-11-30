@@ -13,6 +13,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { readAgyCycle } from "../extensions/lib/agy-cycle.ts";
 import { monitorAgyJob } from "../extensions/lib/agy-monitor.ts";
 import { agyBoundReport } from "../extensions/lib/agy-report.ts";
 import { readChannelNotes } from "../extensions/lib/channel-store.ts";
@@ -94,10 +95,11 @@ test("a note of the main session reaches the worker one time", async () => {
 
 		/* The main session writes a note with its own tool. The tool writes
 		   into the channel of the run of the worker. */
-		const note = await mainToolOf(fixture.rt, registerNoteToWorkerTool, "wezterm_worker_note_to_worker").execute(
-			"t1",
-			{ workerId: job.id, text: "The build needs Java 21." },
-		);
+		const note = await mainToolOf(
+			fixture.rt,
+			registerNoteToWorkerTool,
+			"wezterm_worker_note_to_worker",
+		).execute("t1", { workerId: job.id, text: "The build needs Java 21." });
 		assert.equal(note.isError, undefined);
 		assert.match(note.content[0]?.text ?? "", /is in the channel of worker/);
 
@@ -145,6 +147,33 @@ test("a cycle that ends without a report gets one reminder", async () => {
 		} finally {
 			clock.restore();
 		}
+	} finally {
+		await fixture.cleanup();
+	}
+});
+
+test("a stop hook with fullyIdle false keeps the cycle open", async () => {
+	const fixture = agyFixture();
+	try {
+		const job = await spawnAgyWorker(fixture.rt, { jobId: "wz-agy-open", task: TASK, cwd: fixture.dir });
+		assert.equal(job.status, "running", job.error ?? "the spawn was refused");
+		const fake = fixture.program();
+		assert.ok(fake, "the program did not start");
+
+		/* The cycle ends at a stop hook with the field `fullyIdle` and the
+		   value true. Another value leaves the cycle open. */
+		await fake.hook("Stop", { fullyIdle: false });
+		await flush();
+		const cycle = readAgyCycle(job.sessionDir);
+		assert.ok(cycle, "the session holds no cycle");
+		assert.equal(cycle.closedAt, null, "the cycle ended at a stop hook with fullyIdle false");
+
+		/* A stop hook with the value true ends the cycle. */
+		await fake.hook("Stop", { fullyIdle: true });
+		await flush();
+		const closed = readAgyCycle(job.sessionDir);
+		assert.ok(closed, "the session holds no cycle");
+		assert.notEqual(closed.closedAt, null, "the cycle stayed open at a stop hook with fullyIdle true");
 	} finally {
 		await fixture.cleanup();
 	}
@@ -231,6 +260,15 @@ test("a steer of an agy worker takes effect and proves its delivery", async () =
 
 		const bridge = fixture.rt.bridges.get(job.id);
 		assert.ok(bridge, "the run holds no bridge");
+
+		/* A text that no hook of the session holds has no proof. The state of
+		   the agent in Herdr proves nothing for this backend. */
+		assert.equal(
+			agySteerProven(bridge.observations, "Stop the survey and read the parser only."),
+			false,
+			"a text that no hook holds proved its delivery",
+		);
+
 		const outcome = await steerAgyWorker(
 			async (text) => {
 				fixture.prompts.push(text);
@@ -242,6 +280,8 @@ test("a steer of an agy worker takes effect and proves its delivery", async () =
 		);
 		assert.equal(outcome.ok, true, outcome.error ?? "the delivery was not confirmed");
 		assert.equal(outcome.attempts, 1, "the extension sent the instruction more than once");
+		const sent = fixture.prompts.filter((text) => text.includes("Stop the survey"));
+		assert.equal(sent.length, 1, "the extension sent the instruction more than once");
 		assert.equal(
 			agySteerProven(bridge.observations, "Stop the survey and read the parser only."),
 			true,

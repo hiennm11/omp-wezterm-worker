@@ -12,25 +12,7 @@
  */
 
 import { readAgyCycle } from "./agy-cycle.ts";
-import { readBackend } from "./backend.ts";
 import type { WorkerRuntime } from "./runtime.ts";
-
-/** The usage of a native run. A run of the Antigravity CLI has none. */
-export interface NativeRunUsage {
-	/** True when the run reported the counts of its tokens. */
-	measured: boolean;
-}
-
-/**
- * The usage of a native run.
- *
- * A run of the Antigravity CLI reports no token count, so its usage stays
- * missing. A run of Claude Code reports the counts of its turns.
- */
-export function nativeRunUsage(rt: WorkerRuntime, jobId: string): NativeRunUsage {
-	if (rt.agyStates.has(jobId)) return { measured: false };
-	return { measured: rt.claudeStates.has(jobId) };
-}
 
 /**
  * The number of the instruction cycles of a native run.
@@ -60,27 +42,10 @@ export function nativeRunCycles(
  */
 export function nativeRunSummary(rt: WorkerRuntime, job: { id: string; sessionDir: string }): string | null {
 	const agy = rt.agyStates.get(job.id);
-	if (agy) {
-		const cycle = readAgyCycle(job.sessionDir);
-		return (
-			`cycle ${cycle?.cycleId ?? "-"}, ${agy.openCalls.size} open call(s)` +
-			(cycle !== null && cycle.closedAt !== null ? ", cycle closed" : "")
-		);
-	}
-	const state = rt.claudeStates.get(job.id);
-	if (!state) return null;
+	if (!agy) return null;
+	const cycle = readAgyCycle(job.sessionDir);
 	return (
-		`cycle ${state.currentCycleId ?? "-"}, ${state.openCalls.size} open call(s), ` +
-		`${state.openApprovals.size} open approval(s), ${state.reports.length} report(s)`
+		`cycle ${cycle?.cycleId ?? "-"}, ${agy.openCalls.size} open call(s)` +
+		(cycle !== null && cycle.closedAt !== null ? ", cycle closed" : "")
 	);
-}
-
-/**
- * True when the run talks to a native backend.
- *
- * The extension reads the native state of such a run instead of a
- * transcript.
- */
-export function isNativeRun(job: { backend?: unknown }): boolean {
-	return readBackend(job) !== "omp";
 }
