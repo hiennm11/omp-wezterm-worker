@@ -8,14 +8,11 @@
 
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { AGY_SCENARIOS, type ScenarioObservation, type Verdict } from "./agy.ts";
+import type { ScenarioObservation, Verdict } from "./agy.ts";
 import { makeAgyFixture, writeContractHook, writeHooks, writeMcpConfig } from "./agy-fixture.ts";
 import { runAgy, wait } from "./agy-session.ts";
 import type { EvidenceStore } from "./evidence.ts";
 import type { ScenarioOutcome } from "./scenarios.ts";
-
-/** The seconds that one scenario may take. */
-export const AGY_LIMIT_SECONDS = 180;
 
 /** The context of one scenario. */
 export interface AgyContext {
@@ -270,9 +267,6 @@ export async function runIdentity(context: AgyContext): Promise<ScenarioOutcome>
 	});
 	return outcome(context.scenario, observations, observations.map((o) => o.detail).join("; "));
 }
-
-/** The names of the scenarios of the proof. */
-export const AGY_SCENARIO_NAMES = AGY_SCENARIOS;
 
 /** Wait for a number of milliseconds. */
 export { wait };

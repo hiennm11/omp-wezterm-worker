@@ -5,8 +5,6 @@
  * servers as the TUI. The scenarios use it for the facts that need no pane.
  */
 
-import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
 import type { ScenarioObservation } from "./agy.ts";
 import { makeAgyFixture, writeHooks } from "./agy-fixture.ts";
 import { outcome, readEvents } from "./agy-scenarios.ts";
@@ -218,14 +216,4 @@ export async function runModelEffort(context: AgyPrintContext): Promise<Scenario
 		},
 	];
 	return outcome(context.scenario, observations, observations.map((o) => o.detail).join("; "));
-}
-
-/** The file that holds the events of the hooks of a fixture. */
-export function eventLogOf(root: string): string {
-	return join(root, "events.jsonl");
-}
-
-/** Read a file of the fixture, or an empty text when it is absent. */
-export function readFixtureFile(path: string): string {
-	return existsSync(path) ? readFileSync(path, "utf8") : "";
 }

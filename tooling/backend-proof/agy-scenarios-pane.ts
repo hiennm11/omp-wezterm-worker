@@ -9,7 +9,7 @@
  * session of the proof, and the global file of the user stays unchanged.
  */
 
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { ScenarioObservation } from "./agy.ts";
 import { makeAgyFixture, writeAskHook, writeHooks } from "./agy-fixture.ts";
@@ -262,19 +262,4 @@ export async function runUsage(context: AgyPaneContext): Promise<ScenarioOutcome
 	} finally {
 		await closePane(started.paneId);
 	}
-}
-
-/** The file that holds the events of the hooks of a fixture. */
-export function eventLogOf(root: string): string {
-	return join(root, "events.jsonl");
-}
-
-/** The file that holds the exchange of the MCP server of a fixture. */
-export function mcpLogOf(root: string): string {
-	return join(root, "mcp.jsonl");
-}
-
-/** Read a file of the fixture, or an empty text when it is absent. */
-export function readFixtureFile(path: string): string {
-	return existsSync(path) ? readFileSync(path, "utf8") : "";
 }
