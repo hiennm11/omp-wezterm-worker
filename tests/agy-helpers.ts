@@ -45,10 +45,12 @@ export function toolText(answer: unknown): string {
 /** The options of the fixture of the tests. */
 export interface AgyFixtureOptions {
 	/**
-	 * The conversation that the fake program reports.
+	 * The conversation that a resumed program reports.
 	 *
 	 * The value names another conversation than the run asked for. A resume
-	 * of such a program proves nothing.
+	 * of such a program proves nothing. The value names the program that
+	 * starts to report it, so the first program of a run keeps the
+	 * conversation of its own session.
 	 */
 	conversation?: string;
 	/**
@@ -133,7 +135,7 @@ export function agyFixture(dir?: string, options: AgyFixtureOptions = {}): AgyFi
 	rt.herdr = async (args) => {
 		if ((args[0] === "pane" && args[1] === "split") || (args[0] === "tab" && args[1] === "create")) {
 			paneEnv = envOfHerdrArgs(args);
-			if (options.conversation) paneEnv.AGY_FAKE_CONVERSATION = options.conversation;
+			if (options.conversation) paneEnv.AGY_FAKE_RESTORE_CONVERSATION = options.conversation;
 		}
 		if (args[0] === "agent" && args[1] === "start") {
 			const argv = programArgvOf(args);

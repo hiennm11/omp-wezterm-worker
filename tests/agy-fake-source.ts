@@ -105,8 +105,17 @@ const inline = flagOf("--prompt-interactive");
 const conversation = flagOf("--conversation");
 const sessionDir = addDir ? path.resolve(addDir) : null;
 
-/** The id of the conversation of the session. */
-const conversationId = process.env.AGY_FAKE_CONVERSATION || conversation || "fake-conversation";
+/**
+ * The id of the conversation of the session.
+ *
+ * A program that resumes a conversation names the conversation that the flag
+ * --conversation names. The variable AGY_FAKE_RESTORE_CONVERSATION names
+ * another conversation, so a test models a program that restores the wrong
+ * conversation.
+ */
+const conversationId = conversation
+	? process.env.AGY_FAKE_RESTORE_CONVERSATION || conversation
+	: "fake-conversation";
 
 /** The program ignores every input. */
 const ignoreInput = process.env.AGY_FAKE_IGNORE_INPUT === "1";
