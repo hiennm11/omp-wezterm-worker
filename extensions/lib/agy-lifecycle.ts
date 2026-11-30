@@ -11,7 +11,7 @@
 
 import { type AgyCycle, readAgyCycle } from "./agy-cycle.ts";
 import { agyBoundReport } from "./agy-report.ts";
-import { agyCompletionBlocker, type AgyRunState } from "./agy-run-state.ts";
+import { type AgyRunState, agyCompletionBlocker } from "./agy-run-state.ts";
 import type { WorkerReport } from "./report-model.ts";
 import { readReports } from "./report-store.ts";
 

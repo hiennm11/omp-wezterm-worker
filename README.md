@@ -315,7 +315,13 @@ the worker. The worker holds the contract and takes its task.
 | The channel | The worker calls the tools `wezterm_worker_note_to_main` and `wezterm_worker_notes_from_main`. The main session calls the same tools for every backend. |
 | The facts | The worker calls the tool `wezterm_worker_propose_fact`. The main session promotes the fact with `wezterm_worker_facts`. |
 | The reminder | A cycle that ends without a report gets one reminder, as ADR 0028 says. |
-| The resume | The extension refuses to resume a worker of this backend. The resume comes with issue 258. |
+| The resume | A resume starts the program with the flag `--conversation` and the id of the conversation of the source run. The resume uses the same session directory and it sends no task. A resume keeps the backend and the history of its source run. |
+| The proof of a resume | The text of the follow-up message in the field `lastUserInput` of a hook proves the delivery. A resume without a message proves its delivery with the conversation that the resumed session named. A resume that proves nothing fails. |
+| The stop | A stop kills only the pane of the selected worker. The pane list confirms the stop. |
+| The cleanup | The cleanup keeps the dirty work and the native history of the conversation. |
+| The release | A release keeps the worker running and gives the authority away. |
+| The takeover | The new owner starts a new bridge, and the worker finds it through the handover file. |
+| The recovery | The process table finds a live worker of this backend by the session directory in its command line. A launch without a receipt never starts a second worker. |
 | The usage | The program reports no token count. The status of such a worker shows the value `unknown`. |
 
 See [ADR 0038](docs/adr/0038-the-antigravity-backend.md) and its amendment.
@@ -1145,8 +1151,12 @@ omp-wezterm-worker/
 │   │   ├── agy-report.ts        the report of an Antigravity CLI worker and its cycle
 │   │   ├── agy-run-state.ts     the state of an Antigravity CLI run
 │   │   ├── agy-monitor.ts       watching an Antigravity CLI worker
+│   │   ├── agy-conversation.ts  the conversation id of an Antigravity CLI run
+│   │   ├── agy-delivery.ts      the delivery proof of an Antigravity CLI worker
+│   │   ├── agy-lifecycle.ts     the end of an Antigravity CLI run
 │   │   ├── steer-agy.ts         steering an Antigravity CLI worker
 │   │   ├── reattach-agy.ts      the re-attachment of an Antigravity CLI worker
+│   │   ├── resume-agy.ts        resuming an Antigravity CLI worker
 │   │   ├── native-run.ts        the state of a run that talks to a native backend
 │   │   ├── tool-definition.ts   the tools that the runtime registers
 │   │   ├── spawn-agy.ts         starting an Antigravity CLI worker
@@ -1592,6 +1602,9 @@ breaks a test.
 | `agy-session-files.test.ts` | The session of the worker holds the hooks and the MCP server. A spawn with the tools parameter is refused for the backend agy. A spawn with the advisor parameter is refused for the backend agy. A spawn with the model and the thinking parameter is refused for the backend agy. |
 | `agy-rules.test.ts` | The extension writes nothing under the home folder of Antigravity CLI. The backend agy has no refusal now that its launch exists. The effort of the program accepts only its five values. The argv of a session holds no prompt. |
 | `agy-evidence.test.ts` | The payload of the PreToolUse hook names the call and its id. The payload of the PostToolUse hook names the same call. The hook of the start of the session holds the text of the task. The value allow of the PreToolUse hook leaves the prompt of the person. The rule of the permissions of the session lets the call of the report tool run. The rule of the permissions of the session removes the prompt of the report tool. |
+| `agy-resume.test.ts` | A resume of an agy worker starts the program with the flag --conversation. A resumed run of the Antigravity CLI keeps the backend and the history of its source run. A resume that proves nothing fails. A resume with a message proves its delivery with the text in lastUserInput. |
+| `agy-lifecycle.test.ts` | A stop of an agy worker kills only the pane of that worker. A worker of the Antigravity CLI that loses its pane delivers its result. A cleanup of an agy worker keeps the dirty work and the native history. A release of an agy worker keeps the worker running. A takeover of an agy worker gives the new owner a bridge again. |
+| `agy-recovery.test.ts` | The job id of a worker of the Antigravity CLI comes from its session directory. A command line of the Antigravity CLI without a session directory names no worker. The process table finds the worker of the Antigravity CLI. A launch of the Antigravity CLI without a receipt never starts a second worker. |
 | `agy-worker.test.ts` | A report of an agy worker lands in the report file of the run. A report of an older cycle never finishes newer work. A note of the main session reaches the worker one time. A cycle that ends without a report gets one reminder. A stop hook with fullyIdle false keeps the cycle open. A report that arrives while a call waits for the person does not finish the task. A fact that the worker proposes reaches the fact store of the owner. A steer of an agy worker takes effect and proves its delivery. |
 | `legacy-codex-run.test.ts` | A run with the backend codex still loads from the database. A run of the removed backend that was active loads as an ended run. The status tool lists it as an ended run. A resume, a steer and a cancel refuse it. The run never looks like a run of OMP. |
 | `codex-config.test.ts` | A config file with codexBin gives guidance that names the key. A config file with a codex section gives guidance that names the key. A config file with both gives one guidance line. A config file without them gives no guidance. |
