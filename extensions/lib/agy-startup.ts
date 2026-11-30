@@ -18,7 +18,7 @@
 import type { AgyRunState } from "./agy-run-state.ts";
 import type { LifecycleDb } from "./db.ts";
 import { raiseEvent } from "./event-wake.ts";
-import { eventKey, findEventByKey, resolveObsoleteEvent } from "./events.ts";
+import { eventKey, resolveObsoleteEvent } from "./events.ts";
 import type { WorkerRuntime } from "./runtime.ts";
 
 /** The error that `herdr agent start` returns when the program is not ready. */
@@ -95,8 +95,6 @@ export function recordAgyStartupBlock(
  * of the event stays. A run without the event writes nothing.
  */
 export function resolveAgyStartupBlock(db: LifecycleDb, runId: string, now: number): void {
-	const key = eventKey(runId, AGY_STARTUP_EVIDENCE_ID, AGY_STARTUP_CONDITION);
-	if (!findEventByKey(db, key)) return;
 	resolveObsoleteEvent(
 		db,
 		runId,

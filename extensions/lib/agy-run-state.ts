@@ -146,15 +146,10 @@ export function applyAgyObservation(state: AgyRunState, observation: BridgeObser
 /**
  * The reason that a run cannot finish, or null when it can finish.
  *
- * An open call blocks the run, because the work still runs. A background
- * task blocks the run too, because the task still runs.
+ * The rows of the ledger live in the database, and the database holds the
+ * one blocker of the run. The function names the calls that the state holds
+ * open, so the status of a run shows them.
  */
-export function agyCompletionBlocker(state: AgyRunState): string | null {
-	if (state.openCalls.size > 0) {
-		return `${state.openCalls.size} call(s) have not settled.`;
-	}
-	if (state.backgroundRunning) {
-		return "A background task of the program still runs.";
-	}
-	return null;
+export function agyOpenCalls(state: AgyRunState): string[] {
+	return [...state.openCalls.values()];
 }

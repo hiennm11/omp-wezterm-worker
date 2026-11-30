@@ -12,8 +12,7 @@
 
 import { type AgyCycle, readAgyCycle } from "./agy-cycle.ts";
 import { agyBoundReport } from "./agy-report.ts";
-import { agyCompletionBlocker } from "./agy-run-state.ts";
-import { resolveAgyStartupBlock } from "./agy-startup.ts";
+import { agyStartupBlockReason, recordAgyStartupBlock, resolveAgyStartupBlock } from "./agy-startup.ts";
 import type { CycleState } from "./cycle-state.ts";
 import { isActive, type Job } from "./job.ts";
 import { completionBlockerOf } from "./ledger-sync.ts";
@@ -104,10 +103,17 @@ export function monitorAgyJob(rt: WorkerRuntime, job: Job, notify: (job: Job) =>
 		const deadline = deadlineMessage(job, now);
 		if (deadline) return stop("failed", deadline);
 
-		/* A session that started later resolves the event of the startup
-		   block. The person answered the trust dialog of the program. */
-		if (state.sessionStarted) {
+		/* A worker that waits at the trust dialog of the program raises the
+		   event of the startup block. The error `agent_not_ready` of the
+		   command `herdr agent start` and a missing `SessionStart` hook
+		   prove the block. A session that started later resolves it. The
+		   extension never reads the text of the pane and never answers the
+		   dialog. */
+		const startupReason = agyStartupBlockReason(state);
+		if (startupReason === null) {
 			resolveAgyStartupBlock(rt.openDb(), job.id, now);
+		} else {
+			recordAgyStartupBlock(rt, job.id, startupReason, now);
 		}
 
 		/* The cycle file of the session names the cycle that runs now. The
@@ -126,10 +132,9 @@ export function monitorAgyJob(rt: WorkerRuntime, job: Job, notify: (job: Job) =>
 		if (bound?.state !== "completed") return;
 
 		/* The work that the worker still owes blocks the completion. An open
-		   call blocks it too, because a call of the program that never
-		   settles leaves no transcript behind. */
-		const blocker = agyCompletionBlocker(state);
-		if (blocker) return;
+		   row of the ledger blocks it too, because a call of the program
+		   that never settles leaves no transcript behind. The ledger of the
+		   run lives in the database, so the database holds the one blocker. */
 		if (completionBlockerOf(rt.openDb(), job.id)) return;
 
 		end("completed", null, bound.result ?? "");
