@@ -87,7 +87,7 @@ for SKILL_NAME in wezterm-omp-pane-ops worker-eval; do
 	SKILL_DIR="$AGENT_DIR/skills/$SKILL_NAME"
 	if [ -f "$SKILL_SRC" ]; then
 		mkdir -p "$SKILL_DIR"
-		cp "$SKILL_SRC" "$SKILL_DIR/SKILL.md"
+		cp "$REPO_ROOT/skills/$SKILL_NAME/"*.md "$SKILL_DIR/"
 		echo "==> Installed skill: $SKILL_DIR/SKILL.md"
 	else
 		echo "==> Skill source not found, skipped: $SKILL_SRC" >&2

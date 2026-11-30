@@ -22,6 +22,7 @@ import { resolveSpawn, type SpawnPresetValues } from "../lib/preset.ts";
 import { spawnWorker } from "../lib/spawn.ts";
 import { spawnClaudeWorker } from "../lib/spawn-claude.ts";
 import { isSubagent } from "../lib/subagent.ts";
+import { checkTaskShape, taskShapeLine } from "../lib/task-shape.ts";
 import { isThinkingLevel, THINKING_LEVELS, type ThinkingLevel, thinkingRefusal } from "../lib/thinking.ts";
 import {
 	commsDetails,
@@ -135,7 +136,7 @@ export function registerSpawnTool({ pi, rt, deliver }: ToolDeps): void {
 				.number()
 				.optional()
 				.describe(
-					"Deadline for this worker in ms. 0 means no deadline. Defaults to the configured timeoutMs (30 min). Use a large value for a task that legitimately takes hours.",
+					"Deadline for this worker in ms. Omit it: the configured timeoutMs applies, and 0 there means no deadline. A value here replaces the configured value for this worker only.",
 				),
 			closePaneOnFinish: z
 				.boolean()
@@ -226,6 +227,12 @@ export function registerSpawnTool({ pi, rt, deliver }: ToolDeps): void {
 					true,
 				);
 			}
+			/* A task without the sections Target and Acceptance gives the
+			   worker no scope and no stop criterion. */
+			const shape = checkTaskShape(spawnParams.task, rt.config.commsStandard.mode);
+			if (shape.verdict === "fail") {
+				return reply(taskShapeLine(shape), { refused: "taskShape", missing: shape.missing }, true);
+			}
 			/* The identity of the session comes first. The facts of the
 			   worker live in the store of the session. */
 			if (!isSubagent(ctx)) bindSession(rt, ctx.sessionManager);
@@ -305,6 +312,7 @@ export function registerSpawnTool({ pi, rt, deliver }: ToolDeps): void {
 			].filter((line): line is string => line !== null);
 			const notice = commsNoticeLine(comms, rt.config.commsStandard);
 			if (notice) lines.push(notice);
+			if (shape.verdict === "warn") lines.push(taskShapeLine(shape));
 
 			return reply(lines.join("\n"), {
 				workerId: job.id,

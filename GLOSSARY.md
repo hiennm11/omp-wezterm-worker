@@ -178,6 +178,17 @@ skill gives the verdict skipped, and the tool never refuses a text then.
 This verdict is not the acceptance verdict of a benchmark.
 _Avoid_: Style check, lint, grammar check
 
+**Task shape**:
+The two sections that a task text needs: Target and Acceptance. Target names the
+files that the worker can change and the files that it must not touch. Acceptance
+names one command and its expected output. The check looks for the headings only.
+The mode of the communication check sets the strictness.
+_Avoid_: Task format, task schema
+
+**Orchestrator**:
+The main session while the skill wezterm-omp-pane-ops is loaded. It reads, grills the user, writes the task text and checks the report. It gives each change to a worker. It does the work itself only when the user confirms it for the current task.
+_Avoid_: Manager, coordinator
+
 **Thinking level**:
 The level of thought that OMP gives a worker. The user selects the level of
 each worker. The extension asks OMP for that level and never asks for

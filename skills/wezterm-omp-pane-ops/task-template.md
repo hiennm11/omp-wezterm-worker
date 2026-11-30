@@ -1,0 +1,33 @@
+# The template of a task
+
+Use this template for the `task` text of every spawn. The spawn refuses a task
+without the sections Target and Acceptance when `commsStandard.mode` is `enforce`.
+The spawn adds a warning to the reply when the mode is `warn`.
+
+A worker that has no scope and no stop criterion wanders and runs long. The two
+required sections give the worker both.
+
+## Template
+
+```text
+# Target
+Edit only <file> and <test file>.
+Do not touch any other file.
+
+# Change
+1. <One step. One instruction per sentence.>
+2. <The next step.>
+
+# Acceptance
+Run <one command>. The command must exit with code 0.
+Do not run <the slow check that the worker must skip>.
+```
+
+## Rules
+
+- Write a heading for each section. A word inside a sentence does not count.
+- Name the files that the worker can change in Target. Name the files that it must not touch.
+- Put one command and its expected output in Acceptance.
+- Omit the section Change for a read-only task. State in Acceptance what the worker reports.
+- Do not set `timeoutMs` on the spawn call. The configured value applies.
+- Write the text in English, with 20 words or fewer in each sentence.
