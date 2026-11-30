@@ -70,6 +70,14 @@ function mcpScript(logFile: string): string {
 	].join("\n");
 }
 
+/** The roots of the fixtures that this process built. */
+const fixtureRoots: string[] = [];
+
+/** The roots of the fixtures that this process built. */
+export function createdFixtureRoots(): string[] {
+	return [...fixtureRoots];
+}
+
 /**
  * Build the fixture of the proof.
  *
@@ -79,6 +87,7 @@ function mcpScript(logFile: string): string {
  */
 export async function makeAgyFixture(): Promise<AgyFixture> {
 	const root = mkdtempSync(join(tmpdir(), "proof-agy-"));
+	fixtureRoots.push(root);
 	const work = join(root, "work");
 	const custom = join(root, "custom");
 	const scripts = join(root, "scripts");
