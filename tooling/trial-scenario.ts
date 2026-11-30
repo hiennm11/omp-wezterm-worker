@@ -8,7 +8,8 @@
 
 import { spawnSync } from "node:child_process";
 
-import { formatUsage, type UsageReport, usageReport } from "../extensions/lib/usage.ts";
+import type { UsageReport } from "../extensions/lib/usage.ts";
+import { formatUsage, usageReport } from "../extensions/lib/usage-report.ts";
 import type { TestHost } from "../tests/harness.ts";
 import { currentPanes, detailNumber, detailString, waitFor } from "../tests/harness.ts";
 import type { ScenarioResult, TrialCheck } from "./trial-report.ts";

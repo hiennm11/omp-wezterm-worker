@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { usageReport } from "../extensions/lib/usage.ts";
+import { usageReport } from "../extensions/lib/usage-report.ts";
 import {
 	renderTrialReport,
 	type ScenarioResult,

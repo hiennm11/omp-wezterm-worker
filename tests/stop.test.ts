@@ -13,7 +13,7 @@ import type { RunFn } from "../extensions/lib/process.ts";
 import type { WorkerReport } from "../extensions/lib/report-model.ts";
 import { appendReport } from "../extensions/lib/report-store.ts";
 import { createRuntime, type WorkerRuntime } from "../extensions/lib/runtime.ts";
-import { usageReport } from "../extensions/lib/usage.ts";
+import { usageReport } from "../extensions/lib/usage-report.ts";
 import { writeTranscript } from "./execution-helpers.ts";
 
 const GONE = JSON.stringify({ result: { panes: [] } });

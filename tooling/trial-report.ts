@@ -5,7 +5,8 @@
  * The runner in `tooling/trial.ts` collects the facts and calls this module.
  */
 
-import { combineReports, formatUsage, type UsageReport } from "../extensions/lib/usage.ts";
+import type { UsageReport } from "../extensions/lib/usage.ts";
+import { combineReports, formatUsage } from "../extensions/lib/usage-report.ts";
 import { redactHome, replaceRoots, reportPath, type TrialRoot } from "./trial-paths.ts";
 
 /** One check that a scenario ran. */

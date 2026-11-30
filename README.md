@@ -1192,6 +1192,7 @@ omp-wezterm-worker/
 │   │   ├── report-decision.ts   the decision that the reports produce
 │   │   ├── report-reminder.ts   the reminder for a cycle without a report
 │   │   ├── usage.ts             the measured token usage of a worker
+│   │   ├── usage-report.ts      the usage report of a worker and the missing fields
 │   │   ├── usage-restore.ts     the totals of a persisted job, checked field by field
 │   │   ├── runtime.ts           the shared state and the services (the test seam)
 │   │   ├── process.ts           running a child process

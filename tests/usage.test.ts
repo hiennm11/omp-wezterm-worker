@@ -13,18 +13,15 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { freshRunState, type Job } from "../extensions/lib/job.ts";
+import { addUsageLines, emptyTotals, readUsageTotals, subtractTotals } from "../extensions/lib/usage.ts";
 import {
-	addUsageLines,
 	combineReports,
-	emptyTotals,
 	formatUsage,
 	jobUsage,
-	readUsageTotals,
 	requestUsage,
 	requestWorkerIds,
-	subtractTotals,
 	usageReport,
-} from "../extensions/lib/usage.ts";
+} from "../extensions/lib/usage-report.ts";
 import { restoreUsageTotals } from "../extensions/lib/usage-restore.ts";
 
 /** The usage object of one model call. */

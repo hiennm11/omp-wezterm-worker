@@ -13,7 +13,8 @@ import { agyUsageReport } from "./agy-usage.ts";
 import { isUnimplementedBackend, readBackend } from "./backend.ts";
 import type { Job } from "./job.ts";
 import { type NativeTotals, nativeUsageTotals } from "./native-usage.ts";
-import { combineReports, jobUsage, type UsageReport } from "./usage.ts";
+import type { UsageReport } from "./usage.ts";
+import { combineReports, jobUsage } from "./usage-report.ts";
 
 /** The state of a native run that holds its usage totals. */
 export interface NativeUsageHolder {
