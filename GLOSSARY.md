@@ -505,6 +505,18 @@ _Avoid_: Transcript, log, bridge
 A run of the protocol harness in `tooling/backend-proof/` against a real native program. It shows what the native program does. It never shows what the extension does.
 _Avoid_: Smoke, end-to-end test, trial
 
+**Antigravity CLI**:
+The native program that the backend value `agy` runs. The label of the backend in the messages of the extension is `Antigravity CLI`. The program names its own binary `agy`.
+_Avoid_: agy, Gemini CLI, Codex
+
+**Trust dialog**:
+The dialog of Antigravity CLI that asks for the trust of the workspace before the first turn. The dialog blocks the session. The proof never answers it.
+_Avoid_: Permission prompt, startup block
+
+**Session scope**:
+The scope of the hooks and of the MCP servers that holds for one session only. Antigravity CLI loads the scope with the flag `--add-dir` and with the flag `--settings`. The scope writes no global file and no file of the repository.
+_Avoid_: Global scope, project scope
+
 **Smoke**:
 A run of the real extension through its own tools against a real native program. It shows what the extension does. A criterion of a backend closes with a smoke or with a test of the behavior, and never with a proof alone.
 _Avoid_: Proof, trial, integration test

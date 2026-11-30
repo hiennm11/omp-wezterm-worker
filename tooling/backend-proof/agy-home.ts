@@ -54,10 +54,7 @@ export function protectedHashes(): Record<string, string> {
  * The function compares two sets of hashes. A file that appears in only one
  * set has a changed hash.
  */
-export function changedFiles(
-	before: Record<string, string>,
-	after: Record<string, string>,
-): string[] {
+export function changedFiles(before: Record<string, string>, after: Record<string, string>): string[] {
 	const changed: string[] = [];
 	for (const file of Object.keys(before)) {
 		if (before[file] !== after[file]) changed.push(file);

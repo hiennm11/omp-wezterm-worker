@@ -6,14 +6,7 @@ import { hashOfFile } from "../tooling/backend-proof/agy-home.ts";
 import { BACKENDS, parseArgs, SCENARIOS } from "../tooling/backend-proof/shared.ts";
 
 test("the argument parser accepts the backend agy", () => {
-	const args = parseArgs([
-		"--backend",
-		"agy",
-		"--scenario",
-		"all",
-		"--evidence-dir",
-		"C:\\proof\\agy",
-	]);
+	const args = parseArgs(["--backend", "agy", "--scenario", "all", "--evidence-dir", "C:\\proof\\agy"]);
 	assert.equal(args.backend, "agy");
 	assert.equal(args.scenario, "all");
 	assert.equal(args.evidenceDir, "C:\\proof\\agy");
@@ -27,10 +20,7 @@ test("the argument parser refuses an unknown backend", () => {
 });
 
 test("the argument parser refuses a missing evidence directory", () => {
-	assert.throws(
-		() => parseArgs(["--backend", "agy", "--scenario", "all"]),
-		/--evidence-dir/,
-	);
+	assert.throws(() => parseArgs(["--backend", "agy", "--scenario", "all"]), /--evidence-dir/);
 });
 
 test("the backend list holds agy", () => {

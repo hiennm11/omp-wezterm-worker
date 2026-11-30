@@ -12,7 +12,7 @@
 
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-
+import { runAgyProof } from "./backend-proof/agy-run.ts";
 import { runClaudeProof } from "./backend-proof/claude-run.ts";
 import { createEvidenceStore, observationsFile } from "./backend-proof/evidence.ts";
 import {
@@ -66,6 +66,8 @@ async function main(): Promise<number> {
 		platform: `${process.platform} ${process.arch}`,
 		claude: await programVersion("claude"),
 		wezterm: await programVersion("wezterm"),
+		agy: await programVersion("agy"),
+		herdr: await programVersion("herdr"),
 	};
 	evidence.versions(versions);
 
@@ -82,17 +84,17 @@ async function main(): Promise<number> {
 		`| node | ${versions.node} |`,
 		`| claude | ${versions.claude ?? "not available"} |`,
 		`| wezterm | ${versions.wezterm ?? "not available"} |`,
+		`| agy | ${versions.agy ?? "not available"} |`,
+		`| herdr | ${versions.herdr ?? "not available"} |`,
 		"",
 	];
 
 	let outcome: { verdict: string; results: Array<{ scenario: string; verdict: string; detail: string }> };
 	try {
-		outcome = await runClaudeProof({
-			args,
-			runId,
-			evidence,
-			observations,
-		});
+		outcome =
+			args.backend === "agy"
+				? await runAgyProof({ args, runId, evidence })
+				: await runClaudeProof({ args, runId, evidence, observations });
 	} catch (error) {
 		const detail = `the run threw: ${String(error)}`;
 		outcome = {
