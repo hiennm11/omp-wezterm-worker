@@ -36,7 +36,7 @@ import {
 	panePathWith,
 	writeAgySettings,
 } from "./agy-session.ts";
-import { isAgyStartupBlock, recordAgyStartupBlock } from "./agy-startup.ts";
+import { isAgyStartupBlock } from "./agy-startup.ts";
 import { attachAttempt, markIssued, markUnused, reserveAttempt } from "./attempts.ts";
 import { writeNativeContract } from "./bootstrap-prompt.ts";
 import { handoverFile, writeHandover } from "./bridge-handover.ts";
@@ -267,7 +267,9 @@ export async function spawnAgyWorker(rt: WorkerRuntime, params: AgySpawnParams):
 		/* A worker that waits at the trust dialog of the program keeps its
 		   run and its pane. The person answers the dialog in the pane, and
 		   a later `SessionStart` hook resolves the block. The extension
-		   never answers the dialog. */
+		   never answers the dialog. The monitor raises the event of the
+		   block, because the missing `SessionStart` hook is a fact that
+		   only the monitor knows. */
 		if (isAgyStartupBlock(failure)) {
 			state.startNotReady = true;
 			/* The run stays running, so the supervisor watches the pane
@@ -275,7 +277,6 @@ export async function spawnAgyWorker(rt: WorkerRuntime, params: AgySpawnParams):
 			job.status = "running";
 			job.startedAt = Date.now();
 			job.error = failure;
-			recordAgyStartupBlock(rt, jobId, "trust_dialog", Date.now());
 			rt.persist();
 			return job;
 		}

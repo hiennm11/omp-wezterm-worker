@@ -17,13 +17,10 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { recordAgyCall } from "../extensions/lib/agy-ledger.ts";
-import {
-	agyCompletionBlocker,
-	applyAgyObservation,
-	createAgyRunState,
-} from "../extensions/lib/agy-run-state.ts";
+import { applyAgyObservation, createAgyRunState } from "../extensions/lib/agy-run-state.ts";
 import type { BridgeObservation } from "../extensions/lib/claude-bridge.ts";
 import { executionsOfRun } from "../extensions/lib/executions.ts";
+import { completionBlockerOf } from "../extensions/lib/ledger-sync.ts";
 import { freshDb } from "./execution-helpers.ts";
 
 /** The folder that holds the payload files of the evidence. */
@@ -230,11 +227,96 @@ test("a row that the supervisor cannot link stays open", () => {
 	}
 });
 
+test("a PreToolUse hook without the id of a call opens no row", () => {
+	const { db, dir } = freshDb();
+	try {
+		/* A call without an id names no row. The supervisor cannot link
+		   it, so no row opens for it. */
+		recordAgyCall(db, RUN, observation("PreToolUse", { toolCall: { name: "run_command" } }), 1000);
+		assert.equal(executionsOfRun(db, RUN).length, 0);
+	} finally {
+		db.close();
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+test("a settlement of a call without a row creates no row", () => {
+	const { db, dir } = freshDb();
+	try {
+		/* A PostToolUse hook of a call that opened no row creates no row.
+		   The supervisor cannot prove that the call ended. */
+		recordAgyCall(
+			db,
+			RUN,
+			observation("PostToolUse", { toolCall: { id: "call-unknown", name: "run_command" } }),
+			1000,
+		);
+		assert.equal(executionsOfRun(db, RUN).length, 0);
+	} finally {
+		db.close();
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+test("a settlement of an unknown call leaves the open row of the run open", () => {
+	const { db, dir } = freshDb();
+	try {
+		/* A call of the program waits for the person. */
+		const call = realToolCall();
+		recordAgyCall(db, RUN, observation("PreToolUse", call.payload), 1000);
+		/* A settlement of another call settles no row of the run. The row
+		   of the call that waits stays open, because the supervisor cannot
+		   link the two calls. */
+		recordAgyCall(
+			db,
+			RUN,
+			observation("PostToolUse", { toolCall: { id: "call-other", name: "run_command" } }),
+			1100,
+		);
+		const rows = executionsOfRun(db, RUN);
+		assert.equal(rows.length, 1);
+		assert.equal(rows[0].state, "open", "a settlement of another call settled the open row");
+	} finally {
+		db.close();
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
 test("an open row blocks a completion report", () => {
-	const state = createAgyRunState(RUN);
-	applyAgyObservation(
-		state,
-		observation("PreToolUse", { toolCall: { id: "call-open", name: "run_command" } }),
-	);
-	assert.match(agyCompletionBlocker(state) ?? "", /1 call\(s\) have not settled/);
+	const { db, dir } = freshDb();
+	try {
+		/* A call of the program waits for the person. */
+		const call = realToolCall();
+		recordAgyCall(db, RUN, observation("PreToolUse", call.payload), 1000);
+		/* The row of the ledger blocks the completion of the run. */
+		assert.match(completionBlockerOf(db, RUN) ?? "", /1 execution\(s\) are still outstanding/);
+
+		/* The settlement of the call removes the blocker. */
+		recordAgyCall(
+			db,
+			RUN,
+			observation("PostToolUse", { ...realPostPayload(""), toolCall: call.payload.toolCall }),
+			1100,
+		);
+		assert.equal(completionBlockerOf(db, RUN), null, "the settled row still blocks the completion");
+	} finally {
+		db.close();
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+test("a background task blocks a completion report", () => {
+	const { db, dir } = freshDb();
+	try {
+		/* A background task of the program still runs. */
+		recordAgyCall(db, RUN, observation("Stop", { fullyIdle: false }), 1000);
+		assert.match(completionBlockerOf(db, RUN) ?? "", /1 execution\(s\) are still outstanding/);
+
+		/* The later `Stop` hook settles the row of the task. */
+		recordAgyCall(db, RUN, observation("Stop", { fullyIdle: true }), 1100);
+		assert.equal(completionBlockerOf(db, RUN), null, "the settled task still blocks the completion");
+	} finally {
+		db.close();
+		rmSync(dir, { recursive: true, force: true });
+	}
 });

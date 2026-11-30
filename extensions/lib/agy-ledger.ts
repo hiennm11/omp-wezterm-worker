@@ -22,7 +22,7 @@ import type { AgyRunState } from "./agy-run-state.ts";
 import { applyAgyObservation } from "./agy-run-state.ts";
 import type { BridgeObservation } from "./claude-bridge.ts";
 import type { LifecycleDb } from "./db.ts";
-import { findByCallId, findByJobId, openExecution, settleByCallId, settleByJobId } from "./executions.ts";
+import { findByJobId, openExecution, settleByCallId, settleByJobId } from "./executions.ts";
 import type { WorkerRuntime } from "./runtime.ts";
 
 /** The name of the report tool. The report file is its own evidence. */
@@ -95,8 +95,8 @@ export function recordAgyCall(
 		openExecution(db, `ex-${runId}-${callId}`, runId, "tool", tool, callId, null, OPENED, "bridge", now);
 		return;
 	}
-	/* A settlement of a call without a row creates no row. */
-	if (!findByCallId(db, runId, callId)) return;
+	/* A settlement of a call without a row creates no row. The function
+	   that settles the row updates no row that does not exist. */
 	const error = payload.error;
 	if (typeof error === "string" && error.length > 0) {
 		settleByCallId(db, runId, callId, `tool call failed: ${error}`, now);
