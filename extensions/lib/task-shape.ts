@@ -11,8 +11,8 @@ import type { CommsMode } from "./comms-check.ts";
 /** The sections that every task must hold. */
 export const REQUIRED_SECTIONS = ["Target", "Acceptance"] as const;
 
-/** The file that holds the template of a task. */
-export const TASK_TEMPLATE = "skills/wezterm-omp-pane-ops/task-template.md";
+/** The file that holds the template of a task. The skill folder of the agents holds it, so the path holds for every project. */
+export const TASK_TEMPLATE = "~/.agents/skills/wezterm-omp-pane-ops/task-template.md";
 
 /** The result of the check. */
 export interface TaskShape {

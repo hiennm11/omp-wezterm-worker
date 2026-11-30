@@ -580,7 +580,7 @@ The enforce mode never refuses a text when the checker does not run.
 The spawn also checks the shape of the `task` text. A task needs a Markdown heading
 named `Target` and a Markdown heading named `Acceptance`. The check ignores case and
 heading level. A word inside a sentence does not count. The check does not judge the
-content of the sections. The template is `skills/wezterm-omp-pane-ops/task-template.md`.
+content of the sections. The template is `task-template.md` in the skill folder. The reply of a refusal names `~/.agents/skills/wezterm-omp-pane-ops/task-template.md`.
 
 The shape check follows `commsStandard.mode`. The mode `off` skips it. The mode `warn`
 adds the missing sections to the reply. The mode `enforce` refuses the spawn with
