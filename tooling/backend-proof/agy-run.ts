@@ -6,6 +6,7 @@
  * hash is a failure of the run.
  */
 
+import { recordVerdict } from "./agy.ts";
 import { changedFiles, protectedHashes } from "./agy-home.ts";
 import type { AgyContext } from "./agy-scenarios.ts";
 import { runContract, runIdentity, runReport, runScope } from "./agy-scenarios.ts";
@@ -60,8 +61,7 @@ export async function runAgyProof(options: AgyProofOptions): Promise<ProofOutcom
 	const wants = (name: string) => scenario === "all" || scenario === name;
 	const run = async (name: string, action: () => Promise<ScenarioOutcome>) => {
 		if (!wants(name)) return;
-		const result = await action();
-		results.push({ ...result, scenario: name });
+		results.push(recordVerdict(options.evidence, name, await action()));
 	};
 
 	await run("scope", () => runScope(context));
@@ -82,11 +82,9 @@ export async function runAgyProof(options: AgyProofOptions): Promise<ProofOutcom
 	const changed = changedFiles(before, after);
 	options.evidence.observe(scenario, "runner.hashes.after", { after, changed });
 	if (changed.length > 0) {
-		results.push({
-			scenario: "protected-files",
-			verdict: "fail",
-			detail: `the proof changed ${changed.length} protected file(s)`,
-		});
+		const detail = `the proof changed ${changed.length} protected file(s)`;
+		options.evidence.verdict("protected-files", "fail", detail);
+		results.push({ scenario: "protected-files", verdict: "fail", detail });
 	}
 
 	const verdict: ProofOutcome["verdict"] = results.some((result) => result.verdict === "fail")
