@@ -17,19 +17,22 @@
 import { copyFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { AGY_CUSTOM_DIR, AGY_HOOKS_FILE, AGY_MCP_FILE, agyPath } from "./agy-session.ts";
+import { AGY_CUSTOM_DIR, agyPath } from "./agy-session.ts";
 
 /** The directory of the hook scripts and of the MCP server of the package. */
 export const AGY_MOD_DIR = join(import.meta.dirname, "..", "agy-mod");
+
+/** The name of the file that holds the hooks of a session. */
+const AGY_HOOKS_FILE = "hooks.json";
+
+/** The name of the file that holds the MCP servers of a session. */
+const AGY_MCP_FILE = "mcp_config.json";
 
 /** The name of the hook script of the package. */
 const HOOK_SCRIPT = "hook.cjs";
 
 /** The name of the MCP server script of the package. */
 const MCP_SCRIPT = "server.cjs";
-
-/** The events that the hooks of a session cover. */
-const HOOK_EVENTS = ["SessionStart", "PreInvocation", "PreToolUse", "PostToolUse", "Stop"] as const;
 
 /**
  * The hook that covers the tools of the session.
@@ -133,6 +136,3 @@ export function writeAgySessionFiles(sessionDir: string): { hooksFile: string; m
 	writeFileSync(mcpFile, agyMcpConfig(mcpScript), "utf8");
 	return { hooksFile, mcpFile };
 }
-
-/** The events that the hooks of a session cover. */
-export { HOOK_EVENTS };

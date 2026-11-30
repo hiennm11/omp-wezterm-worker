@@ -15,19 +15,13 @@
  * amendment of ADR 0038.
  */
 
-import { mkdirSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import type { WorkerRuntime } from "./runtime.ts";
 
 /** The name of the folder that holds the customization of a session. */
 export const AGY_CUSTOM_DIR = ".agents";
-
-/** The name of the file that holds the hooks of a session. */
-export const AGY_HOOKS_FILE = "hooks.json";
-
-/** The name of the file that holds the MCP servers of a session. */
-export const AGY_MCP_FILE = "mcp_config.json";
 
 /** The name of the file that holds the settings of a session. */
 export const AGY_SETTINGS_FILE = "settings.json";
@@ -89,36 +83,6 @@ export function agyParameterRefusal(model: string | null, effort: string | null)
 		);
 	}
 	return null;
-}
-
-/**
- * The directory that holds the customization of a session.
- *
- * The folder holds the file `hooks.json` and the file `mcp_config.json`.
- * The flag `--add-dir` of the program loads both files.
- */
-export function agyCustomDir(sessionDir: string): string {
-	return join(sessionDir, AGY_CUSTOM_DIR);
-}
-
-/**
- * The folder of the customization of a session, with its two files.
- *
- * The function creates the folder. It writes no file outside the session
- * directory of the worker, so the home folder of the user stays unchanged.
- */
-export function prepareAgySession(sessionDir: string): {
-	customDir: string;
-	hooksFile: string;
-	mcpFile: string;
-} {
-	const customDir = agyCustomDir(sessionDir);
-	mkdirSync(customDir, { recursive: true });
-	return {
-		customDir,
-		hooksFile: join(customDir, AGY_HOOKS_FILE),
-		mcpFile: join(customDir, AGY_MCP_FILE),
-	};
 }
 
 /**
