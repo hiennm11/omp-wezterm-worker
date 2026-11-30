@@ -138,6 +138,40 @@ export function writeHooks(custom: string, scripts: string): void {
 	);
 }
 
+/**
+ * Write the hook that asks the person for the permission of a tool call.
+ *
+ * The `PreToolUse` hook returns the decision `ask`. The decision raises a
+ * prompt in the pane of the session. The proof never answers the prompt.
+ */
+export function writeAskHook(custom: string, scripts: string): void {
+	const script = join(scripts, "ask.cjs");
+	writeFileSync(
+		script,
+		[
+			"const fs = require('node:fs');",
+			"const input = fs.readFileSync(0, 'utf8');",
+			`fs.appendFileSync(${JSON.stringify(join(scripts, "ask.log"))}, input + String.fromCharCode(10));`,
+			'process.stdout.write(JSON.stringify({ decision: "ask", reason: "The proof asks the person for the permission." }));',
+		].join("\n"),
+		"utf8",
+	);
+	writeFileSync(
+		join(custom, ".agents", "hooks.json"),
+		`${JSON.stringify(
+			{
+				"proof-ask": {
+					enabled: true,
+					PreToolUse: [{ matcher: "*", hooks: [{ type: "command", command: `node "${script}"` }] }],
+				},
+			},
+			null,
+			2,
+		)}\n`,
+		"utf8",
+	);
+}
+
 /** Write the MCP server of the customization folder. */
 export function writeMcpConfig(custom: string, scripts: string): void {
 	writeFileSync(

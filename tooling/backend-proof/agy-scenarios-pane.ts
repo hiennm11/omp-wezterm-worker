@@ -12,9 +12,9 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { ScenarioObservation } from "./agy.ts";
-import { makeAgyFixture, writeHooks } from "./agy-fixture.ts";
+import { makeAgyFixture, writeAskHook, writeHooks } from "./agy-fixture.ts";
 import { outcome, readEvents } from "./agy-scenarios.ts";
-import { agentState, closePane, herdr, openPane, paneText, wait } from "./agy-session.ts";
+import { agentState, closePane, herdr, openPane, paneScrollback, paneText, wait } from "./agy-session.ts";
 import type { EvidenceStore } from "./evidence.ts";
 import type { ScenarioOutcome } from "./scenarios.ts";
 
@@ -62,12 +62,15 @@ export async function startTui(
 	work: string,
 	settingsPath: string,
 	extraArgs: string[] = [],
+	customDir?: string,
 ): Promise<{ paneId: string | null; name: string; start: string; state: string }> {
 	const paneId = await openPane(work);
 	if (!paneId) return { paneId: null, name: "", start: "", state: "unknown" };
 	await wait(2500);
 	const name = agentName(paneId);
-	const args = ["--settings", settingsPath, ...extraArgs];
+	const args = ["--settings", settingsPath];
+	if (customDir) args.push("--add-dir", customDir);
+	args.push(...extraArgs);
 	const started = await herdr([
 		"agent",
 		"start",
@@ -100,11 +103,14 @@ export async function promptAgent(name: string, text: string): Promise<string> {
  * The scenario of the startup block.
  *
  * The scenario starts the TUI of Antigravity CLI in a new folder without the
- * settings of the trust and records the dialog that blocks the session. The
- * proof never answers the dialog.
+ * settings of the trust. The pane holds the trust dialog and the
+ * `SessionStart` hook never runs. The scenario then starts a second session
+ * with the settings of the trust. The hook of that session runs. The
+ * difference proves the block. The proof never answers the dialog.
  */
 export async function runStartupBlock(context: AgyPaneContext): Promise<ScenarioOutcome> {
 	const fixture = await makeAgyFixture();
+	writeHooks(fixture.custom, fixture.scripts);
 	const paneId = await openPane(fixture.work);
 	if (!paneId) {
 		return {
@@ -115,20 +121,51 @@ export async function runStartupBlock(context: AgyPaneContext): Promise<Scenario
 	}
 	try {
 		await wait(2500);
-		const name = `proof-block-${paneId.replace(/[^a-zA-Z0-9]/g, "").toLowerCase()}`.slice(0, 32);
-		await herdr(["agent", "start", name, "--kind", "agy", "--pane", paneId, "--timeout", "60000"]);
+		const name = agentName(paneId);
+		const started = await herdr([
+			"agent",
+			"start",
+			name,
+			"--kind",
+			"agy",
+			"--pane",
+			paneId,
+			"--timeout",
+			"60000",
+			"--",
+			"--add-dir",
+			fixture.custom,
+		]);
 		await wait(15000);
-		const text = await paneText(paneId, 60);
+		const text = await paneScrollback(paneId);
 		const blocked = text.includes(TRUST_MARKER);
+		const blockedHooks = readEvents(fixture.eventLog).filter((event) => event.event === "SessionStart");
 		context.evidence.observe(context.scenario, "startup-block.pane", {
 			paneId,
+			start: started.output.slice(0, 600),
 			text: text.slice(-1500),
 		});
-		const state = await agentState(name);
-		context.evidence.observe(context.scenario, "startup-block.state", {
-			status: state.status,
-			error: state.error,
+		context.evidence.observe(context.scenario, "startup-block.hooks", {
+			sessionStart: blockedHooks.length,
 		});
+
+		/* The second session trusts the folder for the session only. The
+		   hook of that session must run. */
+		const settings = writeTrustSettings(fixture.work);
+		const trusted = await startTui(fixture.work, settings, [], fixture.custom);
+		let trustedHooks = 0;
+		if (trusted.paneId) {
+			await wait(12000);
+			trustedHooks = readEvents(fixture.eventLog).filter((event) => event.event === "SessionStart").length;
+			const trustedText = await paneScrollback(trusted.paneId);
+			context.evidence.observe(context.scenario, "startup-block.trusted", {
+				paneId: trusted.paneId,
+				sessionStart: trustedHooks,
+				text: trustedText.slice(-800),
+			});
+			await closePane(trusted.paneId);
+		}
+
 		const observations: ScenarioObservation[] = [
 			{
 				ok: blocked,
@@ -137,11 +174,18 @@ export async function runStartupBlock(context: AgyPaneContext): Promise<Scenario
 					: "the pane holds no trust dialog",
 			},
 			{
-				ok: state.status === "blocked" || state.error.includes("agent_not_ready"),
+				ok: blockedHooks.length === 0,
 				detail:
-					state.status === "blocked" || state.error.includes("agent_not_ready")
-						? `the start of the agent was blocked: ${state.error || state.status}`
-						: `the state of the agent was ${state.status} and the error was ${state.error}`,
+					blockedHooks.length === 0
+						? "the SessionStart hook never ran, so no session started"
+						: `the SessionStart hook ran ${blockedHooks.length} time(s) although the dialog was open`,
+			},
+			{
+				ok: trustedHooks > 0,
+				detail:
+					trustedHooks > 0
+						? "the SessionStart hook ran in the session that trusts the folder"
+						: "the SessionStart hook never ran, so the settings of the trust did not start the session",
 			},
 		];
 		return outcome(context.scenario, observations, observations.map((o) => o.detail).join("; "));
@@ -158,8 +202,9 @@ export async function runStartupBlock(context: AgyPaneContext): Promise<Scenario
  */
 export async function runPermission(context: AgyPaneContext): Promise<ScenarioOutcome> {
 	const fixture = await makeAgyFixture();
+	writeAskHook(fixture.custom, fixture.scripts);
 	const settings = writeTrustSettings(fixture.work);
-	const started = await startTui(fixture.work, settings);
+	const started = await startTui(fixture.work, settings, [], fixture.custom);
 	if (!started.paneId) {
 		return {
 			scenario: context.scenario,
@@ -214,7 +259,7 @@ export async function runSteering(context: AgyPaneContext): Promise<ScenarioOutc
 	const fixture = await makeAgyFixture();
 	writeHooks(fixture.custom, fixture.scripts);
 	const settings = writeTrustSettings(fixture.work);
-	const started = await startTui(fixture.work, settings);
+	const started = await startTui(fixture.work, settings, [], fixture.custom);
 	if (!started.paneId) {
 		return {
 			scenario: context.scenario,
@@ -286,7 +331,7 @@ export async function runUsage(context: AgyPaneContext): Promise<ScenarioOutcome
 		await wait(2000);
 		await herdr(["pane", "send-keys", started.paneId, "enter"]);
 		await wait(6000);
-		const panel = await paneText(started.paneId, 60);
+		const panel = await paneScrollback(started.paneId);
 		context.evidence.observe(context.scenario, "usage.panel", {
 			paneId: started.paneId,
 			text: panel.slice(-1500),

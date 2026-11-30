@@ -20,17 +20,22 @@ export const HERDR_BIN_DIR =
 /** The directory of the binary of Node. */
 export const NODE_BIN_DIR = "C:\\Program Files\\nodejs";
 
+/** The directory of the command processor of Windows. */
+export const SYSTEM32_DIR = "C:\\Windows\\System32";
+
 /**
  * The PATH of a pane that can run Antigravity CLI, Herdr and Node.
  *
  * The PATH of the process holds the path of the pane of the worker. The
  * function puts the directory of the binary of Antigravity CLI first, so the
- * program of the proof finds it.
+ * program of the proof finds it. The directory of the command processor must
+ * stay in the PATH, because Antigravity CLI runs the hooks of a session
+ * through the command processor.
  */
 export function panePath(): string {
 	const current = process.env.PATH ?? "";
 	const parts = current.split(";").filter(Boolean);
-	const wanted = [AGY_BIN_DIR, HERDR_BIN_DIR, NODE_BIN_DIR];
+	const wanted = [AGY_BIN_DIR, HERDR_BIN_DIR, NODE_BIN_DIR, SYSTEM32_DIR];
 	const kept = parts.filter((part) => !wanted.some((dir) => part.toLowerCase() === dir.toLowerCase()));
 	return [...wanted, ...kept].join(";");
 }
@@ -96,6 +101,17 @@ export async function closePane(paneId: string): Promise<void> {
 
 /** The visible text of a pane. */
 export async function paneText(paneId: string, lines = 60): Promise<string> {
+	const result = await runProgram("herdr", ["pane", "read", paneId, "--lines", String(lines)]);
+	return result.stdout;
+}
+
+/**
+ * The whole text of the scrollback of a pane.
+ *
+ * The function reads many lines, so a panel that scrolled out of the visible
+ * window stays in the text.
+ */
+export async function paneScrollback(paneId: string, lines = 400): Promise<string> {
 	const result = await runProgram("herdr", ["pane", "read", paneId, "--lines", String(lines)]);
 	return result.stdout;
 }
