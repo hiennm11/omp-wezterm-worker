@@ -15,7 +15,6 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { readObservations } from "../extensions/lib/observation-store.ts";
 import { createHost, type TestHost } from "../tests/harness.ts";
 import {
 	agyProcessRows,
@@ -190,15 +189,40 @@ export function makeHost(stateDir: string, repo: string, sessionId: string): Tes
 }
 
 /**
- * The observations of a run, read from the observation file of the run.
+ * The observations of a run, read from the bridge log of the session.
  *
- * The extension writes one observation file per run. The file carries the id
- * of the run, so a resumed run and its source run stay apart. The bridge
- * log of the session directory holds the observations of the last run that
- * ended, so the smoke reads the file of the run.
+ * The bridge log of the session directory holds the observations of every
+ * run of that session. A resumed run shares the session directory of its
+ * source run, so the log holds the observations of both. Every observation
+ * names its run, so the function keeps the observations of the run that the
+ * caller names.
+ *
+ * The file of the observations of one run holds the same facts, but only the
+ * Claude Code mod writes it. The smoke reads the log of the session, so it
+ * works for every backend.
  */
 export function observationsOf(sessionDir: string, workerId: string): AgyObservation[] {
-	return readObservations(sessionDir, workerId) as AgyObservation[];
+	const file = join(sessionDir, ".wezterm-worker-bridge.jsonl");
+	let raw: string;
+	try {
+		raw = readFileSync(file, "utf8");
+	} catch {
+		return [];
+	}
+	const found: AgyObservation[] = [];
+	for (const line of raw.split("\n")) {
+		if (!line.trim()) continue;
+		let parsed: AgyObservation & { runId?: unknown };
+		try {
+			parsed = JSON.parse(line) as AgyObservation & { runId?: unknown };
+		} catch {
+			continue;
+		}
+		if (!parsed || typeof parsed.source !== "string") continue;
+		if (typeof parsed.runId === "string" && parsed.runId !== workerId) continue;
+		found.push(parsed);
+	}
+	return found;
 }
 
 /**

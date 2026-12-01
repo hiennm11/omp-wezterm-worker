@@ -17,7 +17,6 @@ import { readChannelNotes } from "../extensions/lib/channel-store.ts";
 import { readProposedFacts } from "../extensions/lib/facts-store.ts";
 import { herdrPaneText } from "./agy-smoke-machine.ts";
 import {
-	conversationIdOf,
 	conversationRestored,
 	MCP_BUILTIN,
 	REPORT_TOOL,
@@ -25,7 +24,14 @@ import {
 	TRUSTED_CWD,
 	toolCallsOf,
 } from "./agy-smoke-rules.ts";
-import { paneStateOf, spawnIds, statusText, waitForFinalStatus, waitForStatus } from "./agy-smoke-runtime.ts";
+import {
+	paneStateOf,
+	spawnIds,
+	statusText,
+	waitForConversation,
+	waitForFinalStatus,
+	waitForStatus,
+} from "./agy-smoke-runtime.ts";
 import {
 	delay,
 	observationsOf,
@@ -102,9 +108,7 @@ export async function stepSpawnAndReport(state: SmokeState): Promise<void> {
 		);
 		return;
 	}
-	state.firstConversationId = conversationIdOf(
-		observationsOf(sessionDirOf(state, ids.workerId), ids.workerId),
-	);
+	state.firstConversationId = await waitForConversation(sessionDirOf(state, ids.workerId), ids.workerId);
 	report(
 		state,
 		"pass",

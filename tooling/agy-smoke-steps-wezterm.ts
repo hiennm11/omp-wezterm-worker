@@ -11,8 +11,14 @@
  */
 
 import { weztermPaneText } from "./agy-smoke-machine.ts";
-import { conversationIdOf, conversationRestored, TRUSTED_CWD } from "./agy-smoke-rules.ts";
-import { paneStateOf, spawnIds, waitForFinalStatus, waitForStatus } from "./agy-smoke-runtime.ts";
+import { conversationRestored, TRUSTED_CWD } from "./agy-smoke-rules.ts";
+import {
+	paneStateOf,
+	spawnIds,
+	waitForConversation,
+	waitForFinalStatus,
+	waitForStatus,
+} from "./agy-smoke-runtime.ts";
 import {
 	delay,
 	observationsOf,
@@ -68,7 +74,7 @@ export async function stepWeztermSpawn(state: SmokeState): Promise<void> {
 	if (ids.sessionDir) rememberSessionDir(state, ids.workerId, ids.sessionDir);
 	state.firstWorkerId = ids.workerId;
 	const sessionDir = sessionDirOf(state, ids.workerId);
-	state.firstConversationId = conversationIdOf(observationsOf(sessionDir, ids.workerId));
+	state.firstConversationId = await waitForConversation(sessionDir, ids.workerId);
 	const done = await waitForStatus(state, ids.workerId, WEZTERM_RESULT, 300_000);
 	if (!done.found) {
 		const pane = await weztermPaneText(ids.paneId);
