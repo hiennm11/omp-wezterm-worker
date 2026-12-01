@@ -17,7 +17,7 @@ import {
 	weztermPaneState,
 	weztermPaneText,
 } from "./agy-smoke-machine.ts";
-import { conversationIdOf, sendAllowed, trustDialogIn } from "./agy-smoke-rules.ts";
+import { conversationIdOf, conversationRestored, sendAllowed, trustDialogIn } from "./agy-smoke-rules.ts";
 import { delay, observationsOf, type SmokeState, textOf } from "./agy-smoke-shared.ts";
 
 /** The pane runtime that a step acts on. */
@@ -128,6 +128,28 @@ export async function waitForConversation(
 		found = conversationIdOf(observationsOf(sessionDir, workerId));
 	}
 	return found;
+}
+
+/**
+ * Wait until a hook of a run names the conversation of the run.
+ *
+ * The extension writes the bridge log of a run when the run ends. The
+ * status of the worker shows the end before the log is written, so a reader
+ * must wait for the log.
+ */
+export async function waitForRestoredConversation(
+	sessionDir: string,
+	workerId: string,
+	conversationId: string,
+	timeoutMs = 60_000,
+): Promise<boolean> {
+	const deadline = Date.now() + timeoutMs;
+	let restored = conversationRestored(observationsOf(sessionDir, workerId), conversationId);
+	while (Date.now() < deadline && !restored) {
+		await delay(2000);
+		restored = conversationRestored(observationsOf(sessionDir, workerId), conversationId);
+	}
+	return restored;
 }
 
 /**
