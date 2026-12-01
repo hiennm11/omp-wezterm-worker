@@ -18,6 +18,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { createRuntime, type WorkerRuntime } from "../extensions/lib/runtime.ts";
+import { spawnClaudeWorker } from "../extensions/lib/spawn-claude.ts";
 import { reportPromptSubmit } from "./delivery-helpers.ts";
 import { type HerdrFake, herdrFake } from "./herdr-fake.ts";
 

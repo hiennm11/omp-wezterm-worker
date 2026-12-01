@@ -16,7 +16,13 @@
 import { backendLabel, readBackend } from "./backend.ts";
 import { LAYOUT_APPLY_VERB } from "./herdr-layout.ts";
 import type { Job } from "./job.ts";
-import { awaitDelivery, type DeliveryProof, sessionEvidence } from "./launch-delivery.ts";
+import {
+	awaitDelivery,
+	awaitReady,
+	type DeliveryProof,
+	type ReadyProof,
+	sessionEvidence,
+} from "./launch-delivery.ts";
 import { killPane, sendToPane } from "./pane.ts";
 import { launchWezterm } from "./pane-launch-wezterm.ts";
 import { describeFailure } from "./process.ts";
