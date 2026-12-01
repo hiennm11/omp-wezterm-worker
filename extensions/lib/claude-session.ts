@@ -210,6 +210,21 @@ export async function waitForComposer(
 }
 
 /**
+ * The proof that a Claude session accepts an instruction.
+ *
+ * The session shows its startup question before its composer. A prompt that
+ * arrives in that state goes to the question and never reaches the session.
+ * The proof reads the pane of the session and answers true when the
+ * composer accepts an instruction.
+ */
+export function composerProof(rt: WorkerRuntime, job: Job): () => Promise<boolean> {
+	return async () => {
+		if (job.paneId === null) return false;
+		return composerReady(await paneTail(rt, job, 200));
+	};
+}
+
+/**
  * The reason that the composer of a session is not ready, or null when it is.
  *
  * A session shows its prompt when it is ready for an instruction. The pane

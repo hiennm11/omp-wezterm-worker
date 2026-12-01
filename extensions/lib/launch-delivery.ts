@@ -68,15 +68,33 @@ export interface DeliveryResult {
 }
 
 /**
- * The check that the worker took its task.
+ * The proof that a worker took its task.
  *
  * The OMP backend proves it with its transcript. The Claude Code backend
  * proves it with the submit that its mod reports to the bridge.
  */
 export type DeliveryProof = () => boolean;
 
+/**
+ * The proof that a program accepts an instruction.
+ *
+ * A program that shows a startup question holds no composer yet. A send that
+ * arrives in that state goes nowhere, because the program gives the text to
+ * the question and not to the composer. The proof answers true when the
+ * program takes an instruction. The proof may read a pane, so it is async.
+ */
+export type ReadyProof = () => Promise<boolean>;
+
 /** The action that the launch takes after a poll that found no evidence. */
 export type DeliveryAction = "wait" | "enter" | "fail";
+
+/** The result of the wait for a program that accepts an instruction. */
+export interface ReadyResult {
+	/** True when the program takes an instruction. */
+	ready: boolean;
+	/** The reason that the program takes no instruction, or null. */
+	error: string | null;
+}
 
 /** The size of a file, or zero when the file cannot be read. */
 function sizeOf(file: string): number {
@@ -164,6 +182,30 @@ function notDelivered(job: Job, detail: string | null): string {
 	const pane = job.paneId ?? "(none)";
 	const reason = `The task was not delivered to the worker in pane ${pane}.`;
 	return detail ? `${reason} ${detail}` : reason;
+}
+
+/**
+ * Wait for a program that accepts an instruction.
+ *
+ * A program that shows a startup question takes no instruction. The send of
+ * the task goes nowhere then, and the launch waits for the program instead.
+ * The function never sends the task text, so it never sends a second
+ * instruction.
+ */
+export async function awaitReady(
+	job: Job,
+	ready: ReadyProof,
+	bound: DeliveryBound = DEFAULT_DELIVERY_BOUND,
+): Promise<ReadyResult> {
+	for (let poll = 0; poll <= bound.attempts; poll += 1) {
+		if (await ready()) return { ready: true, error: null };
+		await delay(bound.intervalMs);
+	}
+	const pane = job.paneId ?? "(none)";
+	return {
+		ready: false,
+		error: `The worker in pane ${pane} does not accept an instruction yet, so the task was not sent.`,
+	};
 }
 
 /**

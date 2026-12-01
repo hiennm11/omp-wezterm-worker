@@ -499,7 +499,13 @@ new session id, and attach tasks that the new session already owns. See
    can put extra text into it. The task is not an argv element: Herdr refuses an
    argument with a line break, and a real task has line breaks. The extension
    sends the task with `herdr agent prompt` after the worker is ready.
-2. The launch then proves that the worker took the task. The proof of a spawn
+2. A launch waits for a program that accepts an instruction before it sends
+   the task. A Claude Code session in a new folder shows its trust dialog, and
+   the dialog holds no composer. A prompt in that state goes to the dialog and
+   never reaches the session. The wait sends no text, so the task text is
+   never sent twice. See
+   [ADR 0040](docs/adr/0040-a-launch-waits-for-a-program-that-accepts-an-instruction.md).
+3. The launch then proves that the worker took the task. The proof of a spawn
    is a session file that the send created, or a transcript that grew past the
    size that it had before the send. The proof of a resume is the text of its
    message, because a resume shares the transcript of its source run. The
@@ -511,12 +517,12 @@ new session id, and attach tasks that the new session already owns. See
    stays absent after the Enter, the launch fails, it closes the pane that it
    opened, and it never reports a running worker. See
    [ADR 0030](docs/adr/0030-a-launch-proves-that-the-worker-took-its-task.md).
-3. The worker runs the real OMP TUI. It gets its own model, tools and session
+4. The worker runs the real OMP TUI. It gets its own model, tools and session
    file. It does **not** inherit the main conversation (OMP child sessions never
    inherit history).
-4. The extension polls the worker's session JSONL for a final assistant text
+5. The extension polls the worker's session JSONL for a final assistant text
    block with no outstanding tool call.
-5. On completion the extension sends the result with `pi.sendUserMessage`
+6. On completion the extension sends the result with `pi.sendUserMessage`
    (`triggerTurn: true`). So the main agent starts a turn and works on the
    result without the user reading a file. See `docs/adr/0004-deliver-with-send-user-message.md`.
 
@@ -1518,6 +1524,7 @@ omp-wezterm-worker/
 │   ├── mixed-machine.ts        the fake machine of the tests of the mixed backends
 │   ├── launch-delivery.test.ts the proof that a worker took its task
 │   ├── launch-delivery-proof.test.ts the launch that proves the delivery
+│   ├── claude-launch-readiness.test.ts the launch that waits for a session
 │   ├── delivery-helpers.ts     the helpers of the tests of the delivery proof
 │   ├── resume-proof.test.ts    the proof of a resume
 │   ├── resume-delivery.test.ts the launch of a resume
@@ -1627,6 +1634,7 @@ breaks a test.
 | `claude-contract-file.test.ts` | The contract file holds the reporting contract and the same bytes for every run. A spawn on Herdr gives the program the path of the contract file. A spawn on Herdr starts Claude bare, then sends the one-line task prompt through the agent prompt. A resume writes its own contract file. |
 | `launch-delivery.test.ts` | The default bound waits 1000 ms and polls 30 times. A session file that the send created is the evidence. A transcript that grew past the size of the baseline is the evidence. A transcript of the size of the baseline is no evidence. The action waits before the bound and sends one Enter at the bound. The action fails after the Enter and the bound. The wait sends one Enter and returns when the worker took the task. The wait fails when the worker never took the task. The wait sends no Enter when the worker took the task at once. |
 | `launch-delivery-proof.test.ts` | A task that arrives at once needs no Enter and keeps the pane. A task that arrives only after the Enter gets exactly one Enter. A task that never arrives fails the launch and closes the pane. A launch without a task sends no prompt and no Enter. |
+| `claude-launch-readiness.test.ts` | A Claude spawn waits for a session that shows its startup question. The task reaches the session, and the spawn sends the task once. |
 | `resume-proof.test.ts` | A bootstrap entry does not confirm the delivery of a resume message. A message that the transcript already held does not confirm the delivery. |
 | `resume-delivery.test.ts` | A resume whose message stays in the composer fails after the bound. A resume whose message reaches the transcript succeeds. A resume sends one Enter after the bound and never sends the message twice. |
 | `worker.integration.test.ts` | A real worker completes. The result is delivered. The pane closes. The registry survives a new process. A resumed worker answers the new message. |

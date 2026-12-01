@@ -70,6 +70,7 @@ export async function launchProgram(
 	proof?: DeliveryProof,
 	weztermProof?: DeliveryProof,
 	keepPane?: (failure: string) => boolean,
+	ready?: ReadyProof,
 ): Promise<string | null> {
 	const runtime = job.runtime ?? null;
 	if (runtime === null) {
@@ -98,6 +99,18 @@ export async function launchProgram(
 		return started;
 	}
 	if (task) {
+		/* A program that shows a startup question takes no instruction. The
+		   send would go nowhere then, so the launch waits for the program
+		   before it sends the task. The wait sends no text, so the task
+		   text is never sent twice. */
+		if (ready) {
+			const accepted = await awaitReady(job, ready, rt.deliveryBound);
+			if (!accepted.ready) {
+				await killPane(rt, job);
+				job.paneId = null;
+				return accepted.error;
+			}
+		}
 		/* The proof takes its baseline before the send, because the size of
 		   a transcript that the send created must not count as evidence. */
 		const found = proof ?? sessionEvidence(job.sessionDir);
