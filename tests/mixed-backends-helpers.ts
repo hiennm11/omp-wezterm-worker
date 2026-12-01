@@ -48,12 +48,15 @@ export function taskFor(label: string): string {
  *
  * The task is shorter than the task of the other workers. The Antigravity
  * CLI writes a file in one call, so the task needs no loop.
+ *
+ * The task names the folder of the file, because the worker of the
+ * Antigravity CLI runs in the folder of the home directory of the user.
  */
-export function agyTaskFor(label: string): string {
+export function agyTaskFor(label: string, folder: string): string {
 	return (
-		`Write the numbers 1 to 12 into a file named count-${label}.txt in the current working ` +
-		"directory, one number per line, with the write tool, in one call. " +
-		"Then create a file named worker-output.txt in the same directory and put the word DONE in it. " +
+		`Write the numbers 1 to 12 into the file ${folder}\\count-${label}.txt, one number per line, ` +
+		"with the write tool, in one call. " +
+		`Then create the file ${folder}\\worker-output.txt and put the word DONE in it. ` +
 		"Then report the task as completed with wezterm_worker_report."
 	);
 }
