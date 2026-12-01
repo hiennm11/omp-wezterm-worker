@@ -36,7 +36,6 @@ import {
 	spawnTask,
 	steerInstruction,
 	WEZTERM_RESULT,
-	WEZTERM_RESUME_RESULT,
 	waitTask,
 } from "./agy-smoke-steps.ts";
 
@@ -230,9 +229,12 @@ export async function stepWeztermResume(state: SmokeState): Promise<void> {
 		return;
 	}
 	await delay(3000);
+	/* The resume sends no message on WezTerm. The launch of WezTerm returns
+	   as soon as the pane exists, so the composer of the program holds no
+	   text yet. The proof of a resume without a message is the conversation
+	   that the resumed session named, as ADR 0038 says. */
 	const resumed = await state.host.call("wezterm_worker_resume", {
 		workerId,
-		message: steerInstruction(baselineFile(state), WEZTERM_RESUME_RESULT),
 	});
 	const ids = spawnIds(resumed);
 	if (!ids.workerId) {
@@ -245,13 +247,13 @@ export async function stepWeztermResume(state: SmokeState): Promise<void> {
 	   details of the resume hold no session directory, so the step takes
 	   the directory of the source run. */
 	rememberSessionDir(state, ids.workerId, sessionDirOf(state, workerId));
-	const done = await waitForStatus(state, ids.workerId, WEZTERM_RESUME_RESULT, 300_000);
+	const done = await waitForStatus(state, ids.workerId, "COMPLETED", 300_000);
 	if (!done.found) {
 		report(
 			state,
 			"fail",
 			STEP_NAMES.weztermResume,
-			`the resumed worker produced no report: ${done.text.replace(/\n/g, " | ")}`,
+			`the resumed worker did not end: ${done.text.replace(/\n/g, " | ")}`,
 		);
 		return;
 	}
@@ -273,7 +275,7 @@ export async function stepWeztermResume(state: SmokeState): Promise<void> {
 		state,
 		"pass",
 		STEP_NAMES.weztermResume,
-		`the worker ${workerId} resumed as ${ids.workerId} and reported ${WEZTERM_RESUME_RESULT}`,
+		`the worker ${workerId} resumed as ${ids.workerId}, the session named the conversation ${conversationId}`,
 	);
 }
 

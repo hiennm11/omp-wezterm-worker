@@ -21,7 +21,7 @@ export const STEP_NAMES = {
 	weztermSpawn: "an Antigravity spawn on WezTerm starts a worker, and the worker reports WEZTERM-OK",
 	weztermSteer: "a steering instruction reaches the worker on WezTerm",
 	weztermNote: "a note of the main session reaches the worker on WezTerm",
-	weztermResume: "a finished worker resumes on WezTerm and reports WEZTERM-RESUME-OK",
+	weztermResume: "a finished worker resumes on WezTerm, and the session names the conversation",
 	weztermCancel: "a cancel ends the worker on WezTerm and spares the panes of the user",
 } as const;
 
@@ -39,9 +39,6 @@ export const NOTE_RESULT = "NOTE-OK";
 
 /** The word that the worker of the WezTerm step reports. */
 export const WEZTERM_RESULT = "WEZTERM-OK";
-
-/** The word that the worker of the WezTerm resume step reports. */
-export const WEZTERM_RESUME_RESULT = "WEZTERM-RESUME-OK";
 
 /**
  * The task of the spawn step.
