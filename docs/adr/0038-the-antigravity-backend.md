@@ -629,6 +629,11 @@ The extension never answered the trust dialog. The extension never edited a
 file under `~/.gemini/`. The extension never used the flag
 `--dangerously-skip-permissions`.
 
+The last run of the smoke held thirteen steps of fourteen. The step of the
+resume of WezTerm failed, because the extension sends no prompt with the
+flag `--conversation`. The section "The resume of WezTerm" below names that
+gap. Every other step passed on Herdr and on WezTerm.
+
 ### The four checks of issue 256
 
 #### The real client calls the channel tools and the fact tool
