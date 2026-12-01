@@ -171,6 +171,14 @@ export function herdrFake(options: HerdrFakeOptions = {}): HerdrFake {
 	/** The delivery that the fake models. */
 	const delivery = options.delivery ?? "at-once";
 
+	/**
+	 * The end of the startup question of the program.
+	 *
+	 * A program that shows a question holds no composer. The question ends
+	 * after the delay, and then the program takes an instruction.
+	 */
+	const questionUntil = options.startupQuestionMs ? Date.now() + options.startupQuestionMs : 0;
+
 	const answer = (args: string[]): { code: number; stdout: string; stderr: string } => {
 		state.calls.push(args);
 		if (args[0] === "pane" && args[1] === "list") {
