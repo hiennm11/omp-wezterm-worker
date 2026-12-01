@@ -105,7 +105,8 @@ The limits of the third backend are these:
 | Limit | Behavior |
 |---|---|
 | The usage | The program reports no token count. The status of such a worker shows the word `unknown` for every usage field. |
-| The permission event | The first release raises no permission event. The person answers the prompt of the program in the pane. |
+| The permission event | The first release raises no permission event. The person answers the prompt of the program in the pane. The program asks for the permission to create a file of the user. A worker that writes such a file waits for the person. |
+| The file of the user | A worker of this backend writes no file of the user without the permission of the person. A task that writes a file waits for the answer of the program. |
 | The rate-limit event | The first release raises no rate-limit event. |
 | The trust dialog | The program asks the person for the trust of a folder. A worker in a folder that the program does not trust waits at that dialog. The extension never answers it. The person answers it in the pane. |
 
