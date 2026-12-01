@@ -166,10 +166,12 @@ export async function resumeAgyWorker(rt: WorkerRuntime, params: AgyResumeParams
 
 	/* The resumed session reuses the session directory of its source run. The
 	   hooks and the MCP server of that directory load again. A cleanup of the
-	   source run may have removed them, so the resume writes them again. */
+	   source run may have removed them, so the resume writes them again.
+	   The session trusts the same folder as its source run, so the trust of
+	   the resumed session covers the worktree of the source run. */
 	mkdirSync(job.sessionDir, { recursive: true });
 	writeAgySessionFiles(job.sessionDir);
-	const settingsFile = writeAgySettings(job.sessionDir);
+	const settingsFile = writeAgySettings(job.sessionDir, source.worktreePath);
 
 	/* The contract travels in a file, because the text has line breaks and
 	   Herdr refuses an argument with a line break. */

@@ -159,7 +159,11 @@ export async function spawnAgyWorker(rt: WorkerRuntime, params: AgySpawnParams):
 
 	mkdirSync(job.sessionDir, { recursive: true });
 	writeAgySessionFiles(job.sessionDir);
-	const settingsFile = writeAgySettings(job.sessionDir);
+	/* The settings of the session name the folder that the session trusts.
+	   The extension trusts a folder that it created itself, so the first
+	   write holds no trusted folder. The write after the worktree holds the
+	   path of that worktree. */
+	let settingsFile = writeAgySettings(job.sessionDir, null);
 
 	/* The contract travels in a file, because the text has line breaks and
 	   Herdr refuses an argument with a line break. The write comes before
@@ -216,6 +220,11 @@ export async function spawnAgyWorker(rt: WorkerRuntime, params: AgySpawnParams):
 			job.worktreeBranch = wt.branch;
 			job.worktreeOrigin = job.cwd;
 			job.cwd = wt.path;
+			/* The worktree exists now, so the session may trust it. The
+			   trust covers this session only, and the trust store of the
+			   user stays the same. The path takes the form of the program,
+			   so it holds backslashes like the trust store of the user. */
+			settingsFile = writeAgySettings(job.sessionDir, job.worktreePath);
 		} catch (e) {
 			markUnused(db, attemptId, Date.now());
 			await finalizeJob(rt, job, "failed", e instanceof Error ? e.message : String(e), null);

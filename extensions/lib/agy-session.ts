@@ -102,9 +102,20 @@ export function agySettingsFile(sessionDir: string): string {
  * The rule of the key `permissions` covers the report tools of the session
  * only. It names no other tool, so the permission of the person stays for
  * every other call.
+ *
+ * The key `trustedWorkspaces` holds the working folder of the worker, when
+ * the extension created that folder. The key holds one entry and no glob.
+ * A session without a trusted folder holds no key.
  */
-export function agySettings(): { permissions: { allow: string[] } } {
-	return { permissions: { allow: [`mcp(${AGY_MCP_SERVER}/*)`] } };
+export function agySettings(trusted: string | null): {
+	permissions: { allow: string[] };
+	trustedWorkspaces?: string[];
+} {
+	const settings: { permissions: { allow: string[] }; trustedWorkspaces?: string[] } = {
+		permissions: { allow: [`mcp(${AGY_MCP_SERVER}/*)`] },
+	};
+	if (trusted) settings.trustedWorkspaces = [trusted];
+	return settings;
 }
 
 /**
@@ -113,9 +124,9 @@ export function agySettings(): { permissions: { allow: string[] } } {
  * The function writes one file. It never writes under the home folder of
  * the user.
  */
-export function writeAgySettings(sessionDir: string): string {
+export function writeAgySettings(sessionDir: string, trusted: string | null): string {
 	const file = agySettingsFile(sessionDir);
-	writeFileSync(file, `${JSON.stringify(agySettings(), null, 2)}\n`, "utf8");
+	writeFileSync(file, `${JSON.stringify(agySettings(trusted), null, 2)}\n`, "utf8");
 	return file;
 }
 
