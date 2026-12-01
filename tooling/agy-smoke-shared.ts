@@ -15,6 +15,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { readObservations } from "../extensions/lib/observation-store.ts";
 import { createHost, type TestHost } from "../tests/harness.ts";
 import {
 	agyProcessRows,
@@ -189,32 +190,15 @@ export function makeHost(stateDir: string, repo: string, sessionId: string): Tes
 }
 
 /**
- * The observations of a run, read from the bridge log of the run.
+ * The observations of a run, read from the observation file of the run.
  *
- * The bridge log holds one line per observation of the run. The file sits
- * in the session directory of the run.
+ * The extension writes one observation file per run. The file carries the id
+ * of the run, so a resumed run and its source run stay apart. The bridge
+ * log of the session directory holds the observations of the last run that
+ * ended, so the smoke reads the file of the run.
  */
-export function observationsOf(sessionDir: string): AgyObservation[] {
-	const file = join(sessionDir, ".wezterm-worker-bridge.jsonl");
-	let raw: string;
-	try {
-		raw = readFileSync(file, "utf8");
-	} catch {
-		return [];
-	}
-	const found: AgyObservation[] = [];
-	for (const line of raw.split("\n")) {
-		if (!line.trim()) continue;
-		let parsed: AgyObservation;
-		try {
-			parsed = JSON.parse(line) as AgyObservation;
-		} catch {
-			continue;
-		}
-		if (!parsed || typeof parsed.source !== "string") continue;
-		found.push(parsed);
-	}
-	return found;
+export function observationsOf(sessionDir: string, workerId: string): AgyObservation[] {
+	return readObservations(sessionDir, workerId) as AgyObservation[];
 }
 
 /**
