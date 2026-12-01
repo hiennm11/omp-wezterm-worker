@@ -17,12 +17,13 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-
+import { hashOfDirectory, hashOfFile } from "../tooling/agy-smoke-home.ts";
 import {
 	channelToolCalls,
 	conversationIdOf,
 	conversationRestored,
 	fixtureMayBeRemoved,
+	geminiHomeDifference,
 	panesToClose,
 	reportOf,
 	runVerdict,
@@ -33,7 +34,6 @@ import {
 	trustedWorkspacesOf,
 	weztermProgramPath,
 } from "../tooling/agy-smoke-rules.ts";
-import { geminiHomeDifference, hashOfDirectory, hashOfFile } from "../tooling/agy-smoke-home.ts";
 
 test("the smoke closes only the panes that a tool of the smoke returned", () => {
 	const recorded = ["w2:p2", "w2:p3"];
@@ -125,8 +125,14 @@ test("the smoke reads the trusted workspaces of the user", () => {
 
 test("the WezTerm steps run only when the program of WezTerm exists", () => {
 	const path = "C:\\Program Files\\WezTerm\\wezterm.exe";
-	assert.equal(weztermProgramPath(() => true), path);
-	assert.equal(weztermProgramPath(() => false), null);
+	assert.equal(
+		weztermProgramPath(() => true),
+		path,
+	);
+	assert.equal(
+		weztermProgramPath(() => false),
+		null,
+	);
 });
 
 test("the report of a run is read from the lines of its report file", () => {
@@ -142,15 +148,27 @@ test("the report of a run is read from the lines of its report file", () => {
 
 test("the name of a tool of the MCP server ends with the name of the tool", () => {
 	assert.equal(toolNameEndsWith("mcp_weztermworker_wezterm_worker_report", "wezterm_worker_report"), true);
-	assert.equal(toolNameEndsWith("mcp_weztermworker_wezterm_worker_report", "wezterm_worker_note_to_main"), false);
+	assert.equal(
+		toolNameEndsWith("mcp_weztermworker_wezterm_worker_report", "wezterm_worker_note_to_main"),
+		false,
+	);
 	assert.equal(toolNameEndsWith("run_command", "wezterm_worker_report"), false);
 });
 
 test("the observations name the tools that the client of the program called", () => {
 	const observations = [
-		{ source: "agy.pretooluse", payload: { toolCall: { id: "c1", name: "mcp_weztermworker_wezterm_worker_report" } } },
-		{ source: "agy.pretooluse", payload: { toolCall: { id: "c2", name: "mcp_weztermworker_wezterm_worker_note_to_main" } } },
-		{ source: "agy.posttooluse", payload: { toolCall: { id: "c1", name: "mcp_weztermworker_wezterm_worker_report" } } },
+		{
+			source: "agy.pretooluse",
+			payload: { toolCall: { id: "c1", name: "mcp_weztermworker_wezterm_worker_report" } },
+		},
+		{
+			source: "agy.pretooluse",
+			payload: { toolCall: { id: "c2", name: "mcp_weztermworker_wezterm_worker_note_to_main" } },
+		},
+		{
+			source: "agy.posttooluse",
+			payload: { toolCall: { id: "c1", name: "mcp_weztermworker_wezterm_worker_report" } },
+		},
 	];
 	assert.deepEqual(toolCallsOf(observations, "wezterm_worker_report"), ["c1"]);
 	assert.deepEqual(toolCallsOf(observations, "wezterm_worker_note_to_main"), ["c2"]);
@@ -159,9 +177,18 @@ test("the observations name the tools that the client of the program called", ()
 
 test("the channel tools and the fact tool appear in the calls of the client", () => {
 	const observations = [
-		{ source: "agy.pretooluse", payload: { toolCall: { id: "c1", name: "mcp_weztermworker_wezterm_worker_note_to_main" } } },
-		{ source: "agy.pretooluse", payload: { toolCall: { id: "c2", name: "mcp_weztermworker_wezterm_worker_notes_from_main" } } },
-		{ source: "agy.pretooluse", payload: { toolCall: { id: "c3", name: "mcp_weztermworker_wezterm_worker_propose_fact" } } },
+		{
+			source: "agy.pretooluse",
+			payload: { toolCall: { id: "c1", name: "mcp_weztermworker_wezterm_worker_note_to_main" } },
+		},
+		{
+			source: "agy.pretooluse",
+			payload: { toolCall: { id: "c2", name: "mcp_weztermworker_wezterm_worker_notes_from_main" } },
+		},
+		{
+			source: "agy.pretooluse",
+			payload: { toolCall: { id: "c3", name: "mcp_weztermworker_wezterm_worker_propose_fact" } },
+		},
 	];
 	const called = channelToolCalls(observations);
 	assert.equal(called.includes("wezterm_worker_note_to_main"), true);
