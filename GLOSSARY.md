@@ -531,6 +531,10 @@ _Avoid_: Allow rule, permission rule
 The dialog of Antigravity CLI that asks for the trust of the workspace before the first turn. The dialog blocks the session. The proof never answers it.
 _Avoid_: Permission prompt, startup block
 
+**Trusted workspace of an Antigravity CLI worker**:
+The folder that the extension trusts for one session of a worker of the Antigravity CLI. The extension trusts the worktree that it created for an isolated worker. The file of the settings of the session holds the folder in the key `trustedWorkspaces`. The trust store of the user never changes. A worker in a folder of the caller gets no trusted workspace and waits at the trust dialog.
+_Avoid_: Trust store of the user, trust dialog
+
 **Session scope**:
 The scope of the hooks and of the MCP servers that holds for one session only. Antigravity CLI loads the scope with the flag `--add-dir`. The flag `--settings` cannot carry the hooks and the MCP servers. The scope writes no global file and no file of the repository.
 _Avoid_: Global scope, project scope
@@ -655,7 +659,8 @@ _Avoid_: Background job, background call, native background task
 A worker of the Antigravity CLI that waits at the trust dialog of the
 program. The error `agent_not_ready` of the command `herdr agent start` and a
 missing `SessionStart` hook prove the block. A later `SessionStart` hook
-resolves it. The extension never answers the dialog.
+resolves it. The extension never answers the dialog. An isolated worker waits
+at no dialog, because the extension trusts its worktree.
 _Avoid_: Trust dialog, startup block of Claude Code
 
 **Usage of the Antigravity CLI**:

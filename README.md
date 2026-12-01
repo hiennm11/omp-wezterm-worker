@@ -108,7 +108,7 @@ The limits of the third backend are these:
 | The permission event | The first release raises no permission event. The person answers the prompt of the program in the pane. The program asks for the permission to create a file of the user. A worker that writes such a file waits for the person. |
 | The file of the user | A worker of this backend writes no file of the user without the permission of the person. A task that writes a file waits for the answer of the program. |
 | The rate-limit event | The first release raises no rate-limit event. |
-| The trust dialog | The program asks the person for the trust of a folder. A worker in a folder that the program does not trust waits at that dialog. The extension never answers it. The person answers it in the pane. |
+| The trust dialog | The program asks the person for the trust of a folder. A worker in a folder that the program does not trust waits at that dialog. An isolated worker trusts the worktree that the extension created, so it waits at no dialog. A worker in a folder of the caller waits at that dialog. The extension never answers it. The person answers it in the pane. |
 
 ## Tools
 
@@ -328,6 +328,7 @@ the worker. The worker holds the contract and takes its task.
 | The stored run | A run that the database holds with the backend `agy` loads as history. |
 | The configuration | The key `agyBin` names the binary of Antigravity CLI. The default is `agy`. |
 | The scope | The launch passes the folder of the session with the flag `--add-dir`. The extension never writes under `~/.gemini/`. |
+| The trust | An isolated worker trusts the worktree that the extension created. The file of the settings of the session holds the key `trustedWorkspaces` with that one path. The trust store of the user never changes. A worker in a folder of the caller gets no trust and waits at the trust dialog. |
 | The contract | A `SessionStart` hook puts the contract of the worker into the session. |
 | The task | Herdr takes the task with `herdr agent prompt`. WezTerm takes it in the argv of the program. |
 | The proof | The text of the task in the field `lastUserInput` of a hook proves the delivery. |
@@ -354,7 +355,7 @@ the worker. The worker holds the contract and takes its task.
 | The permission event | The first release raises no permission event. The proof holds no observation of a request. Issue 256 records a probe that can give the fact. |
 | The rate limit | The first release raises no rate-limit event. |
 
-See [ADR 0038](docs/adr/0038-the-antigravity-backend.md) and its amendment.
+See [ADR 0038](docs/adr/0038-the-antigravity-backend.md) and its amendment, and [ADR 0039](docs/adr/0039-the-extension-trusts-the-folder-it-creates-for-an-agy-worker.md).
 
 ### The removed Codex backend
 
@@ -1388,6 +1389,7 @@ omp-wezterm-worker/
 │   ├── agy-smoke-steps-herdr.ts the steps that start a worker on Herdr
 │   ├── agy-smoke-steps-herdr-life.ts the steps that reuse a worker on Herdr
 │   ├── agy-smoke-steps-wezterm.ts the steps that run on WezTerm
+│   ├── agy-trust-proof.ts     the proof of the trust of a worktree of the Antigravity CLI
 │   └── eval/                     the worker eval: the dataset, the plan and the records
 │       ├── cli.ts                the arguments, the dispatch and the exit codes
 │       ├── types.ts              the dataset, the plan and the record types
@@ -1691,6 +1693,7 @@ breaks a test.
 | `takeover-process.test.ts` | A takeover of a session without a start time stores the start time of its process. A takeover refuses when the session cannot read the start time of its process. A task taken over with a start time is not a lock. |
 | `reattach-native.test.ts` | A native worker gets a new bridge and a new handover. The worker follows the new bridge and the old token is refused. The run state keeps the native session id of the worker. Only the open rows of the run become the open calls of the state. The new owner receives the report of the worker and ends the run. An open row blocks the completion until a settlement arrives. attachWorker gives a native worker a bridge and a monitor. attachWorker ends a native worker whose pane is gone. attachWorker keeps the old behaviour for an OMP worker. A handover that cannot be written leaves no bridge and no state. attachWorker fails the worker when the re-attachment fails. |
 | `agy-smoke-rules.test.ts` | The smoke closes only the panes that a tool of the smoke returned. The difference of two pane lists never names a pane to close. The cleanup removes the fixture only when its name matches. A change of the home folder of the Antigravity CLI is a failure. The hash of a folder names a change of a file of that folder. The smoke detects the trust dialog of the program and never sends a key into that pane. The trusted workspaces of the user are read from the settings file. The WezTerm steps run only when the program of WezTerm exists. The report of a run is read from the lines of its report file. The observations name the tools that the client of the program called. The channel tools and the fact tool appear in the calls of the client. The id of the conversation comes from the hook of the start of the session. The verdict of the run fails when a step failed, when a step could not run and when a step stopped. |
+| `agy-trust.test.ts` | An isolated worker of the Antigravity CLI trusts the worktree that the extension created. A worker in a folder of the caller gets no trust. The trust store of the user never changes. A failed worktree leaves no trusted folder. A resume keeps the trust of its source run. |
 | `claude-smoke-decisions.test.ts` | The report of a run is read from the lines of its report file. A report binds to the cycle only when the names are equal. A report with no cycle binds to no cycle. The last turn of a bridge log is the cycle that the run delivered last. A command line that names no model passes the check of the default model. The difference of the home folder names a change of the settings. The difference of the home folder names a missing entry. The verdict of the run fails when a step failed. The verdict of the run fails when a step could not run. The verdict of the run gives zero when every step passed. The descendants of a process include every depth below it. The descendants of a process leave the process itself out. |
 | `reattach-native-stop.test.ts` | A failed re-attachment closes the pane of the native worker, and the open rows of the run become unknown. A failed re-attachment frees the execution of the group. A stop that the pane list does not confirm leaves the worker running with a pending stop and a monitor, and the next poll ends the worker as failed. |
 | `restored-run.test.ts` | The re-attachment marks the usage of the run with the time of the restart. A restored run with a measured turn has a partial usage, and the note says that the counts start at the restart of OMP. A run that never restarted keeps a measured usage. A restored run without a measured turn stays unknown. A restored run with a turn without usage keeps both reasons. |

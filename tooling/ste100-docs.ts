@@ -62,6 +62,7 @@ export const CHECKED_DOCUMENTS = [
 	"docs/adr/0036-the-removal-of-a-worktree-waits-for-its-empty-directory.md",
 	"docs/adr/0037-the-main-session-promotes-facts-and-the-spawn-injects-them.md",
 	"docs/adr/0038-the-antigravity-backend.md",
+	"docs/adr/0039-the-extension-trusts-the-folder-it-creates-for-an-agy-worker.md",
 	"docs/plans/recoverable-omp-supervision.md",
 	"docs/plans/worker-eval-v0.1.md",
 ];

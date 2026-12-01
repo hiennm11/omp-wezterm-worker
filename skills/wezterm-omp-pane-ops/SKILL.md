@@ -356,7 +356,9 @@ session loads the hooks and the MCP server of the session directory of the
 worker.
 
 The program asks the person for the trust of a folder. A worker in a folder
-that the program does not trust waits at that dialog. The extension never
+that the program does not trust waits at that dialog. An isolated worker
+trusts the worktree that the extension created, so it waits at no dialog. A
+worker in a folder of the caller waits at that dialog. The extension never
 answers the dialog. The person answers it in the pane.
 
 The first release reports no usage, raises no permission event and raises no

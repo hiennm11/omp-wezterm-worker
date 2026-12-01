@@ -78,6 +78,8 @@ Evidence: the scenario `report` in comment 7269429484. The client of the program
 
 The extension does not pass `trustedWorkspaces`. The extension never answers the trust dialog.
 
+This rule is replaced by ADR 0039. The extension trusts the folder that it created for an isolated worker. The extension never answers the trust dialog.
+
 A worker that waits at the trust dialog creates the startup block event of ADR 0010. The fact that proves the block is the error `agent_not_ready` of the command `herdr agent start`. The `SessionStart` hook never ran in that session. The hook ran in the session that trusts the folder.
 
 Evidence: the scenario `startup-block` in comment 7269429484. The comment 7269702408 records that the exploration answered the dialog for the person and changed the file of the trust of the user.
@@ -209,6 +211,8 @@ Issue 256 must run that probe before the release adds a permission event for thi
 The flag `--settings` with the key `trustedWorkspaces` skips the trust dialog for one session. The scenario `scope` in comment 7269429484 and comment 7269736564 show that the flag works and that the file of the user stays the same.
 
 The risk is that the flag trusts a folder for the person. The comment 7269702408 records that the exploration answered the dialog and changed the file of the trust of the user. The owner did not choose whether that flag belongs to the launch.
+
+This point is decided by ADR 0039. The extension trusts the folder that it created for an isolated worker.
 
 ### The allow rule of the permission `mcp`
 

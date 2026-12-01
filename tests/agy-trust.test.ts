@@ -87,7 +87,11 @@ test("an isolated agy worker trusts the worktree that the extension created", as
 		});
 		assert.equal(job.status, "running", job.error ?? "the spawn was refused");
 		assert.ok(job.worktreePath, "the run holds no worktree");
-		assert.deepEqual(trustedOf(fixture.argvs()[0]), [job.worktreePath], "the settings hold no trusted worktree");
+		assert.deepEqual(
+			trustedOf(fixture.argvs()[0]),
+			[job.worktreePath],
+			"the settings hold no trusted worktree",
+		);
 	} finally {
 		await fixture.cleanup();
 	}
