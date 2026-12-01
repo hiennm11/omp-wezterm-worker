@@ -48,6 +48,8 @@ export interface SmokeState {
 	ownPanes: string[];
 	/** The ids of the workers that the smoke test started. */
 	ownWorkers: string[];
+	/** The session directory of every worker that the smoke test started. */
+	sessionDirs: Map<string, string>;
 	/** The lines of the report of the smoke test. */
 	lines: StepLine[];
 	/** The hashes of the home folder of the Antigravity CLI before the run. */
@@ -137,6 +139,29 @@ export function rememberWorker(state: SmokeState, workerId: unknown): void {
 }
 
 /**
+ * Remember the session directory of a worker.
+ *
+ * A resumed run shares the session directory of its source run. The map
+ * holds the directory of every run, so a step reads the observations of the
+ * run that it names.
+ */
+export function rememberSessionDir(state: SmokeState, workerId: string, sessionDir: string): void {
+	state.sessionDirs.set(workerId, sessionDir);
+}
+
+/**
+ * The session directory of a run, or null when the run has none.
+ *
+ * The function reads the map of the smoke test and then the state
+ * directory. A run that the map holds no entry for uses its own folder.
+ */
+export function sessionDirOf(state: SmokeState, workerId: string): string {
+	const known = state.sessionDirs.get(workerId);
+	if (known) return known;
+	return join(state.stateDir, "sessions", workerId);
+}
+
+/**
  * Write the config file of the smoke test.
  *
  * The file raises the limits of the launches. The smoke test starts more
@@ -169,8 +194,8 @@ export function makeHost(stateDir: string, repo: string, sessionId: string): Tes
  * The bridge log holds one line per observation of the run. The file sits
  * in the session directory of the run.
  */
-export function observationsOf(stateDir: string, workerId: string): AgyObservation[] {
-	const file = join(stateDir, "sessions", workerId, ".wezterm-worker-bridge.jsonl");
+export function observationsOf(sessionDir: string): AgyObservation[] {
+	const file = join(sessionDir, ".wezterm-worker-bridge.jsonl");
 	let raw: string;
 	try {
 		raw = readFileSync(file, "utf8");
@@ -198,18 +223,17 @@ export function observationsOf(stateDir: string, workerId: string): AgyObservati
  * The report file of a run sits in the session directory of the run. The
  * file name carries the run id.
  */
-export function reportTextOf(stateDir: string, workerId: string): string {
-	const dir = join(stateDir, "sessions", workerId);
+export function reportTextOf(sessionDir: string): string {
 	let names: string[];
 	try {
-		names = readdirSync(dir);
+		names = readdirSync(sessionDir);
 	} catch {
 		return "";
 	}
 	const name = names.find((entry) => entry.startsWith(".wezterm-worker-reports") && entry.endsWith(".jsonl"));
 	if (!name) return "";
 	try {
-		return readFileSync(join(dir, name), "utf8");
+		return readFileSync(join(sessionDir, name), "utf8");
 	} catch {
 		return "";
 	}

@@ -170,14 +170,19 @@ export interface SpawnIds {
 	workerId: string | null;
 	/** The id of the pane that the run opened. */
 	paneId: string | null;
+	/** The session directory of the run. */
+	sessionDir: string | null;
 }
 
 /** Read the ids of a spawn result. */
 export function spawnIds(result: { details?: unknown }): SpawnIds {
-	const details = result.details as { workerId?: unknown; paneId?: unknown } | undefined;
+	const details = result.details as
+		| { workerId?: unknown; paneId?: unknown; transcriptDir?: unknown }
+		| undefined;
 	return {
 		workerId: typeof details?.workerId === "string" ? details.workerId : null,
 		paneId: typeof details?.paneId === "string" ? details.paneId : null,
+		sessionDir: typeof details?.transcriptDir === "string" ? details.transcriptDir : null,
 	};
 }
 

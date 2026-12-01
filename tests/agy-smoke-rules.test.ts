@@ -196,19 +196,20 @@ test("the channel tools and the fact tool appear in the calls of the client", ()
 	assert.equal(called.includes("wezterm_worker_propose_fact"), true);
 });
 
-test("the id of the conversation comes from the hook of the start of the session", () => {
+test("the id of the conversation comes from a hook of the session", () => {
 	const observations = [
 		{ source: "agy.sessionstart", payload: { conversationId: "conv-1" } },
 		{ source: "agy.stop", payload: { conversationId: "conv-1" } },
 	];
 	assert.equal(conversationIdOf(observations), "conv-1");
-	assert.equal(conversationRestored(observations, "conv-1"), true);
-	assert.equal(conversationRestored(observations, "conv-2"), false);
+	assert.equal(conversationRestored(observations, "conv-1"), false);
 });
 
-test("a conversation of another source names no restoration", () => {
-	const observations = [{ source: "agy.pretooluse", payload: { conversationId: "conv-1" } }];
-	assert.equal(conversationRestored(observations, "conv-1"), false);
+test("the program fires no hook of the start when it resumes a conversation", () => {
+	const observations = [{ source: "agy.preinvocation", payload: { conversationId: "conv-1" } }];
+	assert.equal(conversationIdOf(observations), "conv-1");
+	assert.equal(conversationRestored(observations, "conv-1"), true);
+	assert.equal(conversationRestored(observations, "conv-2"), false);
 });
 
 test("the verdict of the run fails when a step failed", () => {

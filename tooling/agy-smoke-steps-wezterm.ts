@@ -13,7 +13,15 @@
 import { weztermPaneText } from "./agy-smoke-machine.ts";
 import { TRUSTED_CWD } from "./agy-smoke-rules.ts";
 import { paneStateOf, spawnIds, waitForFinalStatus, waitForStatus } from "./agy-smoke-runtime.ts";
-import { delay, recordPane, rememberWorker, report, type SmokeState, textOf } from "./agy-smoke-shared.ts";
+import {
+	delay,
+	recordPane,
+	rememberSessionDir,
+	rememberWorker,
+	report,
+	type SmokeState,
+	textOf,
+} from "./agy-smoke-shared.ts";
 import {
 	STEER_RESULT,
 	STEP_NAMES,
@@ -37,7 +45,7 @@ function baselineFile(state: SmokeState): string {
  */
 export async function stepWeztermSpawn(state: SmokeState): Promise<void> {
 	const spawned = await state.host.call("wezterm_spawn_worker", {
-		task: spawnTask(baselineFile(state)),
+		task: spawnTask(baselineFile(state), WEZTERM_RESULT),
 		cwd: TRUSTED_CWD,
 		label: "agy-smoke-wezterm",
 		backend: "agy",
@@ -55,6 +63,7 @@ export async function stepWeztermSpawn(state: SmokeState): Promise<void> {
 	}
 	recordPane(state, ids.paneId);
 	rememberWorker(state, ids.workerId);
+	if (ids.sessionDir) rememberSessionDir(state, ids.workerId, ids.sessionDir);
 	const done = await waitForStatus(state, ids.workerId, WEZTERM_RESULT, 300_000);
 	if (!done.found) {
 		const pane = await weztermPaneText(ids.paneId);
@@ -95,6 +104,7 @@ export async function stepWeztermSteer(state: SmokeState): Promise<void> {
 	}
 	recordPane(state, ids.paneId);
 	rememberWorker(state, ids.workerId);
+	if (ids.sessionDir) rememberSessionDir(state, ids.workerId, ids.sessionDir);
 	await delay(10_000);
 	const steered = await state.host.call("wezterm_worker_steer", {
 		workerId: ids.workerId,
@@ -143,6 +153,7 @@ export async function stepWeztermNote(state: SmokeState): Promise<void> {
 	}
 	recordPane(state, ids.paneId);
 	rememberWorker(state, ids.workerId);
+	if (ids.sessionDir) rememberSessionDir(state, ids.workerId, ids.sessionDir);
 	const noted = await state.host.call("wezterm_worker_note_to_worker", {
 		workerId: ids.workerId,
 		text: "The smoke test writes this note for the worker of the Antigravity CLI on WezTerm.",
@@ -212,6 +223,7 @@ export async function stepWeztermResume(state: SmokeState): Promise<void> {
 	}
 	recordPane(state, ids.paneId);
 	rememberWorker(state, ids.workerId);
+	if (ids.sessionDir) rememberSessionDir(state, ids.workerId, ids.sessionDir);
 	const done = await waitForStatus(state, ids.workerId, WEZTERM_RESUME_RESULT, 300_000);
 	if (!done.found) {
 		report(
@@ -251,6 +263,7 @@ export async function stepWeztermCancel(state: SmokeState): Promise<void> {
 	}
 	recordPane(state, ids.paneId);
 	rememberWorker(state, ids.workerId);
+	if (ids.sessionDir) rememberSessionDir(state, ids.workerId, ids.sessionDir);
 	await delay(10_000);
 	const cancelled = await state.host.call("wezterm_worker_cancel", { workerId: ids.workerId });
 	const cancelText = textOf(cancelled);

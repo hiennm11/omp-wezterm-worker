@@ -46,17 +46,25 @@ export const WEZTERM_RESUME_RESULT = "WEZTERM-RESUME-OK";
 /**
  * The task of the spawn step.
  *
- * The task names the tool that the worker must call, because the client of
- * the Antigravity CLI calls a tool of the MCP server under a name that
- * carries the name of the server.
+ * The task names every tool that the worker must call, because the client
+ * of the Antigravity CLI calls a tool of the MCP server under a name that
+ * carries the name of the server. The tools of the server are lazy, so the
+ * model sees them only in the second turn. The task names them, so the
+ * model calls them.
  */
-export function spawnTask(file: string): string {
+export function spawnTask(file: string, result: string): string {
 	return [
 		"# Target",
 		`Read the file ${file}.`,
 		"Call the tool whose name ends with wezterm_worker_report.",
+		"Call the tool whose name ends with wezterm_worker_note_to_main.",
+		"Call the tool whose name ends with wezterm_worker_notes_from_main.",
+		"Call the tool whose name ends with wezterm_worker_propose_fact.",
 		"# Acceptance",
-		`Call the tool wezterm_worker_report with the state completed and the result ${SPAWN_RESULT}.`,
+		`Call the tool wezterm_worker_report with the state completed and the result ${result}.`,
+		"Call the tool wezterm_worker_note_to_main with a short text about the task.",
+		"Call the tool wezterm_worker_notes_from_main with the number 0.",
+		"Call the tool wezterm_worker_propose_fact with a key and a short text.",
 	].join("\n");
 }
 
@@ -90,16 +98,24 @@ export function steerInstruction(file: string, result: string): string {
 /**
  * The instruction of the note step.
  *
- * The instruction asks the worker to read the notes of the main session
- * and to report the result.
+ * The instruction asks the worker to read the notes of the main session, to
+ * write a note of its own that repeats the text of that note, to propose a
+ * fact and to report the result.
+ *
+ * The note of the worker repeats the marker, so the file of the channel
+ * proves that the worker read the channel of the main session.
  */
-export function noteInstruction(file: string): string {
+export function noteInstruction(file: string, result: string, marker: string): string {
 	return [
 		`Read the file ${file}.`,
 		"Call the tool whose name ends with wezterm_worker_notes_from_main.",
 		"Call the tool wezterm_worker_notes_from_main with the number 0.",
+		"Call the tool whose name ends with wezterm_worker_note_to_main.",
+		`Call the tool wezterm_worker_note_to_main with the text ${marker}.`,
+		"Call the tool whose name ends with wezterm_worker_propose_fact.",
+		"Call the tool wezterm_worker_propose_fact with the key agy-smoke and a short text.",
 		"Call the tool whose name ends with wezterm_worker_report.",
-		`Call the tool wezterm_worker_report with the state completed and the result ${NOTE_RESULT}.`,
+		`Call the tool wezterm_worker_report with the state completed and the result ${result}.`,
 	].join("\n");
 }
 

@@ -24,9 +24,15 @@ inside a Herdr session (`HERDR_ENV=1`). It never starts a Herdr server. No
 WSL: WSL holds a different `omp` build, and every command here would touch the
 wrong install.
 
-The OMP backend and the Claude Code backend run on Herdr and on WezTerm. Every
-pane call of a worker goes through the runtime that started it, so neither
-backend refuses the other runtime (ADR 0027).
+The OMP backend, the Claude Code backend and the Antigravity CLI backend run
+on Herdr and on WezTerm. Every pane call of a worker goes through the runtime
+that started it, so no backend refuses the other runtime (ADR 0027).
+
+| Backend | Program | Label in the messages | Runtimes |
+|---|---|---|---|
+| `omp` | `omp` | OMP | Herdr and WezTerm |
+| `claude` | `claude` | Claude Code | Herdr and WezTerm |
+| `agy` | `agy` | Antigravity CLI | Herdr and WezTerm |
 
 ## Sending text to a pane
 
@@ -306,7 +312,8 @@ Read it. Do not recall them. What belongs here is only the operating
 knowledge the README cannot state:
 
 - The extension starts a real interactive CLI in a pane. The default backend
-  is OMP. Set `backend: "claude"` for Claude Code. See ADR 0010.
+  is OMP. Set `backend: "claude"` for Claude Code. Set `backend: "agy"` for
+  the Antigravity CLI. See ADR 0010 and ADR 0038.
 - OMP activity comes from its session JSONL. Claude activity comes from the
   native observations. Pane text is a debug view. It does not prove completion.
 - A worker gets the **exact task and cwd**, and does not inherit the main
@@ -341,6 +348,33 @@ Omit `tools` for a Claude worker. The tool refuses an OMP tool list for a native
 The worker keeps the user's permission rules. A person answers a permission request in the pane.
 
 An isolated worker uses a separate checkout. Do not assume that untracked project skills exist there.
+
+### Antigravity workers
+
+A worker of the Antigravity CLI runs the real program `agy` in the pane. The
+session loads the hooks and the MCP server of the session directory of the
+worker.
+
+The program asks the person for the trust of a folder. A worker in a folder
+that the program does not trust waits at that dialog. The extension never
+answers the dialog. The person answers it in the pane.
+
+The first release reports no usage, raises no permission event and raises no
+rate-limit event. The status of such a worker shows the word `unknown` for
+every usage field.
+
+The parameter `thinking` maps to the flag `--effort` of the program. The
+program accepts only `low`, `medium`, `high`, `xhigh` and `max`. A spawn that
+gives `model` and `thinking` is refused, because the two flags of the program
+conflict.
+
+The pane of such a worker must find `cmd`, because the program runs the hooks
+of the session through the command processor of Windows. The extension adds
+the directory `C:\Windows\System32` to the path of the pane that it opens.
+
+Run `npm run smoke:agy` to prove the backend. The smoke starts a real session,
+reports, steers, notes, resumes and cancels. It closes only the panes that
+its own tools returned.
 
 ## Worker lifecycle
 
