@@ -363,6 +363,10 @@ The first release reports no usage, raises no permission event and raises no
 rate-limit event. The status of such a worker shows the word `unknown` for
 every usage field.
 
+The program asks the person for the permission to create a file of the user.
+The extension never answers that question. A task that writes a file of the
+user therefore waits for the person in the pane.
+
 The parameter `thinking` maps to the flag `--effort` of the program. The
 program accepts only `low`, `medium`, `high`, `xhigh` and `max`. A spawn that
 gives `model` and `thinking` is refused, because the two flags of the program
