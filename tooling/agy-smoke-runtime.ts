@@ -17,8 +17,8 @@ import {
 	weztermPaneState,
 	weztermPaneText,
 } from "./agy-smoke-machine.ts";
-import { sendAllowed, trustDialogIn } from "./agy-smoke-rules.ts";
-import { delay, type SmokeState, textOf } from "./agy-smoke-shared.ts";
+import { conversationIdOf, sendAllowed, trustDialogIn } from "./agy-smoke-rules.ts";
+import { delay, observationsOf, type SmokeState, textOf } from "./agy-smoke-shared.ts";
 
 /** The pane runtime that a step acts on. */
 export type SmokeRuntime = "herdr" | "wezterm";
@@ -107,6 +107,27 @@ export async function sendTextToPane(
 	}
 	const result = await runProgram("herdr", ["agent", "prompt", paneId, text]);
 	return result.code === 0 ? { ok: true, error: null } : { ok: false, error: result.stderr };
+}
+
+/**
+ * Wait until the observations of a run name a conversation.
+ *
+ * The extension writes the bridge log of a run when the run ends. The
+ * status of the worker shows the end before the log is written, so a reader
+ * must wait for the log.
+ */
+export async function waitForConversation(
+	sessionDir: string,
+	workerId: string,
+	timeoutMs = 60_000,
+): Promise<string | null> {
+	const deadline = Date.now() + timeoutMs;
+	let found = conversationIdOf(observationsOf(sessionDir, workerId));
+	while (Date.now() < deadline && found === null) {
+		await delay(2000);
+		found = conversationIdOf(observationsOf(sessionDir, workerId));
+	}
+	return found;
 }
 
 /**
