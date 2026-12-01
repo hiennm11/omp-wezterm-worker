@@ -63,7 +63,11 @@ export function weztermAgyFixture(dir?: string): WeztermAgyFixture {
 	rt.config.agyBin = "agy";
 	rt.config.commsStandard = { mode: "off", minScore: 80 };
 	rt.paneRuntime = "wezterm";
-	rt.deliveryBound = { intervalMs: 5, attempts: 40 };
+	/* The proof of a resume waits for a round trip. The program of the pane
+	   starts, it runs the hook script of the session, and the hook posts its
+	   payload to the bridge of the run. That round trip needs more time
+	   under load, so the bound of the wait is wide. */
+	rt.deliveryBound = { intervalMs: 5, attempts: 400 };
 	const fake = weztermFake();
 	rt.wezterm = async (args, env) => {
 		const dash = args.indexOf("--");

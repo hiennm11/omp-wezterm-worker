@@ -14,12 +14,20 @@
  * ADR 0038 decide. A resume without a message proves its delivery with the
  * conversation of the session, because a resumed session names the
  * conversation that it restored.
+ *
+ * WezTerm has no agent prompt. The follow-up message of a resume travels in
+ * the argv of the program there, the way the task of a spawn travels. The
+ * program takes that text as its first instruction, and the hook of the
+ * invocation names it in the field `lastUserInput`.
+ *
+ * The program fires no hook when it resumes a conversation with the flag
+ * `--conversation` and it gets no prompt. A session that starts no hook
+ * proves nothing, so a resume without a message on WezTerm is refused.
  */
 
 import { mkdirSync } from "node:fs";
 
-import { conversationResumed } from "./agy-conversation.ts";
-import { inputDelivered } from "./agy-delivery.ts";
+import { conversationResumed, resumeDelivered } from "./agy-conversation.ts";
 import { agyLedgerWriter } from "./agy-ledger.ts";
 import { writeAgySessionFiles } from "./agy-mod.ts";
 import { applyAgyObservation, createAgyRunState } from "./agy-run-state.ts";
@@ -81,6 +89,27 @@ export async function resumeAgyWorker(rt: WorkerRuntime, params: AgyResumeParams
 	const paneRefusal = await checkSourcePane(rt, source);
 	if (paneRefusal) {
 		const failed: Job = { ...job, status: "failed", error: paneRefusal, finishedAt: Date.now() };
+		rt.jobs.set(jobId, failed);
+		return failed;
+	}
+
+	/* The program fires no hook when it resumes a conversation with the
+	   flag `--conversation` and it gets no prompt. A session that starts no
+	   hook proves nothing, so the proof of such a resume never holds. The
+	   extension refuses that resume instead of reporting a success that no
+	   evidence supports. The refusal comes before the reservation, so a
+	   refused resume holds no group and releases none. */
+	const message = params.message?.trim() ?? "";
+	if (job.runtime === "wezterm" && !message) {
+		const failed: Job = {
+			...job,
+			status: "failed",
+			error:
+				"A resume of an Antigravity CLI worker on WezTerm needs a follow-up message. " +
+				"The program fires no hook when it resumes a conversation without a prompt, " +
+				"so a resume without a message proves nothing. Give the resume a message.",
+			finishedAt: Date.now(),
+		};
 		rt.jobs.set(jobId, failed);
 		return failed;
 	}
@@ -176,20 +205,22 @@ export async function resumeAgyWorker(rt: WorkerRuntime, params: AgyResumeParams
 	reserveAttempt(db, attemptId, jobId, Date.now());
 	markIssued(db, attemptId, Date.now());
 
-	/* The argv of a resume names the conversation of the source run. The
-	   resume sends no task, so the argv holds no prompt. */
+	/* The argv of a resume names the conversation of the source run.
+	   WezTerm has no agent prompt. The launch of WezTerm returns as soon as
+	   the pane exists, and it waits for no agent, so the composer of the
+	   program holds no text at that moment. A follow-up message that the
+	   resume sends at once never reaches the program. The message therefore
+	   travels in the argv of the program, the way the task of a spawn
+	   travels. The program takes that text as its first instruction, and the
+	   hook of the invocation names it in the field `lastUserInput`. */
+	const inArgv = job.runtime === "wezterm" ? message : "";
 	const argv = agyResumeArgv({
 		sessionDir: job.sessionDir,
 		settingsFile,
 		conversationId: params.conversationId,
 		model: job.model,
+		prompt: inArgv === "" ? null : inArgv,
 	});
-	/* A resume sends no task. The proof of the resume is the text of the
-	   follow-up message in the field `lastUserInput` of a hook of the
-	   session. A resume without a message proves its delivery with the
-	   conversation that the resumed session named, because a resumed session
-	   restores the history of that conversation. */
-	const message = params.message?.trim() ?? "";
 	const failure = await launchProgram(rt, job, rt.config.agyBin, argv, {
 		PATH: panePathWith(process.env.PATH, rt.config.agyBin),
 		WEZTERM_WORKER_RUN_ID: jobId,
@@ -205,13 +236,20 @@ export async function resumeAgyWorker(rt: WorkerRuntime, params: AgyResumeParams
 	}
 	attachAttempt(db, attemptId, job.paneId, job.sessionFile, null, Date.now());
 
-	/* The follow-up message goes into the composer of the program. The
-	   extension sends it one time and then waits for the proof. A message
-	   that no hook holds proves nothing, so the resume fails. */
+	/* The proof of the resume is the text of the follow-up message in the
+	   field `lastUserInput` of a hook of the session. The same hook names the
+	   conversation of the source run, because a session that restored another
+	   conversation did not resume the run. A message that no hook holds
+	   proves nothing, so the resume fails. A resume without a message proves
+	   its delivery with the conversation that the resumed session named,
+	   because a resumed session restores the history of that conversation. */
 	const proof = message
-		? () => inputDelivered(bridge.observations, message)
-		: () => conversationResumed(bridge.observations, params.conversationId);
-	if (message) {
+		? () => resumeDelivered(bridge.observations, message, params.conversationId, jobId)
+		: () => conversationResumed(bridge.observations, params.conversationId, jobId);
+	/* Herdr takes the follow-up message into the composer of the program.
+	   WezTerm has no agent prompt, so the message already travelled in the
+	   argv of the program, and the extension sends it no time. */
+	if (message && !inArgv) {
 		const sent = await sendToPane(rt, job, message);
 		if (!sent.ok) {
 			return failedResume(rt, db, job, `The follow-up message did not reach the worker: ${sent.error}`);

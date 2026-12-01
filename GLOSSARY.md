@@ -606,17 +606,18 @@ _Avoid_: Delivery proof, wait flag
 
 **Conversation of the Antigravity CLI**:
 The session of the program that the flag `--conversation` names. The program
-reports its id in the payload of the `SessionStart` hook. The extension keeps
+reports its id in the payload of a hook of the session. The extension keeps
 that id on the job of the run, so a resume restores the history of the run.
-Only the hook of the start of the session proves that the program restored
-the conversation.
+A hook of the resumed session proves that the program restored the
+conversation. The program fires no hook of the start on a resume.
 _Avoid_: Native session id, transcript
 
 **Resume of the Antigravity CLI**:
 A new run of the Antigravity CLI that restores the conversation of its source
 run. It starts the program with the flag `--conversation` and that id. It
 uses the same session directory and it sends no task. It keeps the backend
-and the history of its source run.
+and the history of its source run. On WezTerm the follow-up message travels
+in the argv of the program, the way the task of a spawn travels.
 _Avoid_: Restart, recovery
 
 **Native history of the Antigravity CLI**:

@@ -48,6 +48,7 @@ test("a resumed run writes the rows of the ledger of its observations", async ()
 			jobId: "wz-agy-resume-ledger",
 			source,
 			conversationId: CONVERSATION,
+			message: "Continue with the task of the source run.",
 		});
 		assert.equal(resumed.status, "running", resumed.error ?? "the resume was refused");
 		await flush();

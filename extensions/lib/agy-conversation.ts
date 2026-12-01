@@ -44,18 +44,56 @@ export function rememberConversation(job: Job, observation: { source: string; pa
  * True when the session of a resumed run named the conversation of its
  * source run.
  *
- * The proof of a resume without a message is the hook of the start of the
- * resumed session. The hook of the start names the conversation that the
- * program restored. Another hook proves nothing, because the program of the
- * source run shares the session directory of the resume, and its hooks reach
- * the bridge of the resume.
+ * The proof of a resume without a message is a hook of the resumed session
+ * that names the conversation that the program restored. The program fires no
+ * hook of the start when it resumes a conversation, so the hook of the
+ * invocation is the one that names it.
+ *
+ * The proof takes the observations of the resumed run only. The program of
+ * the source run shares the session directory of the resume, so its hooks
+ * reach the bridge of the resume. Those hooks name the conversation of the
+ * source run, and they prove nothing about the resume.
  */
 export function conversationResumed(
-	observations: readonly { source: string; payload: unknown }[],
+	observations: readonly { source: string; payload: unknown; runId?: string | null }[],
 	conversationId: string,
+	runId: string,
 ): boolean {
 	return observations.some(
 		(observation) =>
-			observation.source === "agy.sessionstart" && conversationIdOf(observation) === conversationId,
+			observation.runId === runId &&
+			observation.source === "agy.preinvocation" &&
+			conversationIdOf(observation) === conversationId,
 	);
+}
+
+/**
+ * True when a hook of the resumed session holds the text of the follow-up
+ * message and names the conversation of the source run.
+ *
+ * The proof of a resume with a message is the text of the message in the
+ * field `lastUserInput` of a hook, as ADR 0030 and ADR 0038 decide. The
+ * same hook must name the conversation of the source run, because a session
+ * that restored another conversation did not resume the run.
+ *
+ * The proof takes the observations of the resumed run only. The hooks of the
+ * source run reach the bridge of the resume, because both runs share the
+ * session directory.
+ */
+export function resumeDelivered(
+	observations: readonly { source: string; payload: unknown; runId?: string | null }[],
+	message: string,
+	conversationId: string,
+	runId: string,
+): boolean {
+	if (!message) return false;
+	return observations.some((observation) => {
+		if (observation.runId !== runId) return false;
+		if (!observation.source.startsWith("agy.")) return false;
+		const payload = observation.payload as { lastUserInput?: unknown; conversationId?: unknown } | null;
+		if (!payload || typeof payload !== "object") return false;
+		const accepted = payload.lastUserInput;
+		if (typeof accepted !== "string" || !accepted.includes(message)) return false;
+		return payload.conversationId === conversationId;
+	});
 }

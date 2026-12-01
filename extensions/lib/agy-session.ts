@@ -165,20 +165,29 @@ export function agyTaskPrompt(taskFile: string): string {
  *
  * The flag `--conversation` names the conversation that the session restores.
  * The session uses the same session directory, so it loads the same hooks and
- * the same MCP server. The argv holds no prompt, because a resume sends no
- * task.
+ * the same MCP server.
+ *
+ * The argv holds no prompt when the caller gives none, because a resume
+ * without a follow-up message sends no task.
+ *
+ * The argv holds the follow-up message when the caller gives one. The program
+ * takes that text as its first instruction, and the hook of the invocation
+ * names it in the field `lastUserInput`. WezTerm has no agent prompt, so the
+ * message must travel in the argv, the way the task of a spawn travels.
  */
 export function agyResumeArgv(options: {
 	sessionDir: string;
 	settingsFile: string | null;
 	conversationId: string;
 	model: string | null;
+	prompt?: string | null;
 }): string[] {
 	const args = agyArgv({
 		sessionDir: options.sessionDir,
 		settingsFile: options.settingsFile,
 		model: options.model,
 		effort: null,
+		prompt: options.prompt ?? null,
 	});
 	args.push("--conversation", options.conversationId);
 	return args;
