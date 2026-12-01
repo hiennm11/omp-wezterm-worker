@@ -366,6 +366,10 @@ export async function stepResume(state: SmokeState): Promise<void> {
 	}
 	recordPane(state, ids.paneId);
 	rememberWorker(state, ids.workerId);
+	/* A resumed run shares the session directory of its source run. The
+	   details of the resume hold no session directory, so the step takes
+	   the directory of the source run. */
+	rememberSessionDir(state, ids.workerId, sessionDirOf(state, workerId));
 	const done = await waitForStatus(state, ids.workerId, RESUME_RESULT);
 	if (!done.found) {
 		report(
