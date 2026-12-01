@@ -29,6 +29,9 @@ const OWN = "session-main";
 /** The context of a call of the tool. */
 const CONTEXT = { sessionManager: { getSessionFile: () => null, getSessionId: () => OWN } };
 
+/** A follow-up message of the owner. */
+const MESSAGE = "Read the second file and report the result.";
+
 /** The file of the settings of the user. */
 function userSettingsFile(): string {
 	return join(homedir(), ".gemini", "antigravity-cli", "settings.json");
@@ -176,7 +179,7 @@ test("a resume of an isolated agy worker keeps the trust of its source run", asy
 
 		const result = await mainToolOf(fixture.rt, registerResumeTool, "wezterm_worker_resume").execute(
 			"t1",
-			{ workerId: source.id },
+			{ workerId: source.id, message: MESSAGE },
 			undefined,
 			undefined,
 			CONTEXT,
