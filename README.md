@@ -1377,13 +1377,15 @@ omp-wezterm-worker/
 │   ├── claude-smoke-steps-two.ts the resume and the steering instruction
 │   ├── claude-smoke-steps-three.ts the cancel and the history of Claude Code
 │   ├── agy-smoke.ts            the smoke test of the Antigravity CLI backend
-│   ├── agy-smoke-rules.ts      the rules of the smoke test of the Antigravity CLI
+│   ├── agy-smoke-rules.ts      the rules that protect the machine of the user
+│   ├── agy-smoke-rules-run.ts  the rules that read the evidence of a run
 │   ├── agy-smoke-home.ts       the home folder of the Antigravity CLI
 │   ├── agy-smoke-machine.ts    the panes and the processes of the machine
 │   ├── agy-smoke-runtime.ts    the waits for a pane and for a status
 │   ├── agy-smoke-shared.ts     the state that the steps of the smoke test share
 │   ├── agy-smoke-steps.ts      the names of the checks and the tasks
-│   ├── agy-smoke-steps-herdr.ts the steps that run on Herdr
+│   ├── agy-smoke-steps-herdr.ts the steps that start a worker on Herdr
+│   ├── agy-smoke-steps-herdr-life.ts the steps that reuse a worker on Herdr
 │   ├── agy-smoke-steps-wezterm.ts the steps that run on WezTerm
 │   └── eval/                     the worker eval: the dataset, the plan and the records
 │       ├── cli.ts                the arguments, the dispatch and the exit codes

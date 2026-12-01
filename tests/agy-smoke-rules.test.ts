@@ -19,21 +19,23 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { hashOfDirectory, hashOfFile } from "../tooling/agy-smoke-home.ts";
 import {
-	channelToolCalls,
-	conversationIdOf,
-	conversationRestored,
 	fixtureMayBeRemoved,
 	geminiHomeDifference,
 	panesToClose,
-	reportOf,
-	runVerdict,
 	sendAllowed,
-	toolCallsOf,
-	toolNameEndsWith,
 	trustDialogIn,
 	trustedWorkspacesOf,
 	weztermProgramPath,
 } from "../tooling/agy-smoke-rules.ts";
+import {
+	channelToolCalls,
+	conversationIdOf,
+	conversationRestored,
+	reportOf,
+	runVerdict,
+	toolCallsOf,
+	toolNameEndsWith,
+} from "../tooling/agy-smoke-rules-run.ts";
 
 test("the smoke closes only the panes that a tool of the smoke returned", () => {
 	const recorded = ["w2:p2", "w2:p3"];

@@ -25,7 +25,8 @@ import {
 	runProgram,
 	weztermClosePane,
 } from "./agy-smoke-machine.ts";
-import type { AgyObservation, GeminiHomeHashes, StepLine, StepOutcome } from "./agy-smoke-rules.ts";
+import type { GeminiHomeHashes, StepLine, StepOutcome } from "./agy-smoke-rules.ts";
+import type { AgyObservation } from "./agy-smoke-rules-run.ts";
 
 /** The result of a tool call of the host. */
 export interface ToolResult {

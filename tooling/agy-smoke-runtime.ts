@@ -17,7 +17,8 @@ import {
 	weztermPaneState,
 	weztermPaneText,
 } from "./agy-smoke-machine.ts";
-import { conversationIdOf, conversationRestored, sendAllowed, trustDialogIn } from "./agy-smoke-rules.ts";
+import { sendAllowed, trustDialogIn } from "./agy-smoke-rules.ts";
+import { conversationIdOf, conversationRestored } from "./agy-smoke-rules-run.ts";
 import { delay, observationsOf, type SmokeState, textOf } from "./agy-smoke-shared.ts";
 
 /** The pane runtime that a step acts on. */
@@ -237,4 +238,38 @@ export function spawnIds(result: { details?: unknown }): SpawnIds {
  */
 export function programResult(result: ProgramResult): string {
 	return `${result.code}: ${result.stdout}${result.stderr}`;
+}
+
+/** The result of a wait for the report of a worker. */
+export interface PaneWait {
+	/** True when the step must stop the run. */
+	stopped: boolean;
+	/** The text of the pane at the end of the wait. */
+	text: string;
+	/** The reason that the step stopped. */
+	reason: string;
+}
+
+/**
+ * Wait for the text of a pane, and stop at the trust dialog.
+ *
+ * The function never sends a key. A pane that waits at the trust dialog
+ * stops the step, because the person answers that dialog.
+ */
+export async function waitForPaneResult(paneId: string, needle: string): Promise<PaneWait> {
+	const deadline = Date.now() + 120_000;
+	let text = await herdrPaneText(paneId);
+	while (Date.now() < deadline) {
+		if (text.includes("Do you trust the contents of this project?")) {
+			return {
+				stopped: true,
+				text,
+				reason: "the pane waits at the trust dialog of the program, and the smoke test never answers it",
+			};
+		}
+		if (text.includes(needle)) return { stopped: false, text, reason: "" };
+		await delay(2000);
+		text = await herdrPaneText(paneId);
+	}
+	return { stopped: false, text, reason: "" };
 }

@@ -29,14 +29,8 @@ import "./claude-smoke-env.ts";
 import { sessionContext } from "../tests/harness.ts";
 import { geminiHomeHashes } from "./agy-smoke-home.ts";
 import { weztermExists } from "./agy-smoke-machine.ts";
-import {
-	type AgyObservation,
-	fixtureMayBeRemoved,
-	geminiHomeDifference,
-	panesToClose,
-	runVerdict,
-	WEZTERM_PATH,
-} from "./agy-smoke-rules.ts";
+import { fixtureMayBeRemoved, geminiHomeDifference, panesToClose, WEZTERM_PATH } from "./agy-smoke-rules.ts";
+import { type AgyObservation, runVerdict } from "./agy-smoke-rules-run.ts";
 import {
 	cleanUp,
 	makeHost,
@@ -49,16 +43,14 @@ import {
 	writeSmokeConfig,
 } from "./agy-smoke-shared.ts";
 import { STEP_NAMES } from "./agy-smoke-steps.ts";
+import { stepChannelTools, stepReportReachesOwner, stepSpawnAndReport } from "./agy-smoke-steps-herdr.ts";
 import {
 	stepCancel,
-	stepChannelTools,
 	stepNote,
-	stepReportReachesOwner,
 	stepResume,
-	stepSpawnAndReport,
 	stepSteer,
 	stepTrustDialog,
-} from "./agy-smoke-steps-herdr.ts";
+} from "./agy-smoke-steps-herdr-life.ts";
 import {
 	stepWeztermCancel,
 	stepWeztermNote,

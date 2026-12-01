@@ -23,6 +23,7 @@ import { test } from "node:test";
 import { answerTrustDialogs } from "./claude-trust-helpers.ts";
 import { createHost, detailString, removeDir, sessionContext, waitFor } from "./harness.ts";
 import {
+	agyTaskFor,
 	changedPaths,
 	FINAL_STATUSES,
 	FINISH_WAIT_MS,
@@ -195,7 +196,7 @@ test("an OMP worker and an Antigravity worker run in one session and are handled
 
 	try {
 		const agy = await host.call("wezterm_spawn_worker", {
-			task: taskFor("agy"),
+			task: agyTaskFor("agy"),
 			cwd: repo,
 			label: "mixed-agy",
 			backend: "agy",
