@@ -6,17 +6,31 @@
  * acknowledgement and the cleanup of each worker apart from the other:
  * the cleanup refuses a result that nobody acknowledged, keeps a worktree
  * that holds changes, and a force removes it while the branch survives.
+ *
+ * The file holds a second case. That case runs a real OMP worker and a real
+ * worker of the Antigravity CLI in one session. The worker of the Antigravity
+ * CLI waits at the trust dialog of the program in a new folder, so the test
+ * answers that dialog, as the person does.
  */
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
 import { answerTrustDialogs } from "./claude-trust-helpers.ts";
-import { createHost, detailString, removeDir, sessionContext, type TestHost, waitFor } from "./harness.ts";
+import { createHost, detailString, removeDir, sessionContext, waitFor } from "./harness.ts";
+import {
+	changedPaths,
+	FINAL_STATUSES,
+	FINISH_WAIT_MS,
+	makeRepo,
+	type Row,
+	readRow,
+	taskFor,
+} from "./mixed-backends-helpers.ts";
 
 /** The programs the test needs. */
 function hasProgram(name: string): boolean {
@@ -27,62 +41,14 @@ function hasProgram(name: string): boolean {
 const CAN_RUN =
 	hasProgram("omp") && hasProgram("claude") && hasProgram("herdr") && process.env.HERDR_ENV === "1";
 
-/** The wait for both workers to end. */
-const FINISH_WAIT_MS = 300_000;
-
-/** The statuses that end a worker. */
-const FINAL_STATUSES = ["completed", "failed", "cancelled"];
-
-/** Build a small git repository for the workers to work in. */
-function makeRepo(): string {
-	const dir = mkdtempSync(join(tmpdir(), "wt-mixed-"));
-	writeFileSync(join(dir, "README.md"), "# mixed backends\n", "utf8");
-	spawnSync("git", ["init", "-b", "main"], { cwd: dir, stdio: "ignore" });
-	spawnSync("git", ["config", "user.name", "Test"], { cwd: dir });
-	spawnSync("git", ["config", "user.email", "test@example.com"], { cwd: dir });
-	spawnSync("git", ["add", "-A"], { cwd: dir });
-	spawnSync("git", ["commit", "-m", "init"], { cwd: dir });
-	return dir;
-}
-
-/** The task of a worker. It takes a while, so the two workers overlap. */
-function taskFor(label: string): string {
-	return (
-		`Write the numbers 1 to 12 into a file named count-${label}.txt in the current working ` +
-		"directory, one number per line, with the write tool, one number at a time. " +
-		"Then create a file named worker-output.txt in the same directory and put the word DONE in it. " +
-		"Then report the task as completed with wezterm_worker_report."
-	);
-}
-
-/** The status row of one worker. */
-interface Row {
-	status: string;
-	backend: string;
-}
-
-/** Read the status row of one worker, or null when the row is missing. */
-async function readRow(host: TestHost, workerId: string): Promise<Row | null> {
-	const result = await host.call("wezterm_worker_status", { workerId });
-	const workers =
-		result.details && typeof result.details === "object" && "workers" in result.details
-			? result.details.workers
-			: null;
-	const row = Array.isArray(workers) ? workers[0] : null;
-	if (!row || typeof row !== "object") return null;
-	const status = "status" in row && typeof row.status === "string" ? row.status : "unknown";
-	const backend = "backend" in row && typeof row.backend === "string" ? row.backend : "unknown";
-	return { status, backend };
-}
-
-/** The changed paths of a checkout. */
-function changedPaths(cwd: string): string[] {
-	const out = spawnSync("git", ["status", "--porcelain"], { cwd, encoding: "utf8" });
-	return out.stdout
-		.split("\n")
-		.map((line) => line.trim())
-		.filter((line) => line.length > 0);
-}
+/**
+ * The programs that the case of the Antigravity CLI needs.
+ *
+ * The case skips when the program of the Antigravity CLI or Herdr is
+ * missing. A missing program proves nothing, so the case never reports a
+ * pass that it did not observe.
+ */
+const CAN_RUN_AGY = hasProgram("agy") && hasProgram("herdr") && process.env.HERDR_ENV === "1";
 
 test("an OMP worker and a Claude worker run in one session and are handled apart", {
 	skip: !CAN_RUN ? "omp, claude or herdr is not available, or this is not a Herdr session" : false,
@@ -211,6 +177,128 @@ test("an OMP worker and a Claude worker run in one session and are handled apart
 		const branches = spawnSync("git", ["branch", "--list", "omp/worker/*"], { cwd: repo, encoding: "utf8" });
 		assert.ok(branches.stdout.includes(`omp/worker/${ompId}`), "The branch of the OMP worker is gone");
 		assert.ok(branches.stdout.includes(`omp/worker/${claudeId}`), "The branch of the Claude worker is gone");
+	} finally {
+		stopAnswering();
+		await host.cleanup();
+		await removeDir(repo);
+	}
+});
+
+test("an OMP worker and an Antigravity worker run in one session and are handled apart", {
+	skip: !CAN_RUN_AGY ? "agy or herdr is not available, or this is not a Herdr session" : false,
+}, async () => {
+	const repo = makeRepo();
+	const stateDir = mkdtempSync(join(tmpdir(), "wt-mixed-agy-state-"));
+	const host = createHost({ stateDir, cwd: repo });
+	await host.fire("session_start", sessionContext(repo));
+	const stopAnswering = answerTrustDialogs();
+
+	try {
+		const agy = await host.call("wezterm_spawn_worker", {
+			task: taskFor("agy"),
+			cwd: repo,
+			label: "mixed-agy",
+			backend: "agy",
+			isolated: true,
+			placement: "tab",
+		});
+		const agyId = detailString(agy.details, "workerId") ?? "";
+		const agyTree = detailString(agy.details, "worktreePath") ?? "";
+		assert.ok(agyId, `The Antigravity spawn returned no worker id: ${host.text(agy)}`);
+		assert.ok(
+			agyTree,
+			`The Antigravity worker got no worktree: ${host.text(agy)} ${JSON.stringify(agy.details)}`,
+		);
+
+		const omp = await host.call("wezterm_spawn_worker", {
+			task: taskFor("omp"),
+			cwd: repo,
+			label: "mixed-omp",
+			isolated: true,
+			placement: "tab",
+		});
+		const ompId = detailString(omp.details, "workerId") ?? "";
+		const ompTree = detailString(omp.details, "worktreePath") ?? "";
+		assert.ok(ompId, `The OMP spawn returned no worker id: ${host.text(omp)}`);
+		assert.ok(ompTree, `The OMP worker got no worktree: ${host.text(omp)} ${JSON.stringify(omp.details)}`);
+		assert.notEqual(ompTree, agyTree, "The two workers share one worktree");
+
+		// --- both workers run at the same time, each on its own backend ---
+		let overlapped = false;
+		let ompRow: Row | null = null;
+		let agyRow: Row | null = null;
+		const finished = await waitFor(
+			async () => {
+				ompRow = await readRow(host, ompId);
+				agyRow = await readRow(host, agyId);
+				if (ompRow?.status === "running" && agyRow?.status === "running") overlapped = true;
+				return (
+					ompRow !== null &&
+					agyRow !== null &&
+					FINAL_STATUSES.includes(ompRow.status) &&
+					FINAL_STATUSES.includes(agyRow.status)
+				);
+			},
+			FINISH_WAIT_MS,
+			1000,
+		);
+		const rows = `omp=${JSON.stringify(ompRow)} agy=${JSON.stringify(agyRow)}`;
+		assert.ok(finished, `The workers did not both finish: ${rows}`);
+		assert.ok(overlapped, `The two workers were never running at the same time: ${rows}`);
+		assert.deepEqual(ompRow, { status: "completed", backend: "OMP" }, rows);
+		assert.deepEqual(agyRow, { status: "completed", backend: "Antigravity CLI" }, rows);
+
+		// --- each worker left its own work in its own worktree ---
+		for (const [name, tree] of [
+			["OMP", ompTree],
+			["Antigravity", agyTree],
+		] as const) {
+			assert.ok(existsSync(join(tree, "worker-output.txt")), `The ${name} worker output is gone`);
+			assert.ok(changedPaths(tree).length > 0, `The ${name} worktree has no changes`);
+		}
+
+		// --- the cleanup of one worker does not settle the other ---
+		const ompEvent = `ev-${ompId}-result`;
+		const agyEvent = `ev-${agyId}-result`;
+		const ompRefused = await host.call("wezterm_worker_cleanup", { workerId: ompId });
+		const agyRefused = await host.call("wezterm_worker_cleanup", { workerId: agyId });
+		assert.equal(ompRefused.isError, true, "The cleanup passed an unacknowledged OMP result");
+		assert.equal(agyRefused.isError, true, "The cleanup passed an unacknowledged Antigravity result");
+
+		const ackOmp = await host.call("wezterm_worker_ack", {
+			workerId: ompId,
+			eventId: ompEvent,
+			disposition: "accepted",
+		});
+		assert.notEqual(ackOmp.isError, true, `The OMP acknowledgement failed: ${host.text(ackOmp)}`);
+		const agyStillRefused = await host.call("wezterm_worker_cleanup", { workerId: agyId });
+		assert.equal(
+			agyStillRefused.isError,
+			true,
+			"The acknowledgement of the OMP result settled the Antigravity result",
+		);
+
+		const ackAgy = await host.call("wezterm_worker_ack", {
+			workerId: agyId,
+			eventId: agyEvent,
+			disposition: "accepted",
+		});
+		assert.notEqual(ackAgy.isError, true, `The Antigravity acknowledgement failed: ${host.text(ackAgy)}`);
+
+		// --- a force removes each worktree, and each branch survives ---
+		for (const [id, tree] of [
+			[ompId, ompTree],
+			[agyId, agyTree],
+		] as const) {
+			await host.call("wezterm_worker_cleanup", { workerId: id, force: true });
+			assert.ok(!existsSync(tree), "The cleanup with force did not remove a worktree");
+		}
+		const branches = spawnSync("git", ["branch", "--list", "omp/worker/*"], { cwd: repo, encoding: "utf8" });
+		assert.ok(branches.stdout.includes(`omp/worker/${ompId}`), "The branch of the OMP worker is gone");
+		assert.ok(
+			branches.stdout.includes(`omp/worker/${agyId}`),
+			"The branch of the Antigravity worker is gone",
+		);
 	} finally {
 		stopAnswering();
 		await host.cleanup();
