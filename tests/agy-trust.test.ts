@@ -154,6 +154,10 @@ test("a failed worktree leaves no trusted folder", async () => {
 test("a resume of an isolated agy worker keeps the trust of its source run", async () => {
 	const fixture = agyFixture();
 	try {
+		/* The resume proves its delivery with a hook of the session. The
+		   hook runs in a process of node, so the wait needs more time than
+		   the bound of the fixture. */
+		fixture.rt.deliveryBound = { intervalMs: 50, attempts: 200 };
 		withGit(fixture.rt, true);
 		const source = await spawnAgyWorker(fixture.rt, {
 			jobId: "wz-agy-trust-resume-src",
