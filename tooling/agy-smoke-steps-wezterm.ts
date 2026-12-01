@@ -229,12 +229,12 @@ export async function stepWeztermResume(state: SmokeState): Promise<void> {
 		return;
 	}
 	await delay(3000);
-	/* The resume sends no message on WezTerm. The launch of WezTerm returns
-	   as soon as the pane exists, so the composer of the program holds no
-	   text yet. The proof of a resume without a message is the conversation
-	   that the resumed session named, as ADR 0038 says. */
+	/* The resume sends a follow-up message. The program fires no hook when
+	   it resumes a conversation with no prompt, so the proof of the resume
+	   needs the text of the message in a hook of the session. */
 	const resumed = await state.host.call("wezterm_worker_resume", {
 		workerId,
+		message: steerInstruction(baselineFile(state), WEZTERM_RESULT),
 	});
 	const ids = spawnIds(resumed);
 	if (!ids.workerId) {

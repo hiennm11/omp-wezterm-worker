@@ -98,9 +98,16 @@ another backend.
 | `agy` | `agy` | Antigravity CLI | Herdr and WezTerm | `npm run smoke:agy` |
 
 The section "The Antigravity CLI backend" names the rules of the third
-backend. The worker of that backend runs in the Antigravity CLI. The first
-release reports no usage, raises no permission event and raises no
-rate-limit event. The person answers the trust dialog of the program.
+backend. The worker of that backend runs in the Antigravity CLI.
+
+The limits of the third backend are these:
+
+| Limit | Behavior |
+|---|---|
+| The usage | The program reports no token count. The status of such a worker shows the word `unknown` for every usage field. |
+| The permission event | The first release raises no permission event. The person answers the prompt of the program in the pane. |
+| The rate-limit event | The first release raises no rate-limit event. |
+| The trust dialog | The program asks the person for the trust of a folder. A worker in a folder that the program does not trust waits at that dialog. The extension never answers it. The person answers it in the pane. |
 
 ## Tools
 
