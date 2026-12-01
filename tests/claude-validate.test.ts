@@ -161,6 +161,9 @@ test("spawn accepts validation warnings and launches the worker", async () => {
 		if (args.includes("--version")) return { code: 0, stdout: "Claude", stderr: "" };
 		if (args[0] === "pane" && args[1] === "list")
 			return { code: 0, stdout: JSON.stringify({ result: { panes: [] } }), stderr: "" };
+		/* The session shows its composer, so it accepts an instruction. */
+		if (args[0] === "pane" && args[1] === "read")
+			return { code: 0, stdout: "bypass permissions on", stderr: "" };
 		if ((args[0] === "pane" && args[1] === "split") || (args[0] === "tab" && args[1] === "create"))
 			return {
 				code: 0,

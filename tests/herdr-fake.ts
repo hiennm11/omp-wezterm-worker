@@ -75,6 +75,15 @@ export interface HerdrFakeOptions {
 	 * needs a moment before it writes its transcript.
 	 */
 	deliveryDelayMs?: number;
+	/**
+	 * The program shows a startup question before its composer.
+	 *
+	 * A Claude Code session in a new folder shows its trust dialog. The
+	 * dialog holds no composer, so a prompt that arrives in that state goes
+	 * nowhere. The question disappears after the delay, and then the composer
+	 * accepts an instruction.
+	 */
+	startupQuestionMs?: number;
 }
 
 /** The state of the fake. */
@@ -208,6 +217,17 @@ export function herdrFake(options: HerdrFakeOptions = {}): HerdrFake {
 		if (args[0] === "agent" && args[1] === "prompt") {
 			if (options.failAgentPrompt) return { code: 1, stdout: "", stderr: "the prompt failed" };
 			state.prompts.push(args.slice(3).join(" "));
+			/* A program that shows a startup question takes no prompt. The
+			   prompt goes to the question and never reaches the session. */
+			if (questionUntil > Date.now()) {
+				return {
+					code: 1,
+					stdout: "",
+					stderr:
+						'{"error":{"code":"agent_blocked","message":"agent is blocked and requires ' +
+						'interactive input"},"id":"cli:agent:prompt"}',
+				};
+			}
 			if (delivery === "at-once") writeTranscriptLater();
 			return { code: 0, stdout: JSON.stringify({ result: { agent: {} } }), stderr: "" };
 		}
@@ -217,6 +237,11 @@ export function herdrFake(options: HerdrFakeOptions = {}): HerdrFake {
 		}
 		if (args[0] === "pane" && args[1] === "read") {
 			if (options.failPaneRead) return { code: 1, stdout: "", stderr: "the read failed" };
+			/* The program shows its startup question until the delay ends.
+			   The question holds no composer. */
+			if (questionUntil > Date.now()) {
+				return { code: 0, stdout: "Quick safety check: Is this a project you created?", stderr: "" };
+			}
 			return { code: 0, stdout: "bypass permissions on", stderr: "" };
 		}
 		if (args[0] === "pane" && args[1] === "close") {

@@ -152,10 +152,17 @@ _Avoid_: Start, run, attempt
 **Delivery proof**:
 The evidence that a worker took its task. The evidence of a spawn is a
 session file that the send created, or a transcript that grew past the size
-that it had before the send. The evidence of a resume is the text of its
+that it had before the send. The proof of a resume is the text of its
 message, because a resume shares the transcript of its source run. A launch
 without the delivery proof fails, and it never reports a running worker.
 _Avoid_: Launch receipt, delivery confirmation
+
+**Readiness proof**:
+The evidence that a program accepts an instruction. A program that shows a
+startup question holds no composer, and a prompt in that state goes to the
+question. A launch waits for the readiness proof before it sends the task.
+The wait sends no text.
+_Avoid_: Composer proof, startup check
 
 **Pasted block**:
 The composer of the OMP TUI renders a long multi-line task as one pasted

@@ -20,6 +20,7 @@ import {
 	checkClaude,
 	claudeArgv,
 	claudeTaskPrompt,
+	composerProof,
 	preparePlugin,
 	validatePlugin,
 } from "./claude-session.ts";
@@ -196,6 +197,12 @@ export async function spawnClaudeWorker(rt: WorkerRuntime, params: ClaudeSpawnPa
 		},
 		prompt,
 		() => prompt !== undefined && promptSubmitted(bridge.observations, prompt),
+		undefined,
+		undefined,
+		/* A Claude session shows its startup question before its composer.
+		   A prompt that arrives in that state goes nowhere, so the launch
+		   waits for the composer before it sends the prompt. */
+		job.runtime === "wezterm" ? undefined : composerProof(rt, job),
 	);
 	if (failure) {
 		markUnused(db, attemptId, Date.now());
