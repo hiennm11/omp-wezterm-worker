@@ -548,13 +548,19 @@ of the owner.
 
 The state of the run carries the writer of the ledger. The function
 `createAgyRunState` takes that writer as its second argument. A run that
-starts through `spawnAgyWorker` gets the writer of its run. A run that a
-restart restores must get the same writer, so the observations of the
-restored run settle its ledger.
+starts through `spawnAgyWorker` gets the writer of its run. A resumed run
+through `resumeAgyWorker` gets the writer of its own run. A run that a
+restart restores through `restoreAgyRunState` gets the writer of its own run
+too, so the observations of the restored run settle its ledger.
+
+A restored run replays the saved observations of its session directory. The
+replay writes the rows of the ledger, because the state of the run carries
+the writer.
 
 Evidence: the payload files `events-tool-call.jsonl`,
 `events-permission-prompt.jsonl`, `posttooluse.json` and `pretooluse.json`.
-The test is `tests/agy-ledger.test.ts`.
+The test is `tests/agy-ledger.test.ts`. The test of the resumed and of the
+restored run is `tests/agy-ledger-resume.test.ts`.
 
 ### The startup block
 

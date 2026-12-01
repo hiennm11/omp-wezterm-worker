@@ -20,6 +20,7 @@ import { mkdirSync } from "node:fs";
 
 import { conversationResumed } from "./agy-conversation.ts";
 import { inputDelivered } from "./agy-delivery.ts";
+import { agyLedgerWriter } from "./agy-ledger.ts";
 import { writeAgySessionFiles } from "./agy-mod.ts";
 import { applyAgyObservation, createAgyRunState } from "./agy-run-state.ts";
 import { agyResumeArgv, checkAgy, panePathWith, writeAgySettings } from "./agy-session.ts";
@@ -155,8 +156,9 @@ export async function resumeAgyWorker(rt: WorkerRuntime, params: AgyResumeParams
 	}
 
 	/* The new run gets a new bridge. The conversation keeps its history,
-	   but the run identity of the new run is new. */
-	const state = createAgyRunState(jobId);
+	   but the run identity of the new run is new. The state of the run
+	   writes the evidence of every observation into the ledger of the run. */
+	const state = createAgyRunState(jobId, agyLedgerWriter(rt, jobId));
 	rt.agyStates.set(jobId, state);
 	const bridge = await startBridge(
 		jobId,
