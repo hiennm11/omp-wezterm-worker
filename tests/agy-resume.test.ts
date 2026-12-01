@@ -69,7 +69,7 @@ test("a resume of an agy worker starts the program with the flag --conversation"
 
 		const result = await resumeTool(fixture).execute(
 			"t1",
-			{ workerId: source.id },
+			{ workerId: source.id, message: MESSAGE },
 			undefined,
 			undefined,
 			CONTEXT,
@@ -78,13 +78,14 @@ test("a resume of an agy worker starts the program with the flag --conversation"
 		await flush();
 
 		/* The argv of the resumed program names the conversation of the
-		   source run. The session directory is the one of the source run. */
+		   source run. The session directory is the one of the source run.
+		   Herdr has an agent prompt, so the argv holds no prompt. */
 		const argv = fixture.argvs()[1];
 		assert.ok(argv, "the program did not start again");
 		assert.ok(argv.includes("--conversation"), "the argv holds no --conversation");
 		assert.equal(argv[argv.indexOf("--conversation") + 1], CONVERSATION);
 		assert.equal(argv[argv.indexOf("--add-dir") + 1], source.sessionDir);
-		assert.ok(!argv.includes("--prompt-interactive"), "the resume sent a task");
+		assert.ok(!argv.includes("--prompt-interactive"), "the argv holds a prompt");
 	} finally {
 		await fixture.cleanup();
 	}
@@ -97,7 +98,7 @@ test("a resumed run of the Antigravity CLI keeps the backend and the history of 
 
 		const result = await resumeTool(fixture).execute(
 			"t1",
-			{ workerId: source.id },
+			{ workerId: source.id, message: MESSAGE },
 			undefined,
 			undefined,
 			CONTEXT,

@@ -749,3 +749,100 @@ The case of the Antigravity CLI in the test that mixes the backends
 therefore reads a file and reports its result. It writes no file, because a
 task that writes a file waits for the person for ever. The owner decides
 whether the release adds a rule that covers the files of the user.
+
+## Amendment: the resume of WezTerm of issue 272
+
+Issue 272 fixed the resume of a worker of the Antigravity CLI on WezTerm.
+The smoke of issue 260 found the gap on the real program.
+
+### The observation of the real program
+
+The proof ran the real Antigravity CLI 1.5.20 in a pane of WezTerm and in a
+pane of Herdr 0.9.5. The proof used the real hook script of a session, so
+every payload came from the real program. The proof never answered a dialog.
+
+Observed on both runtimes. A new session that takes a prompt in the argv
+fires the hooks `SessionStart`, `PreInvocation` and `Stop`. The field
+`lastUserInput` holds the text of the prompt.
+
+Observed on both runtimes. A resume with the flag `--conversation` and no
+prompt fires no hook at all. The program restores the conversation of the
+history, and it waits for an input.
+
+Observed on both runtimes. A resume with the flag `--conversation` and the
+flag `--prompt-interactive` fires the hooks `PreInvocation` and `Stop`. The
+field `lastUserInput` holds the text of the prompt. The program fires no
+hook of the start on a resume in most runs, and it fires it in some runs.
+The proof of a resume therefore accepts any hook of the session.
+
+Observed on both runtimes. A prompt with a line break reaches the program
+whole. The field `lastUserInput` holds every line of the prompt.
+
+This observation corrects the section "The resume of WezTerm" above. That
+section said that the `PreInvocation` hook of a resumed session names the
+conversation. A resumed session with no prompt fires no hook, so no hook
+names the conversation.
+
+### The decision
+
+A resume with a follow-up message passes that message in the argv of the
+program on WezTerm, the way the spawn of this backend passes its task in the
+argv. The program takes the text as its first instruction, and the hook of
+the invocation names it in the field `lastUserInput`.
+
+Herdr keeps its path. The message goes into the composer of the program with
+the command `herdr agent prompt`. The proof of the delivery is the same on
+both runtimes: the text of the message in the field `lastUserInput` of a
+hook of the session.
+
+The extension sends the message into the pane no time on WezTerm. The
+composer of the program holds no text at that moment, so the send would be
+lost.
+
+A resume without a follow-up message on WezTerm is refused. The program
+fires no hook when it resumes a conversation with no prompt, so the proof of
+that resume never holds. The refusal names the reason and it comes before
+the reservation of the group, so a refused resume holds no group and
+releases none.
+
+### The proof of a resume
+
+The proof of a resume with a message is a hook of the resumed session that
+holds the text of the message in the field `lastUserInput` and that names
+the conversation of the source run. The proof takes the observations of the
+resumed run only. The program of the source run shares the session
+directory of the resume, so its hooks reach the bridge of the resume.
+
+The proof of a resume without a message is a hook of the resumed session
+that names the conversation of the source run. The hook of the invocation is
+the one that names it, because the program fires no hook of the start on a
+resume. The proof takes the observations of the resumed run only, for the
+same reason.
+
+A resume without a message on Herdr has no proof either, because the
+program fires no hook on a resume without a prompt. That resume fails after
+the wait of the delivery bound, and it reports no success.
+
+### The tests
+
+The tests use the fake of the program. The fake fires no hook of the start
+on a resume, like the real program does. The fake runs the real hook script
+of the session, so every proof goes through the real code path.
+
+The test files are `tests/agy-resume.test.ts` and
+`tests/agy-resume-wezterm.test.ts`. The helper of the runtime of WezTerm is
+`tests/agy-wezterm-helpers.ts`.
+
+The test "a hook of the source run proves nothing about the resume" fires a
+hook of the program of the source run after the resume. That hook reaches
+the bridge of the resume, because both runs share the session directory. The
+hook holds the text of the message and it names the conversation, and the
+proof of the resume rejects it.
+
+The real program confirmed the fix. A resume of a real conversation with
+the flag `--conversation` and the flag `--prompt-interactive` fired the hooks
+of the session, and the field `lastUserInput` held the text of the message.
+The same hook named the conversation of the source run.
+
+Evidence: the observation of the real program above, and the scenarios of
+the tests.

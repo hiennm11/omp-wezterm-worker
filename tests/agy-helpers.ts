@@ -134,13 +134,16 @@ export function agyFixture(dir?: string, options: AgyFixtureOptions = {}): AgyFi
 	rt.config.agyBin = "agy";
 	rt.config.commsStandard = { mode: "off", minScore: 80 };
 	rt.paneRuntime = "herdr";
-	rt.deliveryBound = { intervalMs: 5, attempts: 40 };
+	/* The proof of a resume waits for a round trip. The program of the pane
+	   starts, it runs the hook script of the session, and the hook posts its
+	   payload to the bridge of the run. That round trip needs more time
+	   under load, so the bound of the wait is wide. */
+	rt.deliveryBound = { intervalMs: 5, attempts: 400 };
 	const fake = herdrFake(options);
 	let paneEnv: Record<string, string> = {};
 	rt.herdr = async (args) => {
 		if ((args[0] === "pane" && args[1] === "split") || (args[0] === "tab" && args[1] === "create")) {
 			paneEnv = envOfHerdrArgs(args);
-			if (options.conversation) paneEnv.AGY_FAKE_RESTORE_CONVERSATION = options.conversation;
 		}
 		if (args[0] === "agent" && args[1] === "start") {
 			/* The fake of the program starts only when Herdr accepts the
@@ -152,6 +155,11 @@ export function agyFixture(dir?: string, options: AgyFixtureOptions = {}): AgyFi
 				argvs.push(argv);
 				const fakeProgram = agyFake({ dir: join(stateDir, "fake") });
 				const env = { ...paneEnv };
+				/* A program that restores another conversation names it in
+				   every hook of its session. The variable reaches the fake
+				   program, because the pane of a resume holds no variable of
+				   the test. */
+				if (options.conversation) env.AGY_FAKE_RESTORE_CONVERSATION = options.conversation;
 				if (options.ignoreInputFrom !== undefined && running.length >= options.ignoreInputFrom) {
 					env.AGY_FAKE_IGNORE_INPUT = "1";
 				}
