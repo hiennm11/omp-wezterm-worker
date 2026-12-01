@@ -285,11 +285,10 @@ process.stdin.on("data", (chunk) => {
 	}
 });
 
-/* A resumed session loads the hooks of the session at once. A session that
-   starts for the first time waits for its first input. */
+/* A resumed session fires no hook of the start, like the real program does.
+   A session that starts for the first time waits for its first input. */
 if (conversation) {
 	started = true;
-	runHook("SessionStart", { lastUserInput: "" });
 	saveHistory("");
 }
 
