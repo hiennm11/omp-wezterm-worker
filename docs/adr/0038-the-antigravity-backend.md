@@ -238,6 +238,24 @@ The proof ran on Herdr 0.9.5 only. ADR 0027 requires both runtimes. On WezTerm t
 
 Issue 256 must run a worker of this backend on WezTerm before the release covers that runtime.
 
+### The resume of WezTerm
+
+The proof of issue 256 ran on Herdr only. The smoke of issue 260 ran the
+resume of WezTerm against the real program, and the resume failed.
+
+The program fires no hook when it resumes a conversation with the flag
+`--conversation` and it gets no prompt. A session that starts no hook
+proves nothing, so the proof of the resume never holds.
+
+The extension must pass the follow-up message in the argv of the program on
+WezTerm, the way the spawn of this backend passes its task in the argv. The
+program takes that text as its first instruction, so the hook of the start
+names it in the field `lastUserInput`.
+
+The resume of WezTerm fails until the extension has that rule. The owner
+opens a new ticket when the release covers the runtime of WezTerm for this
+backend.
+
 ### The check for the command processor
 
 The spawn checks that `agy` resolves. The proof did not test a check for `cmd`. A pane without the directory `C:\Windows\System32` in its path starts the program, and then every hook of the session fails.
@@ -646,11 +664,18 @@ fix of issue 263 require.
 The launch of WezTerm returns as soon as the pane exists. It waits for no
 agent, because WezTerm has no agent. The composer of the program holds no
 text at that moment, so a follow-up message that the resume sends at once
-never reaches the program. The smoke therefore resumes the worker of WezTerm
-without a message, and it proves the resume with the conversation that the
-resumed session named. The resume of WezTerm with a follow-up message needs
-a wait for the composer of the program, and the extension has no such wait
-today.
+never reaches the program.
+
+Observed. The program fires no hook at all when it resumes a conversation
+with the flag `--conversation` and it gets no prompt. A session that starts
+no hook proves nothing, so the proof of the resume never holds. The smoke
+therefore reports the resume of WezTerm as failed.
+
+The extension must pass the follow-up message in the argv of the program on
+WezTerm, the way the spawn of this backend passes its task in the argv. The
+program takes that text as its first instruction, so the hook of the start
+names it in the field `lastUserInput`. The extension has no such rule
+today, and the resume of WezTerm fails until it has one.
 
 #### The report arrives at the owner
 
