@@ -74,8 +74,10 @@ export async function stepWeztermSpawn(state: SmokeState): Promise<void> {
 	if (ids.sessionDir) rememberSessionDir(state, ids.workerId, ids.sessionDir);
 	state.firstWorkerId = ids.workerId;
 	const sessionDir = sessionDirOf(state, ids.workerId);
-	state.firstConversationId = await waitForConversation(sessionDir, ids.workerId);
 	const done = await waitForStatus(state, ids.workerId, WEZTERM_RESULT, 300_000);
+	/* The extension writes the bridge log of the run when the run ends, so
+	   the conversation of the run is known only after the end. */
+	state.firstConversationId = await waitForConversation(sessionDir, ids.workerId);
 	if (!done.found) {
 		const pane = await weztermPaneText(ids.paneId);
 		report(
@@ -239,7 +241,10 @@ export async function stepWeztermResume(state: SmokeState): Promise<void> {
 	}
 	recordPane(state, ids.paneId);
 	rememberWorker(state, ids.workerId);
-	if (ids.sessionDir) rememberSessionDir(state, ids.workerId, ids.sessionDir);
+	/* A resumed run shares the session directory of its source run. The
+	   details of the resume hold no session directory, so the step takes
+	   the directory of the source run. */
+	rememberSessionDir(state, ids.workerId, sessionDirOf(state, workerId));
 	const done = await waitForStatus(state, ids.workerId, WEZTERM_RESUME_RESULT, 300_000);
 	if (!done.found) {
 		report(

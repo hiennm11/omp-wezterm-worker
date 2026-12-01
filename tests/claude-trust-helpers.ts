@@ -24,8 +24,14 @@ import { currentPanes } from "./harness.ts";
  */
 const TRUST_ROWS = ["Yes, I trust this folder", "Yes, add it"];
 
-/** The mark that the dialog puts before the row under the cursor. */
-const CURSOR_MARK = "❯";
+/**
+ * The marks that the dialogs put before the row under the cursor.
+ *
+ * Claude Code uses the mark `❯`. The Antigravity CLI uses the mark `>`.
+ * The mark of the Antigravity CLI starts the row, so a reader must look at
+ * the start of the row and not at the whole line.
+ */
+const CURSOR_MARKS = ["❯", ">"];
 
 /** The wait between two reads of the panes. */
 const POLL_MS = 500;
@@ -52,6 +58,17 @@ function pressKey(paneId: string, key: string): void {
 }
 
 /**
+ * True when the row carries the mark of the cursor.
+ *
+ * The mark of Claude Code sits anywhere in the row. The mark of the
+ * Antigravity CLI sits at the start of the row, so the reader looks there.
+ */
+function isMarked(row: string): boolean {
+	const trimmed = row.trimStart();
+	return CURSOR_MARKS.some((mark) => trimmed.startsWith(mark));
+}
+
+/**
  * The next key that moves a dialog toward the accept row, or null when the
  * text shows no trust dialog.
  *
@@ -61,7 +78,7 @@ export function nextTrustKey(text: string): "down" | "enter" | null {
 	const lines = text.split("\n");
 	const accept = lines.findLastIndex((row) => TRUST_ROWS.some((trust) => row.includes(trust)));
 	if (accept < 0) return null;
-	const marked = lines.findLastIndex((row, index) => index <= accept && row.includes(CURSOR_MARK));
+	const marked = lines.findLastIndex((row, index) => index <= accept && isMarked(row));
 	if (marked < 0) return null;
 	return marked === accept ? "enter" : "down";
 }

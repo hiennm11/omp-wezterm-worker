@@ -594,3 +594,100 @@ The first release raises no permission event for this backend, and it raises
 no rate-limit event. The proof holds no observation of a permission request,
 and the pane text proves nothing. Issue 256 records a probe that can give
 the fact. When the probe gives it, the owner opens a new ticket.
+
+## Amendment: the smoke of the Antigravity CLI backend
+
+Issue 260 added a smoke test of this backend. The smoke runs the real
+extension through its own tools against the real Antigravity CLI 1.5.20 and
+the real Herdr 0.9.5 on this machine, in a throwaway Herdr session. The
+script is `tooling/agy-smoke.ts` and the command is `npm run smoke:agy`.
+
+The smoke runs a spawn, a report, a steer, a note, a resume and a cancel on
+Herdr. It runs the same steps on WezTerm when the program of WezTerm exists
+at `C:\Program Files\WezTerm\wezterm.exe`. Otherwise it lists the steps of
+WezTerm as not run.
+
+The extension never answered the trust dialog. The extension never edited a
+file under `~/.gemini/`. The extension never used the flag
+`--dangerously-skip-permissions`.
+
+### The four checks of issue 256
+
+#### The real client calls the channel tools and the fact tool
+
+Observed with a limit. The client of the program calls a tool of the MCP
+server through the built-in tool `call_mcp_tool`. The hook of the session
+names that built-in tool, so the hook names no tool of the server. The
+client calls the report tool under its own name
+`mcp_weztermworker_wezterm_worker_report`, because the file of the MCP
+servers marks that tool with the key `eager`.
+
+The proof of the channel tools and of the fact tool therefore comes from the
+files that the server of the session wrote. The file of the channel holds
+the note of the worker, and the file of the proposed facts holds the fact of
+the worker. A tool that the client never called leaves no file, so the file
+proves the call.
+
+The smoke reads those files. The observation of the built-in tool proves
+that the client reached the server of the session.
+
+#### The `agy --conversation` restores the conversation
+
+Observed with a correction. The program fires no hook of the start when it
+resumes a conversation with the flag `--conversation`. The `PreInvocation`
+hook of the resumed session names the conversation. The proof of a resume
+without a follow-up message therefore reads the field `conversationId` of
+the `PreInvocation` hook, and not of the hook of the start.
+
+The proof of a resume with a follow-up message stays the text of the message
+in the field `lastUserInput` of a hook of the session, as ADR 0030 and the
+fix of issue 263 require.
+
+#### The report arrives at the owner
+
+Observed. The server of the session writes the report into the report file
+of the run. The file name carries the id of the run. The owner reads the
+file, so the report reaches the owner through the real code path. The file
+of the run held the report with the result of the task.
+
+#### The trust dialog stays untouched
+
+Observed. The trusted workspaces of the user hold the folder of the run of
+the smoke test and no folder of the fixture of the smoke test. The
+extension never answered the dialog, and the trust store of the user kept
+its content.
+
+The program asks for the trust of a folder that it does not know. A worker
+in a new folder waits at the trust dialog, and the session never starts.
+The smoke starts its workers in a folder that the trust store of the user
+holds, because the smoke must never answer that dialog.
+
+### The home folder of the user
+
+Observed. The smoke records the hash of the folder `~/.gemini/config` and of
+the file `~/.gemini/antigravity-cli/settings.json` before the run and after
+it. The two hashes stayed the same. The extension writes no file under that
+folder.
+
+### The panes and the processes of the user
+
+Observed. The smoke closes only the panes that a tool of the smoke test
+returned. It never closes a pane through the difference of two pane lists.
+The panes of the user survived the run.
+
+### The bridge log of a session directory
+
+Observed. The bridge log of the session directory holds the observations of
+every run of that session. A resumed run shares the session directory of its
+source run, so the log of the session holds the observations of both runs.
+Every observation names its run, so a reader keeps the observations of the
+run that it names.
+
+The file of the observations of one run holds the same facts, but only the
+mod of Claude Code writes it. The smoke reads the log of the session, so it
+works for every backend.
+
+### The limits of this backend
+
+The first release reports no usage, raises no permission event and raises no
+rate-limit event. The person answers the trust dialog of the program.
