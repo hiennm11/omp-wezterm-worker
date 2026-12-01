@@ -9,6 +9,7 @@
  * new owner reads them, so the report of the worker is not lost.
  */
 
+import { agyLedgerWriter } from "./agy-ledger.ts";
 import { applyAgyObservation, createAgyRunState } from "./agy-run-state.ts";
 import { writeHandover } from "./bridge-handover.ts";
 import { startBridge } from "./claude-bridge.ts";
@@ -53,9 +54,12 @@ export async function reattachAgy(rt: WorkerRuntime, job: Job): Promise<void> {
  * The rows of the run survive the restart. An open row names a call that
  * still runs, so the new state must hold it as an open call. The saved
  * observations then settle the state and the ledger from durable evidence.
+ *
+ * The state carries the writer of the ledger, so the replayed observations
+ * write their rows and every later observation of the worker does the same.
  */
 export function restoreAgyRunState(rt: WorkerRuntime, job: Job) {
-	const state = createAgyRunState(job.id);
+	const state = createAgyRunState(job.id, agyLedgerWriter(rt, job.id));
 	for (const row of outstandingExecutions(rt.openDb(), job.id)) {
 		if (row.state !== "open") continue;
 		if (row.callId === null || row.toolName === null) continue;

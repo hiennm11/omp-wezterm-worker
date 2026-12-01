@@ -114,11 +114,7 @@ test("a restored run replays the saved observations into the ledger", async () =
 			source: "agy.pretooluse",
 			payload: { event: "PreToolUse", toolCall: { id: "call-replayed", name: "run_command" } },
 		};
-		writeFileSync(
-			observationFile(source.sessionDir, source.id),
-			`${JSON.stringify(observation)}\n`,
-			"utf8",
-		);
+		writeFileSync(observationFile(source.sessionDir, source.id), `${JSON.stringify(observation)}\n`, "utf8");
 
 		/* The restored run replays the saved observations. The rows of the
 		   ledger of the run hold them. */
