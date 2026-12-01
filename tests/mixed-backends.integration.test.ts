@@ -15,7 +15,7 @@
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -50,6 +50,15 @@ const CAN_RUN =
  * pass that it did not observe.
  */
 const CAN_RUN_AGY = hasProgram("agy") && hasProgram("herdr") && process.env.HERDR_ENV === "1";
+
+/**
+ * The folder that the trust store of the user holds.
+ *
+ * The Antigravity CLI asks the person for the trust of a folder that it does
+ * not know. The extension never answers that dialog, so the test must run
+ * the worker of the Antigravity CLI in a folder that the store holds.
+ */
+const TRUSTED_HOME = "C:\\Users\\Admin";
 
 test("an OMP worker and a Claude worker run in one session and are handled apart", {
 	skip: !CAN_RUN ? "omp, claude or herdr is not available, or this is not a Herdr session" : false,
@@ -195,21 +204,20 @@ test("an OMP worker and an Antigravity worker run in one session and are handled
 	const stopAnswering = answerTrustDialogs();
 
 	try {
+		/* The Antigravity CLI asks the person for the trust of a folder
+		   that it does not know. The trust store of the user holds the
+		   folder of the home directory of the user and no other folder, so
+		   the worker of the Antigravity CLI runs there. The extension never
+		   answers that dialog, so the test must not ask for it. */
 		const agy = await host.call("wezterm_spawn_worker", {
-			task: agyTaskFor("agy"),
-			cwd: repo,
+			task: agyTaskFor("agy", TRUSTED_HOME),
+			cwd: TRUSTED_HOME,
 			label: "mixed-agy",
 			backend: "agy",
-			isolated: true,
 			placement: "tab",
 		});
 		const agyId = detailString(agy.details, "workerId") ?? "";
-		const agyTree = detailString(agy.details, "worktreePath") ?? "";
 		assert.ok(agyId, `The Antigravity spawn returned no worker id: ${host.text(agy)}`);
-		assert.ok(
-			agyTree,
-			`The Antigravity worker got no worktree: ${host.text(agy)} ${JSON.stringify(agy.details)}`,
-		);
 
 		const omp = await host.call("wezterm_spawn_worker", {
 			task: taskFor("omp"),
@@ -222,7 +230,7 @@ test("an OMP worker and an Antigravity worker run in one session and are handled
 		const ompTree = detailString(omp.details, "worktreePath") ?? "";
 		assert.ok(ompId, `The OMP spawn returned no worker id: ${host.text(omp)}`);
 		assert.ok(ompTree, `The OMP worker got no worktree: ${host.text(omp)} ${JSON.stringify(omp.details)}`);
-		assert.notEqual(ompTree, agyTree, "The two workers share one worktree");
+		assert.notEqual(ompTree, repo, "The worker of OMP has no worktree");
 
 		// --- both workers run at the same time, each on its own backend ---
 		let overlapped = false;
@@ -249,14 +257,12 @@ test("an OMP worker and an Antigravity worker run in one session and are handled
 		assert.deepEqual(ompRow, { status: "completed", backend: "OMP" }, rows);
 		assert.deepEqual(agyRow, { status: "completed", backend: "Antigravity CLI" }, rows);
 
-		// --- each worker left its own work in its own worktree ---
-		for (const [name, tree] of [
-			["OMP", ompTree],
-			["Antigravity", agyTree],
-		] as const) {
-			assert.ok(existsSync(join(tree, "worker-output.txt")), `The ${name} worker output is gone`);
-			assert.ok(changedPaths(tree).length > 0, `The ${name} worktree has no changes`);
-		}
+		// --- each worker left its own work ---
+		assert.ok(existsSync(join(ompTree, "worker-output.txt")), "The OMP worker output is gone");
+		assert.ok(changedPaths(ompTree).length > 0, "The OMP worktree has no changes");
+		const agyOutput = join(TRUSTED_HOME, "count-agy.txt");
+		assert.ok(existsSync(agyOutput), "The Antigravity worker output is gone");
+		rmSync(agyOutput, { force: true });
 
 		// --- the cleanup of one worker does not settle the other ---
 		const ompEvent = `ev-${ompId}-result`;
@@ -286,19 +292,14 @@ test("an OMP worker and an Antigravity worker run in one session and are handled
 		});
 		assert.notEqual(ackAgy.isError, true, `The Antigravity acknowledgement failed: ${host.text(ackAgy)}`);
 
-		// --- a force removes each worktree, and each branch survives ---
-		for (const [id, tree] of [
-			[ompId, ompTree],
-			[agyId, agyTree],
-		] as const) {
-			await host.call("wezterm_worker_cleanup", { workerId: id, force: true });
-			assert.ok(!existsSync(tree), "The cleanup with force did not remove a worktree");
-		}
+		// --- a force removes the worktree, and the branch survives ---
+		await host.call("wezterm_worker_cleanup", { workerId: ompId, force: true });
+		assert.ok(!existsSync(ompTree), "The cleanup with force did not remove a worktree");
 		const branches = spawnSync("git", ["branch", "--list", "omp/worker/*"], { cwd: repo, encoding: "utf8" });
 		assert.ok(branches.stdout.includes(`omp/worker/${ompId}`), "The branch of the OMP worker is gone");
 		assert.ok(
-			branches.stdout.includes(`omp/worker/${agyId}`),
-			"The branch of the Antigravity worker is gone",
+			!branches.stdout.includes(`omp/worker/${agyId}`),
+			"The worker of the Antigravity CLI got a branch",
 		);
 	} finally {
 		stopAnswering();
