@@ -16,20 +16,14 @@ import { join } from "node:path";
 import { readChannelNotes } from "../extensions/lib/channel-store.ts";
 import { readProposedFacts } from "../extensions/lib/facts-store.ts";
 import { herdrPaneText } from "./agy-smoke-machine.ts";
-import {
-	conversationRestored,
-	MCP_BUILTIN,
-	REPORT_TOOL,
-	reportOf,
-	TRUSTED_CWD,
-	toolCallsOf,
-} from "./agy-smoke-rules.ts";
+import { MCP_BUILTIN, REPORT_TOOL, reportOf, TRUSTED_CWD, toolCallsOf } from "./agy-smoke-rules.ts";
 import {
 	paneStateOf,
 	spawnIds,
 	statusText,
 	waitForConversation,
 	waitForFinalStatus,
+	waitForRestoredConversation,
 	waitForStatus,
 } from "./agy-smoke-runtime.ts";
 import {
@@ -382,14 +376,17 @@ export async function stepResume(state: SmokeState): Promise<void> {
 		);
 		return;
 	}
-	const observations = observationsOf(sessionDirOf(state, ids.workerId), ids.workerId);
-	const restored = conversationRestored(observations, conversationId);
+	const restored = await waitForRestoredConversation(
+		sessionDirOf(state, ids.workerId),
+		ids.workerId,
+		conversationId,
+	);
 	if (!restored) {
 		report(
 			state,
 			"fail",
 			STEP_NAMES.resume,
-			`the hook of the start of the resumed session named no conversation ${conversationId}`,
+			`no hook of the resumed session named the conversation ${conversationId}`,
 		);
 		return;
 	}

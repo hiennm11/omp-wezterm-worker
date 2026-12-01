@@ -11,17 +11,17 @@
  */
 
 import { weztermPaneText } from "./agy-smoke-machine.ts";
-import { conversationRestored, TRUSTED_CWD } from "./agy-smoke-rules.ts";
+import { TRUSTED_CWD } from "./agy-smoke-rules.ts";
 import {
 	paneStateOf,
 	spawnIds,
 	waitForConversation,
 	waitForFinalStatus,
+	waitForRestoredConversation,
 	waitForStatus,
 } from "./agy-smoke-runtime.ts";
 import {
 	delay,
-	observationsOf,
 	recordPane,
 	rememberSessionDir,
 	rememberWorker,
@@ -250,8 +250,12 @@ export async function stepWeztermResume(state: SmokeState): Promise<void> {
 		);
 		return;
 	}
-	const observations = observationsOf(sessionDirOf(state, ids.workerId), ids.workerId);
-	if (!conversationRestored(observations, conversationId)) {
+	const restored = await waitForRestoredConversation(
+		sessionDirOf(state, ids.workerId),
+		ids.workerId,
+		conversationId,
+	);
+	if (!restored) {
 		report(
 			state,
 			"fail",
