@@ -12,6 +12,7 @@
 
 import { weztermPaneText } from "./agy-smoke-machine.ts";
 import { TRUSTED_CWD } from "./agy-smoke-rules.ts";
+
 import {
 	paneStateOf,
 	spawnIds,
