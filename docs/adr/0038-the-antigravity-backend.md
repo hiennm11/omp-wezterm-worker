@@ -643,6 +643,15 @@ The proof of a resume with a follow-up message stays the text of the message
 in the field `lastUserInput` of a hook of the session, as ADR 0030 and the
 fix of issue 263 require.
 
+The launch of WezTerm returns as soon as the pane exists. It waits for no
+agent, because WezTerm has no agent. The composer of the program holds no
+text at that moment, so a follow-up message that the resume sends at once
+never reaches the program. The smoke therefore resumes the worker of WezTerm
+without a message, and it proves the resume with the conversation that the
+resumed session named. The resume of WezTerm with a follow-up message needs
+a wait for the composer of the program, and the extension has no such wait
+today.
+
 #### The report arrives at the owner
 
 Observed. The server of the session writes the report into the report file
