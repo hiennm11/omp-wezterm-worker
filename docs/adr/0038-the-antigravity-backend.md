@@ -725,3 +725,22 @@ works for every backend.
 
 The first release reports no usage, raises no permission event and raises no
 rate-limit event. The person answers the trust dialog of the program.
+
+### The permission of a file of the user
+
+Observed. The program asks the person for the permission to create a file.
+The pane held the question "Allow creation of this file?" with the two
+choices of the program.
+
+The extension never answers that question, and it never uses the flag
+`--dangerously-skip-permissions`. A worker that writes a file of the user
+therefore waits for the person, and the run never ends on its own.
+
+The rule of the key `permissions` in the file of the settings of the session
+covers the tools of the MCP server only. It names no file of the user, so
+the question of the program stays.
+
+The case of the Antigravity CLI in the test that mixes the backends
+therefore reads a file and reports its result. It writes no file, because a
+task that writes a file waits for the person for ever. The owner decides
+whether the release adds a rule that covers the files of the user.

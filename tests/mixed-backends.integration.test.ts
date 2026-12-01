@@ -210,7 +210,7 @@ test("an OMP worker and an Antigravity worker run in one session and are handled
 		   the worker of the Antigravity CLI runs there. The extension never
 		   answers that dialog, so the test must not ask for it. */
 		const agy = await host.call("wezterm_spawn_worker", {
-			task: agyTaskFor("agy", TRUSTED_HOME),
+			task: agyTaskFor("MIXED-AGY-OK", join(repo, "README.md")),
 			cwd: TRUSTED_HOME,
 			label: "mixed-agy",
 			backend: "agy",
@@ -257,12 +257,9 @@ test("an OMP worker and an Antigravity worker run in one session and are handled
 		assert.deepEqual(ompRow, { status: "completed", backend: "OMP" }, rows);
 		assert.deepEqual(agyRow, { status: "completed", backend: "Antigravity CLI" }, rows);
 
-		// --- each worker left its own work ---
+		// --- the worker of OMP left its work in its own worktree ---
 		assert.ok(existsSync(join(ompTree, "worker-output.txt")), "The OMP worker output is gone");
 		assert.ok(changedPaths(ompTree).length > 0, "The OMP worktree has no changes");
-		const agyOutput = join(TRUSTED_HOME, "count-agy.txt");
-		assert.ok(existsSync(agyOutput), "The Antigravity worker output is gone");
-		rmSync(agyOutput, { force: true });
 
 		// --- the cleanup of one worker does not settle the other ---
 		const ompEvent = `ev-${ompId}-result`;
