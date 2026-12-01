@@ -12,11 +12,14 @@
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+
+import { readChannelNotes } from "../extensions/lib/channel-store.ts";
+import { readProposedFacts } from "../extensions/lib/facts-store.ts";
 import { herdrPaneText } from "./agy-smoke-machine.ts";
 import {
-	channelToolCalls,
 	conversationIdOf,
 	conversationRestored,
+	MCP_BUILTIN,
 	REPORT_TOOL,
 	reportOf,
 	TRUSTED_CWD,
@@ -27,14 +30,17 @@ import {
 	delay,
 	observationsOf,
 	recordPane,
+	rememberSessionDir,
 	rememberWorker,
 	report,
 	reportTextOf,
 	type SmokeState,
+	sessionDirOf,
 	textOf,
 } from "./agy-smoke-shared.ts";
 import {
 	NOTE_RESULT,
+	noteInstruction,
 	RESUME_RESULT,
 	resumeInstruction,
 	SPAWN_RESULT,
@@ -58,7 +64,7 @@ function baselineFile(state: SmokeState): string {
  */
 export async function stepSpawnAndReport(state: SmokeState): Promise<void> {
 	const spawned = await state.host.call("wezterm_spawn_worker", {
-		task: spawnTask(baselineFile(state)),
+		task: spawnTask(baselineFile(state), SPAWN_RESULT),
 		cwd: TRUSTED_CWD,
 		label: "agy-smoke",
 		backend: "agy",
@@ -76,6 +82,7 @@ export async function stepSpawnAndReport(state: SmokeState): Promise<void> {
 	}
 	recordPane(state, ids.paneId);
 	rememberWorker(state, ids.workerId);
+	if (ids.sessionDir) rememberSessionDir(state, ids.workerId, ids.sessionDir);
 	state.firstWorkerId = ids.workerId;
 
 	const pane = await waitForPaneResult(ids.paneId, SPAWN_RESULT);
@@ -95,7 +102,7 @@ export async function stepSpawnAndReport(state: SmokeState): Promise<void> {
 		);
 		return;
 	}
-	state.firstConversationId = conversationIdOf(observationsOf(state.stateDir, ids.workerId));
+	state.firstConversationId = conversationIdOf(observationsOf(sessionDirOf(state, ids.workerId)));
 	report(
 		state,
 		"pass",
@@ -108,8 +115,10 @@ export async function stepSpawnAndReport(state: SmokeState): Promise<void> {
  * Step 2: the client of the program calls the channel tools and the fact
  * tool.
  *
- * The step reads the observations of the run. A tool that the client never
- * called names no call, and the step names it.
+ * The client of the Antigravity CLI calls a tool of the MCP server under
+ * the name of the server. The step reads the observations of the run and
+ * the files that the tools of the server wrote. A tool that the client
+ * never called leaves no file and names no call.
  */
 export async function stepChannelTools(state: SmokeState): Promise<void> {
 	const workerId = state.firstWorkerId;
@@ -117,18 +126,28 @@ export async function stepChannelTools(state: SmokeState): Promise<void> {
 		report(state, "not-run", STEP_NAMES.channelTools, "no worker of the spawn step ran");
 		return;
 	}
-	const observations = observationsOf(state.stateDir, workerId);
-	const called = channelToolCalls(observations);
-	const missing = [
-		"wezterm_worker_note_to_main",
-		"wezterm_worker_notes_from_main",
-		"wezterm_worker_propose_fact",
-	].filter((name) => !called.includes(name));
+	const sessionDir = sessionDirOf(state, workerId);
+	const observations = observationsOf(sessionDir);
 	const reportCalls = toolCallsOf(observations, REPORT_TOOL);
+	const builtinCalls = toolCallsOf(observations, MCP_BUILTIN);
 	if (reportCalls.length === 0) {
 		report(state, "fail", STEP_NAMES.channelTools, "the client of the program called no report tool");
 		return;
 	}
+	if (builtinCalls.length === 0) {
+		report(
+			state,
+			"fail",
+			STEP_NAMES.channelTools,
+			"the client of the program called no tool of the MCP server",
+		);
+		return;
+	}
+	const notes = readChannelNotes(sessionDir, "worker");
+	const facts = readProposedFacts(sessionDir);
+	const missing: string[] = [];
+	if (notes.length === 0) missing.push("wezterm_worker_note_to_main");
+	if (facts.length === 0) missing.push("wezterm_worker_propose_fact");
 	if (missing.length > 0) {
 		report(
 			state,
@@ -142,7 +161,8 @@ export async function stepChannelTools(state: SmokeState): Promise<void> {
 		state,
 		"pass",
 		STEP_NAMES.channelTools,
-		`the client of the program called ${called.join(", ")} and the report tool ${reportCalls.length} time(s)`,
+		`the client of the program called the report tool ${reportCalls.length} time(s) and the built-in tool of the server ${builtinCalls.length} time(s); ` +
+			`the channel holds ${notes.length} note(s) and the facts hold ${facts.length} fact(s)`,
 	);
 }
 
@@ -158,7 +178,7 @@ export async function stepReportReachesOwner(state: SmokeState): Promise<void> {
 		report(state, "not-run", STEP_NAMES.reportReachesOwner, "no worker of the spawn step ran");
 		return;
 	}
-	const text = reportTextOf(state.stateDir, workerId);
+	const text = reportTextOf(sessionDirOf(state, workerId));
 	if (text.length === 0) {
 		report(state, "fail", STEP_NAMES.reportReachesOwner, `the run ${workerId} saved no report file`);
 		return;
@@ -237,8 +257,11 @@ export async function stepSteer(state: SmokeState): Promise<void> {
 /**
  * Step 5: a note of the main session reaches the worker.
  *
- * The main session writes a note. The worker reads the notes of the main
- * session and reports NOTE-OK.
+ * The main session writes a note that holds a marker. The worker reads the
+ * notes of the main session and writes a note that repeats the marker. The
+ * file of the channel holds the note of the worker, so the round trip is
+ * proved. The worker proposes a fact too, and the file of the facts holds
+ * it.
  */
 export async function stepNote(state: SmokeState): Promise<void> {
 	const spawned = await state.host.call("wezterm_spawn_worker", {
@@ -255,9 +278,11 @@ export async function stepNote(state: SmokeState): Promise<void> {
 	}
 	recordPane(state, ids.paneId);
 	rememberWorker(state, ids.workerId);
+	if (ids.sessionDir) rememberSessionDir(state, ids.workerId, ids.sessionDir);
+	const marker = "agy-smoke-note-marker";
 	const noted = await state.host.call("wezterm_worker_note_to_worker", {
 		workerId: ids.workerId,
-		text: "The smoke test writes this note for the worker of the Antigravity CLI.",
+		text: `The smoke test writes this note for the worker of the Antigravity CLI. ${marker}`,
 	});
 	if (noted.isError) {
 		report(state, "fail", STEP_NAMES.note, `the note was refused: ${textOf(noted).replace(/\n/g, " | ")}`);
@@ -266,7 +291,7 @@ export async function stepNote(state: SmokeState): Promise<void> {
 	await delay(10_000);
 	const steered = await state.host.call("wezterm_worker_steer", {
 		workerId: ids.workerId,
-		message: steerInstruction(baselineFile(state), NOTE_RESULT),
+		message: noteInstruction(baselineFile(state), NOTE_RESULT, marker),
 	});
 	if (steered.isError) {
 		report(state, "fail", STEP_NAMES.note, `the steer refused: ${textOf(steered).replace(/\n/g, " | ")}`);
@@ -282,12 +307,28 @@ export async function stepNote(state: SmokeState): Promise<void> {
 		);
 		return;
 	}
-	const notes = await state.host.call("wezterm_worker_notes_from_worker", { workerId: ids.workerId });
+	const sessionDir = sessionDirOf(state, ids.workerId);
+	const notes = readChannelNotes(sessionDir, "worker");
+	const facts = readProposedFacts(sessionDir);
+	const echoed = notes.find((note) => note.text.includes(marker));
+	if (!echoed) {
+		report(
+			state,
+			"fail",
+			STEP_NAMES.note,
+			`the channel of the worker holds no note with the marker ${marker}; it holds ${notes.length} note(s)`,
+		);
+		return;
+	}
+	if (facts.length === 0) {
+		report(state, "fail", STEP_NAMES.note, "the worker proposed no fact");
+		return;
+	}
 	report(
 		state,
 		"pass",
 		STEP_NAMES.note,
-		`the worker ${ids.workerId} reported ${NOTE_RESULT}; the channel holds ${textOf(notes).replace(/\n/g, " | ")}`,
+		`the worker ${ids.workerId} reported ${NOTE_RESULT}; its note holds the marker ${marker}; it proposed the fact ${facts[0].key}`,
 	);
 }
 
@@ -335,7 +376,7 @@ export async function stepResume(state: SmokeState): Promise<void> {
 		);
 		return;
 	}
-	const observations = observationsOf(state.stateDir, ids.workerId);
+	const observations = observationsOf(sessionDirOf(state, ids.workerId));
 	const restored = conversationRestored(observations, conversationId);
 	if (!restored) {
 		report(

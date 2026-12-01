@@ -30,6 +30,15 @@ export interface StepLine {
 /** The name of the tool of the report of the worker. */
 export const REPORT_TOOL = "wezterm_worker_report";
 
+/**
+ * The name of the built-in tool of the client of the Antigravity CLI.
+ *
+ * The client calls a tool of the MCP server through this built-in tool. The
+ * hook of the session names this tool, so the hook names no tool of the
+ * server. The files that the server wrote hold the proof of the call.
+ */
+export const MCP_BUILTIN = "call_mcp_tool";
+
 /** The names of the channel tools of the worker. */
 export const CHANNEL_TOOLS = [
 	"wezterm_worker_note_to_main",
@@ -287,12 +296,12 @@ export function channelToolCalls(observations: readonly AgyObservation[]): strin
 /**
  * The id of the conversation of a run, or null when no hook named one.
  *
- * Only the hook of the start of the session names the conversation of the
- * program.
+ * Every hook of the program of this backend names the conversation. The
+ * hook of the start of the session names it too.
  */
 export function conversationIdOf(observations: readonly AgyObservation[]): string | null {
 	for (const observation of observations) {
-		if (observation.source !== "agy.sessionstart") continue;
+		if (!observation.source.startsWith("agy.")) continue;
 		const id = member(observation.payload, "conversationId");
 		if (typeof id === "string" && id.length > 0) return id;
 	}
@@ -300,10 +309,12 @@ export function conversationIdOf(observations: readonly AgyObservation[]): strin
 }
 
 /**
- * True when the hook of the start of a session named the conversation.
+ * True when a hook of the session named the conversation.
  *
- * A hook of another kind proves nothing, because the source run of a resume
- * shares the session directory of the resume.
+ * The program of the Antigravity CLI fires no `SessionStart` hook when it
+ * resumes a conversation with the flag `--conversation`. The `PreInvocation`
+ * hook of that session names the conversation. The hook of the start of the
+ * source run names it too, so the hook of the start alone proves nothing.
  */
 export function conversationRestored(
 	observations: readonly AgyObservation[],
@@ -311,7 +322,8 @@ export function conversationRestored(
 ): boolean {
 	return observations.some(
 		(observation) =>
-			observation.source === "agy.sessionstart" && conversationIdOf(observations) === conversationId,
+			observation.source === "agy.preinvocation" &&
+			member(observation.payload, "conversationId") === conversationId,
 	);
 }
 

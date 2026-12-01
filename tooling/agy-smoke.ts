@@ -44,6 +44,7 @@ import {
 	observationsOf,
 	report,
 	type SmokeState,
+	sessionDirOf,
 	userPanesBefore,
 	writeSmokeConfig,
 } from "./agy-smoke-shared.ts";
@@ -96,6 +97,7 @@ function makeState(runtime: string): SmokeState {
 		repo,
 		ownPanes: [],
 		ownWorkers: [],
+		sessionDirs: new Map(),
 		lines: [],
 		homeBefore: geminiHomeHashes(),
 		userPanesBefore: [],
@@ -133,7 +135,7 @@ function removeFixture(state: SmokeState): void {
 function allObservations(state: SmokeState): AgyObservation[] {
 	const found: AgyObservation[] = [];
 	for (const workerId of state.ownWorkers) {
-		found.push(...observationsOf(state.stateDir, workerId));
+		found.push(...observationsOf(sessionDirOf(state, workerId)));
 	}
 	return found;
 }

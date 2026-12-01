@@ -86,6 +86,22 @@ project changes.
 The interactive alternative, if you are in the TUI: type `/move <dir>` and
 confirm the picker.
 
+## The backends
+
+A spawn names the CLI that runs the worker. The extension never falls back to
+another backend.
+
+| Backend | Program | Label in the messages | Runtimes | Smoke |
+|---|---|---|---|---|
+| `omp` | `omp` | OMP | Herdr and WezTerm | `npm run trial` |
+| `claude` | `claude` | Claude Code | Herdr and WezTerm | `npm run smoke:claude` |
+| `agy` | `agy` | Antigravity CLI | Herdr and WezTerm | `npm run smoke:agy` |
+
+The section "The Antigravity CLI backend" names the rules of the third
+backend. The worker of that backend runs in the Antigravity CLI. The first
+release reports no usage, raises no permission event and raises no
+rate-limit event. The person answers the trust dialog of the program.
+
 ## Tools
 
 | Tool | Purpose |
@@ -1353,6 +1369,15 @@ omp-wezterm-worker/
 │   ├── claude-smoke-steps-refusal.ts the refusals and the default model
 │   ├── claude-smoke-steps-two.ts the resume and the steering instruction
 │   ├── claude-smoke-steps-three.ts the cancel and the history of Claude Code
+│   ├── agy-smoke.ts            the smoke test of the Antigravity CLI backend
+│   ├── agy-smoke-rules.ts      the rules of the smoke test of the Antigravity CLI
+│   ├── agy-smoke-home.ts       the home folder of the Antigravity CLI
+│   ├── agy-smoke-machine.ts    the panes and the processes of the machine
+│   ├── agy-smoke-runtime.ts    the waits for a pane and for a status
+│   ├── agy-smoke-shared.ts     the state that the steps of the smoke test share
+│   ├── agy-smoke-steps.ts      the names of the checks and the tasks
+│   ├── agy-smoke-steps-herdr.ts the steps that run on Herdr
+│   ├── agy-smoke-steps-wezterm.ts the steps that run on WezTerm
 │   └── eval/                     the worker eval: the dataset, the plan and the records
 │       ├── cli.ts                the arguments, the dispatch and the exit codes
 │       ├── types.ts              the dataset, the plan and the record types
@@ -1490,6 +1515,7 @@ omp-wezterm-worker/
 │   ├── worktree.integration.test.ts  the worktree of a real worker
 │   ├── native-worktree.integration.test.ts  the worktree of a real native worker
 │   ├── mixed-backends.integration.test.ts  an OMP worker and a Claude worker in one session
+│   ├── mixed-backends-helpers.ts       the helpers of the test that mixes the backends
 │   ├── eval-dataset.test.ts      the checksum and the validation of the dataset
 │   ├── eval-runner.test.ts       the runner of one experiment through a fake host
 │   └── eval-planner.test.ts      the matrix, the pilot and the refusals
@@ -1526,6 +1552,7 @@ so the suite needs no build step and no test framework.
 | `npm run proof:claude` | Run the compatibility probe against a real Claude Code session. It needs an evidence directory. |
 | `npm run proof:agy` | Run the compatibility probe against a real Antigravity CLI session. It needs an evidence directory. |
 | `npm run smoke:claude` | Run the smoke test of the Claude Code backend. It starts a real session, reports, resumes, steers and cancels. It closes only the panes and the processes that it created. |
+| `npm run smoke:agy` | Run the smoke test of the Antigravity CLI backend. It starts a real session, reports, steers, notes, resumes and cancels. It closes only the panes that its own tools returned. It never answers the trust dialog of the program. |
 | `npm run typecheck` | Type check the extension, the tools and the tests. |
 | `npm run check` | Run the lint, the type check, the scores and the tests. |
 
@@ -1594,6 +1621,7 @@ breaks a test.
 | `worktree.integration.test.ts` | The worktree survives the worker. Cleanup keeps a worktree with changes. Cleanup with force removes it, and the branch survives. |
 | `native-worktree.integration.test.ts` | A native worker gets its own worktree. A native worker finds its bridge through the handover file. |
 | `mixed-backends.integration.test.ts` | An OMP worker and a Claude worker run at the same time in one session, each on its own backend. The cleanup refuses a result that nobody acknowledged, and the acknowledgement of one result does not settle the other. The cleanup keeps a worktree with changes, and a force removes it while the branch survives. |
+| `mixed-backends-helpers.ts` | The helpers of the test that mixes the backends. The file builds the repository, reads the status of a worker and reads the changes of a checkout. |
 | `result.integration.test.ts` | The result tool returns the answer of a finished worker. |
 | `live-worker.integration.test.ts` | A running worker can be steered, peeked at and cancelled. A steering message reaches the worker. A cancel closes only the pane that the extension created. A worker past its deadline is stopped and its pane is confirmed closed. A session releases the worker that it started, and the worker keeps running. |
 | `restart-adoption.integration.test.ts` | A new OMP process adopts the worker of a closed session. |
@@ -1651,6 +1679,7 @@ breaks a test.
 | `takeover.test.ts` | A released task of another session is taken over. A dead owner process gives the task. A live owner process keeps the task. An unreadable process table refuses the takeover. A session that owns an active task refuses the takeover. A session that owns a releasing task refuses the takeover. A session takes back a task that it released. A native worker is taken over and gets a bridge. An ownership that changes during the check refuses the takeover. A takeover of a live worker starts the monitor. A takeover of a worker whose pane is gone ends the worker. A session that takes back a released task of a worker whose pane is gone ends the worker. A takeover of a finished worker keeps its status and starts no monitor. A takeover of a task with an open attempt settles the attempt. |
 | `takeover-process.test.ts` | A takeover of a session without a start time stores the start time of its process. A takeover refuses when the session cannot read the start time of its process. A task taken over with a start time is not a lock. |
 | `reattach-native.test.ts` | A native worker gets a new bridge and a new handover. The worker follows the new bridge and the old token is refused. The run state keeps the native session id of the worker. Only the open rows of the run become the open calls of the state. The new owner receives the report of the worker and ends the run. An open row blocks the completion until a settlement arrives. attachWorker gives a native worker a bridge and a monitor. attachWorker ends a native worker whose pane is gone. attachWorker keeps the old behaviour for an OMP worker. A handover that cannot be written leaves no bridge and no state. attachWorker fails the worker when the re-attachment fails. |
+| `agy-smoke-rules.test.ts` | The smoke closes only the panes that a tool of the smoke returned. The difference of two pane lists never names a pane to close. The cleanup removes the fixture only when its name matches. A change of the home folder of the Antigravity CLI is a failure. The hash of a folder names a change of a file of that folder. The smoke detects the trust dialog of the program and never sends a key into that pane. The trusted workspaces of the user are read from the settings file. The WezTerm steps run only when the program of WezTerm exists. The report of a run is read from the lines of its report file. The observations name the tools that the client of the program called. The channel tools and the fact tool appear in the calls of the client. The id of the conversation comes from the hook of the start of the session. The verdict of the run fails when a step failed, when a step could not run and when a step stopped. |
 | `claude-smoke-decisions.test.ts` | The report of a run is read from the lines of its report file. A report binds to the cycle only when the names are equal. A report with no cycle binds to no cycle. The last turn of a bridge log is the cycle that the run delivered last. A command line that names no model passes the check of the default model. The difference of the home folder names a change of the settings. The difference of the home folder names a missing entry. The verdict of the run fails when a step failed. The verdict of the run fails when a step could not run. The verdict of the run gives zero when every step passed. The descendants of a process include every depth below it. The descendants of a process leave the process itself out. |
 | `reattach-native-stop.test.ts` | A failed re-attachment closes the pane of the native worker, and the open rows of the run become unknown. A failed re-attachment frees the execution of the group. A stop that the pane list does not confirm leaves the worker running with a pending stop and a monitor, and the next poll ends the worker as failed. |
 | `restored-run.test.ts` | The re-attachment marks the usage of the run with the time of the restart. A restored run with a measured turn has a partial usage, and the note says that the counts start at the restart of OMP. A run that never restarted keeps a measured usage. A restored run without a measured turn stays unknown. A restored run with a turn without usage keeps both reasons. |

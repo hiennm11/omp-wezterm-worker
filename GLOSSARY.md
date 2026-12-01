@@ -27,6 +27,12 @@ _Avoid_: Parent session, host session
 The CLI that runs the worker: OMP, Claude Code CLI or Antigravity CLI.
 _Avoid_: Model, provider, agent type
 
+**Backend value**:
+The name that a spawn uses for a worker backend: `omp`, `claude` or `agy`.
+The value `agy` names the Antigravity CLI. The label of that backend in the
+messages of the extension is `Antigravity CLI`.
+_Avoid_: Backend label, program name
+
 **Removed backend**:
 The Codex backend. It was removed by ADR 0026. A run that the database still
 holds with the backend `codex` loads as history. Every tool that gets such a
