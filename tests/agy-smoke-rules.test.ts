@@ -13,7 +13,7 @@
  */
 
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -55,10 +55,28 @@ test("the cleanup removes the fixture only when its name matches", () => {
 	const root = tmpdir();
 	const matching = join(root, "agy-smoke-fixture-abc");
 	const other = join(root, "some-other-folder");
-	const outside = join(root, "agy-smoke-fixture-abc", "..", "..", "elsewhere");
+	const sibling = join(root, "agy-smoke-fixture-abc-other");
 	assert.equal(fixtureMayBeRemoved(matching, root, "agy-smoke-fixture-"), true);
 	assert.equal(fixtureMayBeRemoved(other, root, "agy-smoke-fixture-"), false);
+	assert.equal(fixtureMayBeRemoved(sibling, root, "agy-smoke-fixture-"), true);
+	assert.equal(fixtureMayBeRemoved(root, root, "agy-smoke-fixture-"), false);
+});
+
+test("the cleanup never removes a folder outside the temporary folder", () => {
+	const root = tmpdir();
+	const outside = join(root, "agy-smoke-fixture-abc", "..", "..", "elsewhere");
+	const wrongRoot = join(root, "agy-smoke-fixture-abc", "..", "..");
 	assert.equal(fixtureMayBeRemoved(outside, root, "agy-smoke-fixture-"), false);
+	assert.equal(fixtureMayBeRemoved(wrongRoot, root, "agy-smoke-fixture-"), false);
+});
+
+test("the cleanup never removes a folder whose name starts like the name of the smoke test", () => {
+	const root = tmpdir();
+	/* The prefix must match the whole first segment of the name. A folder
+	   whose name starts with the prefix but holds more text is a different
+	   folder, so the rule refuses it. */
+	const other = join(root, "agy-smoke-fixture-abc", "run");
+	assert.equal(fixtureMayBeRemoved(other, root, "agy-smoke-fixture-"), false);
 });
 
 test("a change of the home folder of the Antigravity CLI is a failure", () => {
@@ -90,6 +108,30 @@ test("the hash of a folder names a change of a file of that folder", () => {
 		assert.notEqual(hashOfDirectory(dir), before, "the hash of the folder did not change");
 		writeFileSync(join(dir, "one.txt"), "one", "utf8");
 		assert.equal(hashOfDirectory(dir), before, "the hash of the folder changed for the same content");
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+test("the hash of a folder names a new file of that folder", () => {
+	const dir = mkdtempSync(join(tmpdir(), "agy-smoke-hash-"));
+	try {
+		writeFileSync(join(dir, "one.txt"), "one", "utf8");
+		const before = hashOfDirectory(dir);
+		writeFileSync(join(dir, "two.txt"), "two", "utf8");
+		assert.notEqual(hashOfDirectory(dir), before, "the hash of the folder ignored the new file");
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+test("the hash of a folder names the name of a file of that folder", () => {
+	const dir = mkdtempSync(join(tmpdir(), "agy-smoke-hash-"));
+	try {
+		writeFileSync(join(dir, "one.txt"), "same", "utf8");
+		const before = hashOfDirectory(dir);
+		renameSync(join(dir, "one.txt"), join(dir, "two.txt"));
+		assert.notEqual(hashOfDirectory(dir), before, "the hash of the folder ignored the name of the file");
 	} finally {
 		rmSync(dir, { recursive: true, force: true });
 	}
@@ -196,6 +238,19 @@ test("the channel tools and the fact tool appear in the calls of the client", ()
 	assert.equal(called.includes("wezterm_worker_propose_fact"), true);
 });
 
+test("a tool that the client never called stays out of the list", () => {
+	const observations = [
+		{
+			source: "agy.pretooluse",
+			payload: { toolCall: { id: "c1", name: "mcp_weztermworker_wezterm_worker_note_to_main" } },
+		},
+	];
+	const called = channelToolCalls(observations);
+	assert.deepEqual(called, ["wezterm_worker_note_to_main"]);
+	assert.equal(called.includes("wezterm_worker_propose_fact"), false);
+	assert.equal(called.includes("wezterm_worker_notes_from_main"), false);
+});
+
 test("the id of the conversation comes from a hook of the session", () => {
 	const observations = [
 		{ source: "agy.sessionstart", payload: { conversationId: "conv-1" } },
@@ -210,6 +265,12 @@ test("the program fires no hook of the start when it resumes a conversation", ()
 	assert.equal(conversationIdOf(observations), "conv-1");
 	assert.equal(conversationRestored(observations, "conv-1"), true);
 	assert.equal(conversationRestored(observations, "conv-2"), false);
+});
+
+test("an observation of another backend names no conversation", () => {
+	const observations = [{ source: "claude.prompt.submit", payload: { conversationId: "conv-1" } }];
+	assert.equal(conversationIdOf(observations), null);
+	assert.equal(conversationRestored(observations, "conv-1"), false);
 });
 
 test("the verdict of the run fails when a step failed", () => {

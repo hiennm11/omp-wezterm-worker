@@ -102,7 +102,9 @@ export async function stepSpawnAndReport(state: SmokeState): Promise<void> {
 		);
 		return;
 	}
-	state.firstConversationId = conversationIdOf(observationsOf(sessionDirOf(state, ids.workerId)));
+	state.firstConversationId = conversationIdOf(
+		observationsOf(sessionDirOf(state, ids.workerId), ids.workerId),
+	);
 	report(
 		state,
 		"pass",
@@ -127,7 +129,7 @@ export async function stepChannelTools(state: SmokeState): Promise<void> {
 		return;
 	}
 	const sessionDir = sessionDirOf(state, workerId);
-	const observations = observationsOf(sessionDir);
+	const observations = observationsOf(sessionDir, workerId);
 	const reportCalls = toolCallsOf(observations, REPORT_TOOL);
 	const builtinCalls = toolCallsOf(observations, MCP_BUILTIN);
 	if (reportCalls.length === 0) {
@@ -376,7 +378,7 @@ export async function stepResume(state: SmokeState): Promise<void> {
 		);
 		return;
 	}
-	const observations = observationsOf(sessionDirOf(state, ids.workerId));
+	const observations = observationsOf(sessionDirOf(state, ids.workerId), ids.workerId);
 	const restored = conversationRestored(observations, conversationId);
 	if (!restored) {
 		report(

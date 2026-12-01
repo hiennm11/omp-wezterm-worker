@@ -135,7 +135,7 @@ function removeFixture(state: SmokeState): void {
 function allObservations(state: SmokeState): AgyObservation[] {
 	const found: AgyObservation[] = [];
 	for (const workerId of state.ownWorkers) {
-		found.push(...observationsOf(sessionDirOf(state, workerId)));
+		found.push(...observationsOf(sessionDirOf(state, workerId), workerId));
 	}
 	return found;
 }

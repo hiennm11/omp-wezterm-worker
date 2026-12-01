@@ -11,15 +11,17 @@
  */
 
 import { weztermPaneText } from "./agy-smoke-machine.ts";
-import { TRUSTED_CWD } from "./agy-smoke-rules.ts";
+import { conversationIdOf, conversationRestored, TRUSTED_CWD } from "./agy-smoke-rules.ts";
 import { paneStateOf, spawnIds, waitForFinalStatus, waitForStatus } from "./agy-smoke-runtime.ts";
 import {
 	delay,
+	observationsOf,
 	recordPane,
 	rememberSessionDir,
 	rememberWorker,
 	report,
 	type SmokeState,
+	sessionDirOf,
 	textOf,
 } from "./agy-smoke-shared.ts";
 import {
@@ -64,6 +66,9 @@ export async function stepWeztermSpawn(state: SmokeState): Promise<void> {
 	recordPane(state, ids.paneId);
 	rememberWorker(state, ids.workerId);
 	if (ids.sessionDir) rememberSessionDir(state, ids.workerId, ids.sessionDir);
+	state.firstWorkerId = ids.workerId;
+	const sessionDir = sessionDirOf(state, ids.workerId);
+	state.firstConversationId = conversationIdOf(observationsOf(sessionDir, ids.workerId));
 	const done = await waitForStatus(state, ids.workerId, WEZTERM_RESULT, 300_000);
 	if (!done.found) {
 		const pane = await weztermPaneText(ids.paneId);
@@ -206,6 +211,11 @@ export async function stepWeztermResume(state: SmokeState): Promise<void> {
 		report(state, "not-run", STEP_NAMES.weztermResume, "no worker of the spawn step ran");
 		return;
 	}
+	const conversationId = state.firstConversationId;
+	if (!conversationId) {
+		report(state, "not-run", STEP_NAMES.weztermResume, "the run named no conversation of the program");
+		return;
+	}
 	const ended = await waitForFinalStatus(state, workerId);
 	if (!ended.found) {
 		report(state, "fail", STEP_NAMES.weztermResume, `the worker ${workerId} did not end before the resume`);
@@ -231,6 +241,16 @@ export async function stepWeztermResume(state: SmokeState): Promise<void> {
 			"fail",
 			STEP_NAMES.weztermResume,
 			`the resumed worker produced no report: ${done.text.replace(/\n/g, " | ")}`,
+		);
+		return;
+	}
+	const observations = observationsOf(sessionDirOf(state, ids.workerId), ids.workerId);
+	if (!conversationRestored(observations, conversationId)) {
+		report(
+			state,
+			"fail",
+			STEP_NAMES.weztermResume,
+			`the hook of the resumed session named no conversation ${conversationId}`,
 		);
 		return;
 	}
