@@ -653,8 +653,10 @@ _Avoid_: Permission request, trust dialog, permission box
 The box that the Antigravity CLI shows when a shell command of a worker needs
 a permission. It holds the line "Requesting permission for:", the command, the
 question "Run this command?" and four numbered items. The extension finds the
-box in the pane and records it. The orchestrator answers the box. The
-extension never answers the box on its own.
+box in the pane and records it. The pane cuts a long command at the column of
+the pane, and it does not cut at a space. The extension joins a cut line
+with no space. The orchestrator answers the box. The extension never answers
+the box on its own.
 _Avoid_: Permission request, permission prompt, trust dialog
 
 **Waits for a permission**:
