@@ -73,6 +73,7 @@ function formatRow(r: StatusRow): string {
 		r.currentTool ? `  running   : ${r.currentTool}` : null,
 		r.result ? `  result    : ${r.result}` : null,
 		r.native ? `  native    : ${r.native}` : null,
+		r.permission ? `  permission: ${r.permission.state}: ${r.permission.command}` : null,
 		`  turns     : ${r.turnsText}${r.steers > 0 ? ` (${r.steers} steering message(s))` : ""}`,
 		r.editsText ? `  changes   : ${r.editsText}` : null,
 		`  tokens    : ${formatUsage(r.usage)}`,

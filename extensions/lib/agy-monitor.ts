@@ -11,6 +11,7 @@
  */
 
 import { type AgyCycle, readAgyCycle } from "./agy-cycle.ts";
+import { watchAgyPermissionBox } from "./agy-permission-watch.ts";
 import { agyBoundReport } from "./agy-report.ts";
 import { agyStartupBlockReason, recordAgyStartupBlock, resolveAgyStartupBlock } from "./agy-startup.ts";
 import type { CycleState } from "./cycle-state.ts";
@@ -57,6 +58,10 @@ export function agyCycleState(cycle: AgyCycle | null, now: number): CycleState {
 export function monitorAgyJob(rt: WorkerRuntime, job: Job, notify: (job: Job) => void): void {
 	rt.stopMonitor(job.id);
 	const watchPane = createPaneWatch(rt, job, notify);
+
+	/* True while the watch of the permission box reads the pane. One read
+	   runs at a time, so a slow pane does not start a second read. */
+	let permissionRead = false;
 
 	const end = (status: "completed" | "failed", error: string | null, result: string | null) => {
 		void runMonitorAction(rt, job.id, async () => {
@@ -114,6 +119,21 @@ export function monitorAgyJob(rt: WorkerRuntime, job: Job, notify: (job: Job) =>
 			resolveAgyStartupBlock(rt.openDb(), job.id, now);
 		} else {
 			recordAgyStartupBlock(rt, job.id, startupReason, now);
+		}
+
+		/* The program of this backend shows a box when a shell command of
+		   the worker needs a permission. The watch reads the pane and finds
+		   the box. The extension never sends a key into that pane, so the
+		   orchestrator answers the box. */
+		if (!permissionRead) {
+			permissionRead = true;
+			void watchAgyPermissionBox(rt, job, state, now)
+				.catch((e) => {
+					rt.errors.push(e instanceof Error ? e.message : String(e));
+				})
+				.finally(() => {
+					permissionRead = false;
+				});
 		}
 
 		/* The cycle file of the session names the cycle that runs now. The

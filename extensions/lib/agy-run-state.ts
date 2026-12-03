@@ -47,6 +47,15 @@ export interface AgyRunState {
 	 * waits at the trust dialog of the program.
 	 */
 	startNotReady: boolean;
+	/**
+	 * The command of the permission box that the pane holds, or null.
+	 *
+	 * The program shows a box when a shell command of the worker needs a
+	 * permission. The monitor reads the pane at the poll interval, so the
+	 * field holds the command of the box that the last read found. A pane
+	 * without a box sets the field to null.
+	 */
+	permissionCommand: string | null;
 	/** The time of the last observation, in epoch milliseconds. */
 	lastActivityAt: number;
 	/**
@@ -79,6 +88,7 @@ export function createAgyRunState(
 		failedCalls: new Map(),
 		sessionStarted: false,
 		startNotReady: false,
+		permissionCommand: null,
 		lastActivityAt: Date.now(),
 		record,
 	};

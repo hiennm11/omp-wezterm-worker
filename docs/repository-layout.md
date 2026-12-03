@@ -16,6 +16,9 @@ omp-wezterm-worker/
 │   │   ├── agy-run-state.ts     the state of an Antigravity CLI run
 │   │   ├── agy-ledger.ts        the execution ledger of an Antigravity CLI run
 │   │   ├── agy-startup.ts       the startup block of an Antigravity CLI worker
+│   │   ├── agy-permission.ts    the permission box of an Antigravity CLI worker
+│   │   ├── agy-permission-event.ts the notice of the permission box of an Antigravity CLI worker
+│   │   ├── agy-permission-watch.ts the watch of the permission box of an Antigravity CLI worker
 │   │   ├── agy-usage.ts         the usage of an Antigravity CLI worker
 │   │   ├── agy-monitor.ts       watching an Antigravity CLI worker
 │   │   ├── agy-conversation.ts  the conversation id of an Antigravity CLI run

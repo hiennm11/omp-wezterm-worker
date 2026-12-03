@@ -84,6 +84,13 @@ export interface HerdrFakeOptions {
 	 * accepts an instruction.
 	 */
 	startupQuestionMs?: number;
+	/**
+	 * The text that a pane read returns.
+	 *
+	 * A pane that shows a box of a shell command returns that text. The
+	 * value replaces the text of the startup question.
+	 */
+	paneText?: string;
 }
 
 /** The state of the fake. */
@@ -100,6 +107,8 @@ export interface HerdrFake {
 	started: string[][];
 	/** The answer of the fake for one call. */
 	answer: (args: string[]) => { code: number; stdout: string; stderr: string };
+	/** Change the text that a pane read returns. Null gives the default text. */
+	setPaneText: (text: string | null) => void;
 }
 
 /** The id of the next pane of the fake. */
@@ -135,6 +144,7 @@ export function herdrFake(options: HerdrFakeOptions = {}): HerdrFake {
 		prompts: [],
 		started: [],
 		answer: () => ({ code: 0, stdout: "", stderr: "" }),
+		setPaneText: () => undefined,
 	};
 	const counter = { next: options.nextPane ?? 100 };
 	for (const pane of options.panes ?? []) state.panes.add(pane.paneId);
@@ -178,6 +188,16 @@ export function herdrFake(options: HerdrFakeOptions = {}): HerdrFake {
 	 * after the delay, and then the program takes an instruction.
 	 */
 	const questionUntil = options.startupQuestionMs ? Date.now() + options.startupQuestionMs : 0;
+
+	/**
+	 * The text that a pane read returns.
+	 *
+	 * The value changes when the program of the pane shows another box.
+	 */
+	let paneText = options.paneText ?? null;
+	state.setPaneText = (text: string | null) => {
+		paneText = text;
+	};
 
 	const answer = (args: string[]): { code: number; stdout: string; stderr: string } => {
 		state.calls.push(args);
@@ -245,6 +265,9 @@ export function herdrFake(options: HerdrFakeOptions = {}): HerdrFake {
 		}
 		if (args[0] === "pane" && args[1] === "read") {
 			if (options.failPaneRead) return { code: 1, stdout: "", stderr: "the read failed" };
+			/* The text of the pane is the text of the option, when the test
+			   gave one. A pane that shows a box holds that text. */
+			if (paneText !== null) return { code: 0, stdout: paneText, stderr: "" };
 			/* The program shows its startup question until the delay ends.
 			   The question holds no composer. */
 			if (questionUntil > Date.now()) {

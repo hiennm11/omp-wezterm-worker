@@ -172,6 +172,30 @@ export function agyTaskPrompt(taskFile: string): string {
 }
 
 /**
+ * The text of the task file of a worker of this backend.
+ *
+ * The text names the path of the worktree. It says that the shell commands
+ * of the worker must run in that path. The default directory of the shell is
+ * the session directory, so a worker that knows no path runs its commands
+ * in the wrong folder.
+ *
+ * A run without a worktree keeps the text of the task alone.
+ */
+export function agyTaskText(task: string, worktreePath: string | null): string {
+	if (worktreePath === null) return task;
+	const note = [
+		"",
+		"# The folder of the work",
+		"",
+		`The worker runs in the worktree ${worktreePath}.`,
+		"Every shell command of the worker must run in that path.",
+		"The default directory of the shell is the session directory, so a command without that path runs in the wrong folder.",
+		"",
+	].join("\n");
+	return `${task.replace(/\s+$/, "")}\n${note}`;
+}
+
+/**
  * The argv of a resumed session.
  *
  * The flag `--conversation` names the conversation that the session restores.

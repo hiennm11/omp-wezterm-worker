@@ -19,6 +19,7 @@ export type EventCondition =
 	| "unresolved_launch"
 	| "unknown_outcome"
 	| "permission_request"
+	| "permission_box"
 	| "startup_blocked"
 	| "rate_limited";
 
