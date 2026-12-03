@@ -643,10 +643,19 @@ the worker reaches the owner through the real code path.
 _Avoid_: Report file, bridge log
 
 **Permission prompt of the Antigravity CLI**:
-The question that the program of a worker asks the person. The first release
-raises no event for it, because the extension cannot see the prompt. The
-extension never answers the prompt.
-_Avoid_: Permission request, trust dialog
+A question that the program of a worker asks the person. The question asks
+about a call that is not a shell command. The box of a shell command is the
+permission box. The first release creates no event for a prompt that the
+extension cannot see. The extension never answers a prompt.
+_Avoid_: Permission request, trust dialog, permission box
+
+**Permission box**:
+The box that the Antigravity CLI shows when a shell command of a worker needs
+a permission. It holds the line "Requesting permission for:", the command, the
+question "Run this command?" and four numbered items. The extension finds the
+box in the pane and records it. The orchestrator answers the box. The
+extension never answers the box on its own.
+_Avoid_: Permission request, permission prompt, trust dialog
 
 **Row of the ledger of the Antigravity CLI**:
 One call of a worker of the Antigravity CLI. The `PreToolUse` hook opens the
