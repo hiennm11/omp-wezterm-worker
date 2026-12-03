@@ -8,6 +8,7 @@
  * implemented is history too. Neither run looks like a run of OMP.
  */
 
+import { type PermissionState, permissionStateOf } from "./agy-permission.ts";
 import { agyUsageReport } from "./agy-usage.ts";
 import {
 	backendLabel,
@@ -70,6 +71,8 @@ export interface StatusRow {
 	result: string | null;
 	/** The native state of the run, for a native worker. */
 	native: string | null;
+	/** The permission that the worker waits for, or null when it waits for none. */
+	permission: PermissionState | null;
 	/** The reason that the completion of the run cannot be accepted. */
 	blocked: string | null;
 	supervision: string | null;
@@ -157,6 +160,7 @@ export function statusRow(
 		error: removed ? REMOVED_BACKEND_REFUSAL : unimplemented ? unimplementedRunRefusal(j) : j.error,
 		result: j.result,
 		native: removed ? null : nativeSummary(rt, j),
+		permission: removed ? null : permissionStateOf(rt.agyStates.get(j.id)),
 		blocked: removed ? null : completionBlocker(rt, j),
 		supervision,
 		notes: noteCounts(j),

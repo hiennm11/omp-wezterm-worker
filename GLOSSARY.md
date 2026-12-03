@@ -657,6 +657,12 @@ box in the pane and records it. The orchestrator answers the box. The
 extension never answers the box on its own.
 _Avoid_: Permission request, permission prompt, trust dialog
 
+**Waits for a permission**:
+The state of a worker whose pane holds a permission box. The status of such
+a worker names the state and the command of the box. The state ends when the
+box is gone.
+_Avoid_: Permission box, permission request, startup block
+
 **Row of the ledger of the Antigravity CLI**:
 One call of a worker of the Antigravity CLI. The `PreToolUse` hook opens the
 row. The `PostToolUse` hook settles the row of the same call. A

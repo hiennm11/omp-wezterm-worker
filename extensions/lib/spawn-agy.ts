@@ -31,6 +31,7 @@ import {
 	agyArgv,
 	agyParameterRefusal,
 	agyTaskPrompt,
+	agyTaskText,
 	checkAgy,
 	commandProcessorRefusal,
 	panePathWith,
@@ -172,10 +173,7 @@ export async function spawnAgyWorker(rt: WorkerRuntime, params: AgySpawnParams):
 	let taskFile: string | null = null;
 	try {
 		contractFile = writeNativeContract(job.sessionDir, params.facts ?? null);
-		if (job.task) {
-			taskFile = `${job.sessionDir}/${AGY_TASK_FILE}`;
-			writeFileSync(taskFile, job.task, "utf8");
-		}
+		if (job.task) taskFile = `${job.sessionDir}/${AGY_TASK_FILE}`;
 	} catch (e) {
 		await finalizeJob(rt, job, "failed", e instanceof Error ? e.message : String(e), null);
 		return job;
@@ -235,6 +233,22 @@ export async function spawnAgyWorker(rt: WorkerRuntime, params: AgySpawnParams):
 		}
 	}
 	setGroupWorktree(db, groupId, job.worktreePath, job.worktreeOrigin, job.worktreeBranch, Date.now());
+
+	/* The task file names the worktree. The write comes after the worktree
+	   exists, so the text holds the path of that worktree. A worker that
+	   knows no path runs its shell commands in the session directory, and
+	   the program asks for a permission for each of them. */
+	if (taskFile !== null) {
+		try {
+			writeFileSync(taskFile, agyTaskText(job.task, job.worktreePath), "utf8");
+		} catch (e) {
+			await finalizeJob(rt, job, "failed", e instanceof Error ? e.message : String(e), null);
+			await bridge.close();
+			rt.bridges.delete(jobId);
+			rt.agyStates.delete(jobId);
+			return job;
+		}
+	}
 
 	markIssued(db, attemptId, Date.now());
 	/* The prompt names the task file. The launch sends it after the start on

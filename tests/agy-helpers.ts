@@ -81,6 +81,10 @@ export interface AgyFixture {
 	dir: string;
 	/** Close a pane of the fake of Herdr. */
 	closePane: (paneId: string) => Promise<void>;
+	/** Change the text that a pane read of Herdr returns. */
+	setPaneText: (text: string | null) => void;
+	/** Every call that Herdr received. */
+	herdrCalls: () => string[][];
 	/** Remove the files of the test. */
 	cleanup: () => Promise<void>;
 }
@@ -195,6 +199,8 @@ export function agyFixture(dir?: string, options: AgyFixtureOptions = {}): AgyFi
 		closePane: async (paneId: string) => {
 			await rt.herdr(["pane", "close", paneId]);
 		},
+		setPaneText: (text: string | null) => fake.setPaneText(text),
+		herdrCalls: () => fake.calls.map((call) => [...call]),
 		cleanup: async () => {
 			/* The fake of the program ends with the test. Its MCP server
 			   ends with it too, so no process of the test stays alive. */
