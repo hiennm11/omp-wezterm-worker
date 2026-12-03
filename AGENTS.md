@@ -70,6 +70,7 @@ These rules add to the global rules in `~/.agents/AGENTS.md`. The tests in
 - `package.json` has `eol=crlf`. After an edit, run `git add --renormalize package.json` and `npx biome format --write package.json`.
 - Read a file before an edit and copy its tag. Never invent a tag.
 - OMP reads the configuration once at start. A change of code or configuration needs a restart of OMP.
+- About 20 unit tests fail on a clean `master` when they run outside Herdr and outside WezTerm. The error says "this process runs outside both" and names `HERDR_ENV`. Do not call these failures a defect of the code. Run `npm run check` inside a Herdr session. Or set `HERDR_ENV=1` and `HERDR_SOCKET_PATH` of a throwaway Herdr session. A count of failures from a run outside Herdr is not evidence.
 
 ## Git
 
