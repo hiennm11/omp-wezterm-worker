@@ -17,6 +17,14 @@ export const PERMISSION_BOX_HEADER = "Requesting permission for:";
 /** The question that the box holds after the command. */
 export const PERMISSION_BOX_QUESTION = "Run this command?";
 
+/**
+ * The indent that the program puts before the command of the box.
+ *
+ * The pane cuts a long command at the column of the pane. The rest of the
+ * cut command starts at column 0, so the indent tells the two apart.
+ */
+export const COMMAND_INDENT = "   ";
+
 /** The state of a worker that waits for a permission. */
 export const PERMISSION_WAIT_STATE = "waits for a permission";
 
@@ -24,9 +32,15 @@ export const PERMISSION_WAIT_STATE = "waits for a permission";
  * The command of the box in a pane, or null when the pane holds no box.
  *
  * The function needs the line "Requesting permission for:" and the question
- * "Run this command?". The lines between them hold the command. The command
- * is joined and trimmed, so a command that the pane wrapped becomes one
- * command.
+ * "Run this command?". The lines between them hold the command.
+ *
+ * The pane cuts a long command at the column of the pane. It does not cut at
+ * a space, so a cut line continues the word before it. The first line of
+ * the command starts with three spaces. A continuation line starts at
+ * column 0. The function joins a continuation line with no space, so the
+ * word before the cut stays one word. A line that starts with the three
+ * spaces starts a new part of the command, so the function joins it with a
+ * space.
  *
  * A pane without both lines holds no box, so the function returns null.
  */
@@ -38,12 +52,33 @@ export function permissionBoxCommand(paneText: string): string | null {
 		(line, index) => index > header && line.trim() === PERMISSION_BOX_QUESTION,
 	);
 	if (question < 0) return null;
-	const command = lines
-		.slice(header + 1, question)
-		.map((line) => line.trim())
-		.filter((line) => line.length > 0)
-		.join(" ");
+	const command = joinCommandLines(lines.slice(header + 1, question));
 	return command.length > 0 ? command : null;
+}
+
+/**
+ * The command of the lines of a box.
+ *
+ * The first line of the command starts with the three spaces of the program.
+ * Every other line that starts with the three spaces starts a new part of
+ * the command, so it follows a space. A line that starts at column 0 is the
+ * rest of a command that the pane cut, so it follows the line before it
+ * with no space.
+ */
+function joinCommandLines(lines: readonly string[]): string {
+	let command = "";
+	let started = false;
+	for (const line of lines) {
+		if (line.trim().length === 0) continue;
+		if (!started) {
+			command = line.trim();
+			started = true;
+			continue;
+		}
+		if (line.startsWith(COMMAND_INDENT)) command += ` ${line.trim()}`;
+		else command += line.trim();
+	}
+	return command;
 }
 
 /**

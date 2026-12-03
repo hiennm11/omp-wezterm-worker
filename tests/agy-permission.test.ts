@@ -38,15 +38,23 @@ const BOX = [
 	"  4. No, cancel",
 ].join("\n");
 
-/** The text of a pane whose box holds a command that the pane wrapped. */
-const WRAPPED_BOX = [
+/** The text of a pane whose box holds a command that the pane cut. */
+const CUT_BOX = [
 	"Requesting permission for:",
-	"   git -C C:/worktrees/wz-1 log --oneline",
-	"   -1",
+	"   git -C C:/Users/Admin/.omp/agent/wezterm-workers/worktrees/wz-mx6yq968-3 log --o",
+	"neline -1",
 	"",
 	"Run this command?",
-	"> 1. Yes, run command",
 ].join("\n");
+
+/** The command that the cut box holds. */
+const CUT_COMMAND =
+	"git -C C:/Users/Admin/.omp/agent/wezterm-workers/worktrees/wz-mx6yq968-3 log --oneline -1";
+
+/** The text of a pane whose box holds a command with a space inside it. */
+const SPACE_BOX = ["Requesting permission for:", "   git log --oneline -1", "", "Run this command?"].join(
+	"\n",
+);
 
 /** The text of a pane that holds a box for another command. */
 const OTHER_BOX = [
@@ -64,8 +72,12 @@ test("the text of a box gives the command of the box", () => {
 	assert.equal(permissionBoxCommand(BOX), "git log --oneline -1");
 });
 
-test("a box that holds a wrapped command gives one command", () => {
-	assert.equal(permissionBoxCommand(WRAPPED_BOX), "git -C C:/worktrees/wz-1 log --oneline -1");
+test("a box that holds a command that the pane cut at the column gives the whole command", () => {
+	assert.equal(permissionBoxCommand(CUT_BOX), CUT_COMMAND);
+});
+
+test("a box that holds a command with a space inside it keeps that space", () => {
+	assert.equal(permissionBoxCommand(SPACE_BOX), "git log --oneline -1");
 });
 
 test("a pane without the box gives no command", () => {
@@ -117,6 +129,29 @@ test("the monitor finds the box of a worker and tells the owner once", async () 
 		fixture.tick();
 		await flush();
 		assert.equal(pendingEvents(fixture.rt.openDb()).length, 1, "the box sent a second notice");
+	} finally {
+		await fixture.cleanup();
+	}
+});
+
+test("the monitor names the whole command of a box that the pane cut", async () => {
+	const fixture = agyFixture(undefined, { paneText: CUT_BOX });
+	try {
+		const job = await spawnAgyWorker(fixture.rt, { jobId: "wz-agy-cut", task: TASK, cwd: fixture.dir });
+		monitorAgyJob(fixture.rt, job, () => undefined);
+		fixture.tick();
+		await flush();
+
+		const events = pendingEvents(fixture.rt.openDb());
+		assert.equal(events.length, 1, "the cut box raised no notice");
+		assert.equal(
+			JSON.parse(events[0].payload ?? "{}").command,
+			CUT_COMMAND,
+			"the notice holds a command that the pane cut",
+		);
+
+		const row = statusRow(job, Date.now(), usageReport(null, "no transcript"), fixture.rt, null);
+		assert.equal(row.permission?.command, CUT_COMMAND, "the status holds a command that the pane cut");
 	} finally {
 		await fixture.cleanup();
 	}
