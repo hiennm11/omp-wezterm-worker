@@ -1,0 +1,209 @@
+# Usage
+
+This file holds the parameters of a spawn and the tasks of a worker.
+
+```
+Use the wezterm_spawn_worker tool with:
+  task: "Read src/parser.ts and list every exported function"
+  cwd: "C:\\work\\myrepo"
+  label: "parser-survey"
+  tools: ["read","grep","glob"]
+Then keep working; the result arrives on its own.
+```
+
+## Parameters
+
+| Name | Type | Notes |
+|---|---|---|
+| `task` | string | Required. Self-contained instructions. The worker sees **only** this text. |
+| `cwd` | string | Absolute path. Defaults to the calling session's cwd. |
+| `label` | string | Human label; shown in the pane tab title. |
+| `backend` | `"omp"` \| `"claude"` \| `"agy"` | The CLI that runs the worker. Defaults to `omp`. The extension never falls back to another backend. |
+| `model` | string | Optional model selector, e.g. `omniroute/minimax/MiniMax-M3.1-Flash`. Omit for omp's default. The role aliases `smol`, `task` and `slow` select a model. These aliases apply to an OMP worker only. A Claude Code worker receives the value unchanged. |
+| `tools` | string[] | Optional tool list, e.g. `["read","grep","glob"]`. Omit for the default set. An OMP worker only. A Claude Code worker and an `agy` worker refuse it. |
+| `thinking` | string | Optional thinking level of OMP: `off`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` or `auto`. Omit for the default level of OMP. An OMP worker only. An `agy` worker takes it as the flag `--effort` of the program, which accepts only `low`, `medium`, `high`, `xhigh` and `max`. A spawn parameter wins over the config file. |
+| `advisor` | boolean | Optional. Set `true` to run the worker with the advisor runtime of OMP. The advisor reviews each turn of the worker and injects notes. An OMP worker only. A Claude Code worker and an `agy` worker refuse it. The default is off. |
+| `placement` | `"tab"` \| `"split"` | `tab` opens a new tab in the workspace of the main session and is the default; `split` splits the pane of the main session. |
+| `isolated` | boolean | Run in a dedicated `git worktree` so parallel workers never edit the same checkout. |
+| `timeoutMs` | number | Deadline for this worker. Omit it: the configured `timeoutMs` applies. `0` means **no deadline**. A value here replaces the configured value for this worker only. |
+| `closePaneOnFinish` | boolean | Close the worker's pane when it finishes. Defaults to the config value (`true`). Set `false` to leave the pane open for inspection. |
+| `facts` | string[] | Optional keys of the promoted facts that the worker receives. The spawn writes their texts into the snapshot of the worker. The spawn refuses the whole call when a key does not exist, when a key is retracted, or when the texts hold more than 16000 characters. |
+
+## Spawn presets
+
+Put named presets in `wezterm-worker.json` under `presets`:
+
+```json
+{
+  "presets": {
+    "scout": { "model": "<your-model-id>", "tools": ["read", "grep", "glob"] },
+    "plan": { "model": "<your-model-id>", "thinking": "high" },
+    "task": { "model": "<your-model-id>", "isolated": true }
+  }
+}
+```
+
+The spawn call parameter wins over the preset. The preset wins over the global configuration. The global configuration wins over the default.
+A preset accepts the field `advisor`. Set it to `true` to give every worker of the preset the advisor runtime of OMP.
+An OMP worker with a non-empty restricted tool list always gets `wezterm_worker_report`, `wezterm_worker_note_to_main` and `wezterm_worker_notes_from_main` when the list omits them. A resume applies the same rule.
+
+## The Claude Code backend
+
+A spawn that names `backend: "claude"` runs a real interactive Claude Code
+session in the pane. The session loads a session-scoped mod that carries the
+report tool and the command bridge.
+
+| Rule | Behavior |
+|---|---|
+| The pane runtime | The backend starts on Herdr and on WezTerm. The pane calls of the Claude session go through the runtime of the job. |
+| The reporting contract | The launch writes the contract into the session directory and passes the path with `--append-system-prompt-file`. The text never reaches the argv of the pane, because Herdr refuses an argument with a line break. |
+| The configuration of the user | The session keeps the settings, the credentials, the MCP servers and the permission rules of the user. The extension never changes a global setting. |
+| The model | An omitted model uses the default of Claude Code. A named model is passed through unchanged. |
+| The tool list | A spawn with `tools` and a native backend is refused before the launch. |
+| The thinking level | A spawn with `thinking` and a native backend is refused before the launch. A native worker uses the thinking level of its own CLI. |
+| The advisor | A spawn with `advisor: true` and a native backend is refused before the launch. A native worker has no advisor runtime of OMP. |
+| The deadline | A native worker takes the `timeoutMs` and the `closePaneOnFinish` of its spawn, the same way an OMP worker does. |
+| The report | The mod binds the report to the run id and to the native turn id. It saves each report before it posts to the bridge. A report of an earlier turn cannot finish newer work. |
+| The steering | A steering instruction goes through the bridge. The native session queues it, and a running tool is not interrupted. |
+| The permission | A permission request raises an event for the owner. The person answers it in the pane. A steering instruction is refused while the request is open. |
+
+| The events | The status tool lists the events that wait for the owner. The owner acknowledges each one with its event id. The conditions are `result`, `needs_input`, `missing_report`, `thinking_stall`, `idle_after_working`, `execution_loss`, `unresolved_launch`, `unknown_outcome`, `permission_request`, `startup_blocked` and `rate_limited`. OMP raises `thinking_stall` after 600 seconds without a transcript entry. |
+| The startup | A Claude worker in a new repository raises `startup_blocked`, because the session waits at the trust dialog of Claude Code. The person accepts the dialog in the pane. |
+| The rate limit | A Claude worker that hits the usage limit of its account raises `rate_limited`. The run stays `running`. The status names the time of the reset. The owner cancels the worker or the owner waits. |
+| The mod validation | The extension refuses a Claude spawn when the installed Claude Code rejects the session mod or cannot validate it. This check adds about 1.5 seconds. |
+| The usage | The native CLI reports the usage of a turn when the turn ends. A run waits for the end of its turn, so the measured counts survive the end of the run. The usage of a request adds the native workers to the OMP ones. |
+| The activity | A native worker writes no OMP transcript. Its activity comes from the native observations, so the idle deadline never stops a worker that is still working. |
+| The resume | A resume reuses the native session id. The worker comes back with its history and a new run id. |
+| The stop | The stop closes the pane of the worker only, and it confirms that the pane is gone. |
+
+The next owner reads the saved Claude report when it restores a released run.
+The report remains bound to its original run.
+
+## The Antigravity CLI backend
+
+The rules of the third backend are in [backends.md](backends.md).
+
+## The removed Codex backend
+
+The Codex backend was removed. A spawn that names `backend: "codex"` is
+refused, and the reply names the known backends. A run that the database
+still holds with the backend `codex` loads as history, and every tool that
+gets it replies that the Codex backend was removed. See
+[ADR 0026](adr/0026-the-codex-backend-is-removed.md).
+
+## Long tasks
+
+A worker runs for as long as it needs, until its deadline. The deadline is a
+**total** limit, not a per-poll limit. The extension never stops a worker that
+keeps making progress in the middle of a task.
+
+- `timeoutMs: 0` on the spawn call removes the deadline entirely.
+- The configured default is 30 minutes (`timeoutMs` in the config file).
+- Do not set `timeoutMs` on a spawn call for a normal task. The configured value applies.
+- `idleTimeoutMs` (config file, default `0` = disabled) is a separate safety
+  net: it fails a worker that produced no transcript activity for that long.
+  A worker that thinks or waits for a slow tool still writes to its
+  transcript, so this only fires on a genuinely stuck worker.
+
+The main agent never blocks on a worker. It can keep working for hours while
+the worker runs. The main session receives the result when the worker finishes.
+
+Each completed or failed worker result has one actionable result event. A completed result delivery includes this line before `This request so far`:
+
+```text
+Event id: <id>. Acknowledge it with wezterm_worker_ack after you read the result.
+```
+
+The delivery wakes the main session. The result event itself is silent. Call `wezterm_worker_ack` with the event id after you read the result. Cleanup refuses while the event remains unhandled, so reading the result alone does not release the transcript or worktree.
+
+## Expiring stale events
+
+The owner closes no-action events after the event reaches the configured age. The expiry clock starts at the later of event creation and run end. The default limit is 24 hours. Set `eventExpiryMs` in the config file to change the limit. Set it to `0` to disable expiry. Only the current owner closes events when it loads the task. Results and events that need a decision stay pending. The system records `expired`, not `accepted`, and it does not delete the event.
+
+## Steering a running worker
+
+`wezterm_worker_steer` sends text into a running worker's composer and
+submits it. The worker sees the same text as if the user typed it:
+
+```
+wezterm_worker_steer(workerId: "wz-...", message: "Stop surveying and focus on the parser only")
+```
+
+The worker receives it as a follow-up user message and continues from its
+current state. Steering does not cancel the worker. It does not remove the
+result. The main session still receives the final answer automatically.
+
+The tool reports that fact when you steer a worker that finished already.
+The tool does not send text into a dead pane.
+
+**A steer call sends the instruction once.** The tool writes the text into
+the pane and then reads the worker's transcript. The tool reports a
+confirmed delivery only when the transcript records the requested text.
+Any other growth of the transcript is not a confirmation. The tool reports a
+delivery that the transcript does not confirm as unconfirmed. The tool never
+sends the instruction a second time. A second copy of the same
+instruction would reach the worker as a second instruction.
+
+Implementation note: `herdr agent prompt` sends the text and the Enter key
+in one call, so steering needs no key handling. A steering message that arrives
+while the worker runs a turn waits in the queue of the worker. It does not
+interrupt the turn.
+
+## Watching a worker
+
+`wezterm_worker_status` reports, for each worker:
+
+| Field | Meaning |
+|---|---|
+| `elapsed` | Wall-clock time since the worker started, plus the deadline it will hit. |
+| `idle` | Time since the worker last wrote to its transcript. A worker that is thinking or waiting on a slow tool still writes, so a growing `idle` means it is stuck. |
+| `running` | The tool the worker is inside right now, when there is one. |
+| `turns` | How many assistant turns the worker has taken. |
+| `changes` | How many tool calls of the worker changed a file. The line counts the calls of `edit`, `write` and `ast_edit`. It does not count a file that the worker writes with the `bash` tool, so a worker that changes files only with `bash` shows `0 edit call(s)`. Read the `git status` of the worker for the real change. Only an OMP worker shows the line. A worker whose transcript cannot be read shows no line. |
+| `steers` | How many steering messages this worker took. An OMP worker counts only the instructions that its transcript confirmed. |
+| `tokens` | The tokens this worker used, summed from every transcript under its session folder. A value the transcript does not hold is `unknown`, never an estimate. When the worker ran with an advisor, the line ends its group with `advisor N`. That count is part of the total. It comes from the file `__advisor*.jsonl`. |
+| `stop` | Shown only while a stop waits for confirmation: why the pane is not confirmed gone. Call `wezterm_worker_cancel` again to retry. |
+
+The status tool also reports the usage of the current request. That total
+covers the workers only. The tool does not count the main session.
+
+A list without a worker id shows three groups. The first group holds every
+active worker. The second group holds every worker with an event that waits
+for you. The third group holds the 10 newest workers that ended. Each group
+keeps the newest worker first. The other workers stay hidden, and the reply
+names their count. A call with a worker id shows that one worker, even when
+the worker is old.
+
+`wezterm_worker_peek` shows the last lines rendered in the worker's pane. It
+is a debug aid for a worker that looks stuck. The transcript remains the only
+source of truth for the result.
+
+The monitor reads the pane list for every active worker that has a pane id.
+The pane list must confirm that the pane is gone. Then the monitor settles the
+worker and frees its capacity slot. An unreadable pane list does not settle the
+worker.
+
+The status tool adds a supervision line to the row of an active worker. The
+line `NOT SUPERVISED` means that this process owns the task and no monitor
+watches it. The line `read-only here` means that another session or another
+process holds the ownership row. That owner can be alive or gone, because the
+process table cannot see the sessions of the other processes. A closed
+session can leave a live process behind. Close that process, or restart OMP,
+to free the task.
+
+The line `read-only here` also names the answer of the lease of the session
+and the process that owns the task. The answer is `true`, `false` or `null`.
+The answer does not prove that the old owner is alive, because the new process
+holds the lease itself after its first write to the session.
+
+## A restart of OMP
+
+A session that closes gives back the tasks that it still supervises. The
+ownership rows of its running workers move to the released phase, and the
+worker keeps running. The next process of the same session takes the task
+over through the released row and delivers the result of the worker. The
+result of a worker that ended before the close is never delivered twice.
+
+A closing session waits at most 1000 ms for the external actions that already
+started. The names of the actions that did not settle reach the log. See
+[ADR 0019](adr/0019-a-closing-session-releases-its-running-tasks.md).

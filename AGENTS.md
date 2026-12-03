@@ -83,7 +83,7 @@ These rules add to the global rules in `~/.agents/AGENTS.md`. The tests in
 
 - Keep each document that an agent reads at a score of 80 or more. Run `npm run ste100`.
 - Add a new agent document to `CHECKED_DOCUMENTS` in `tooling/ste100-docs.ts`.
-- Update the layout in `README.md` when you add or move a module.
+- Update the layout in `docs/repository-layout.md` when you add or move a module.
 
 ## Before you report done
 

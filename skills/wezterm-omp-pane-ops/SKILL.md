@@ -307,9 +307,10 @@ It registers sixteen tools for the main session: `wezterm_spawn_worker`,
 `wezterm_worker_note_to_worker`, `wezterm_worker_notes_from_worker` and
 `wezterm_worker_facts`.
 
-**The extension's README is the source of truth for its tools and parameters.**
-Read it. Do not recall them. What belongs here is only the operating
-knowledge the README cannot state:
+**The extension's documents are the source of truth for its tools and
+parameters.** The parameters are in `docs/usage.md` and the tools are in the
+"Tools" section of `README.md`. Read them. Do not recall them. What belongs
+here is only the operating knowledge the documents cannot state:
 
 - The extension starts a real interactive CLI in a pane. The default backend
   is OMP. Set `backend: "claude"` for Claude Code. Set `backend: "agy"` for
@@ -343,7 +344,7 @@ Task text instructs the worker. It does not add CLI flags and it does not run
 a shell command at launch.
 
 The spawn tool has no arbitrary command, custom settings, or extra plugin option.
-For the supported parameters, read the README.
+For the supported parameters, read `docs/usage.md`.
 Omit `tools` for a Claude worker. The tool refuses an OMP tool list for a native backend.
 The worker keeps the user's permission rules. A person answers a permission request in the pane.
 
