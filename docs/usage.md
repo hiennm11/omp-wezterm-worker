@@ -196,6 +196,18 @@ and the process that owns the task. The answer is `true`, `false` or `null`.
 The answer does not prove that the old owner is alive, because the new process
 holds the lease itself after its first write to the session.
 
+## Cancelling a worker without a runtime
+
+A run kept from before [ADR 0027](adr/0027-two-pane-runtimes.md) has no `runtime` field. The extension cannot read or close its pane, and it never guesses Herdr.
+
+`wezterm_worker_cancel` refuses such a run when `evidenceNote` is absent. Pass `evidenceNote` to record an owner attestation that the worker stopped:
+
+```
+wezterm_worker_cancel(workerId: "wz-...", evidenceNote: "Checked processes; no process holds the session directory.")
+```
+
+The run ends as `cancelled`, keeps the note in its error reason, and marks the stop as unconfirmed. The monitor stops retrying the run. The extension closes no pane and keeps the worktree and branch on disk. A run with a known runtime ignores `evidenceNote` and keeps the rule of [ADR 0006](adr/0006-stopped-means-confirmed.md). See [ADR 0042](adr/0042-cancel-a-run-without-a-runtime-with-owner-attestation.md).
+
 ## A restart of OMP
 
 A session that closes gives back the tasks that it still supervises. The

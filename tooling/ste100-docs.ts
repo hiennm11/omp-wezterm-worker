@@ -73,6 +73,7 @@ export const CHECKED_DOCUMENTS = [
 	"docs/adr/0039-the-extension-trusts-the-folder-it-creates-for-an-agy-worker.md",
 	"docs/adr/0040-a-launch-waits-for-a-program-that-accepts-an-instruction.md",
 	"docs/adr/0041-the-orchestrator-answers-the-permission-box-of-an-agy-worker.md",
+	"docs/adr/0042-cancel-a-run-without-a-runtime-with-owner-attestation.md",
 	"docs/plans/recoverable-omp-supervision.md",
 	"docs/plans/worker-eval-v0.1.md",
 ];
