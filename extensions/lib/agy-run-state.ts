@@ -30,6 +30,12 @@ export interface AgyRunState {
 	conversationId: string | null;
 	/** The calls that started and did not settle, by the id of the call. */
 	openCalls: Map<string, string>;
+	/** Opening order of each open call, used to detect superseded orphan calls (ADR 0043). */
+	openCallSeq: Map<string, number>;
+	/** Next sequence number assigned to a foreground call. */
+	nextCallSeq: number;
+	/** Highest sequence number of a foreground call that settled. */
+	lastSettledSeq: number;
 	/** True while a background task of the program still runs. */
 	backgroundRunning: boolean;
 	/** The calls that settled, by the id of the call. */
@@ -83,6 +89,9 @@ export function createAgyRunState(
 		runId,
 		conversationId: null,
 		openCalls: new Map(),
+		openCallSeq: new Map(),
+		nextCallSeq: 0,
+		lastSettledSeq: 0,
 		backgroundRunning: false,
 		settledCalls: new Map(),
 		failedCalls: new Map(),
@@ -136,7 +145,7 @@ export function applyAgyObservation(state: AgyRunState, observation: BridgeObser
 		   report tool under the name of its MCP server, so the test matches
 		   the end of the name. */
 		if (((call.name as string) ?? "").endsWith(REPORT_TOOL)) return false;
-		state.openCalls.set(callId, (call.name as string) ?? "unknown");
+		trackAgyOpenCall(state, callId, (call.name as string) ?? "unknown");
 		return true;
 	}
 	if (event === "PostToolUse") {
@@ -145,7 +154,12 @@ export function applyAgyObservation(state: AgyRunState, observation: BridgeObser
 		/* A settlement without the id of a call names no row. The row
 		   stays open, because the supervisor cannot link it. */
 		if (!callId) return false;
+		const seq = state.openCallSeq.get(callId);
 		state.openCalls.delete(callId);
+		state.openCallSeq.delete(callId);
+		if (seq !== undefined && seq > state.lastSettledSeq) {
+			state.lastSettledSeq = seq;
+		}
 		const error = payload.error;
 		if (typeof error === "string" && error.length > 0) {
 			state.failedCalls.set(callId, error);
@@ -174,19 +188,32 @@ export function applyAgyObservation(state: AgyRunState, observation: BridgeObser
 	return false;
 }
 
+/** Record an open foreground call with a monotonic order for ADR 0043 supersession. */
+export function trackAgyOpenCall(state: AgyRunState, callId: string, toolName: string): void {
+	state.openCalls.set(callId, toolName);
+	if (!state.openCallSeq.has(callId)) {
+		state.nextCallSeq += 1;
+		state.openCallSeq.set(callId, state.nextCallSeq);
+	}
+}
+
 /**
  * The reason that a run cannot finish, or null when it can finish.
  *
- * An open call blocks the run, because the work still runs. A background
- * task blocks the run too, because the task still runs.
- *
- * The rows of the ledger live in the database, and the database holds the
- * rows. The state holds the calls that no observation settled, so it names
- * the blocker before the database reads its rows.
+ * A foreground call that a later settled foreground call superseded does not
+ * block (ADR 0043). A trailing open call and a running background task still
+ * block the run.
  */
 export function agyCompletionBlocker(state: AgyRunState): string | null {
-	if (state.openCalls.size > 0) {
-		return `${state.openCalls.size} call(s) have not settled.`;
+	let blockingCalls = 0;
+	for (const callId of state.openCalls.keys()) {
+		const seq = state.openCallSeq.get(callId);
+		if (seq === undefined || seq >= state.lastSettledSeq) {
+			blockingCalls += 1;
+		}
+	}
+	if (blockingCalls > 0) {
+		return `${blockingCalls} call(s) have not settled.`;
 	}
 	if (state.backgroundRunning) {
 		return "A background task of the program still runs.";

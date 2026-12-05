@@ -83,6 +83,12 @@ The report remains bound to its original run.
 
 The rules of the third backend are in [backends.md](backends.md).
 
+When an Antigravity CLI worker reports `completed` for the current cycle, an
+orphan foreground row (`agy.pretooluse`) does not block completion if a later
+settled foreground call of the same run supersedes it. An unsettled background
+row (`agy.stop`) and a foreground row with no later settled call still block
+completion. See [ADR 0043](adr/0043-superseded-orphan-foreground-row-does-not-block-agy-completion.md).
+
 ## The removed Codex backend
 
 The Codex backend was removed. A spawn that names `backend: "codex"` is

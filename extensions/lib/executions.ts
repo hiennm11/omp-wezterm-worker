@@ -226,7 +226,7 @@ export function executionsOfRun(db: LifecycleDb, runId: string): ExecutionRecord
 	const rows = db.handle
 		.prepare(
 			`SELECT id, run_id, kind, tool_name, call_id, job_id, start_evidence, observation, settlement_evidence, state, created_at, updated_at
-			 FROM executions WHERE run_id = ? ORDER BY created_at`,
+			 FROM executions WHERE run_id = ? ORDER BY created_at, rowid`,
 		)
 		.all(runId) as Record<string, unknown>[];
 	return rows.map(toRecord);

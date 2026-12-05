@@ -74,6 +74,7 @@ export const CHECKED_DOCUMENTS = [
 	"docs/adr/0040-a-launch-waits-for-a-program-that-accepts-an-instruction.md",
 	"docs/adr/0041-the-orchestrator-answers-the-permission-box-of-an-agy-worker.md",
 	"docs/adr/0042-cancel-a-run-without-a-runtime-with-owner-attestation.md",
+	"docs/adr/0043-superseded-orphan-foreground-row-does-not-block-agy-completion.md",
 	"docs/plans/recoverable-omp-supervision.md",
 	"docs/plans/worker-eval-v0.1.md",
 ];

@@ -12,7 +12,8 @@
  * A later `Stop` hook with the value true settles the row of that task.
  *
  * A row that the supervisor cannot link stays open, and an open row blocks a
- * completion report.
+ * completion report, except an orphan foreground row (`agy.pretooluse`) that a
+ * later settled foreground call of the same run supersedes (ADR 0043).
  *
  * The ledger of the run lives in the database, so the rows survive a restart
  * of the owner.
@@ -20,7 +21,13 @@
 
 import type { BridgeObservation } from "./claude-bridge.ts";
 import type { LifecycleDb } from "./db.ts";
-import { findByJobId, openExecution, settleByCallId, settleByJobId } from "./executions.ts";
+import {
+	type ExecutionRecord,
+	findByJobId,
+	openExecution,
+	settleByCallId,
+	settleByJobId,
+} from "./executions.ts";
 import type { WorkerRuntime } from "./runtime.ts";
 
 /** The name of the report tool. The report file is its own evidence. */
@@ -135,4 +142,33 @@ function recordBackgroundRow(
 	}
 	if (payload.fullyIdle !== true) return;
 	settleByJobId(db, runId, BACKGROUND_JOB_ID, BACKGROUND_SETTLED, now);
+}
+
+/**
+ * The rows of a run that still block a completion report.
+ *
+ * A settled row never blocks. An Antigravity CLI foreground row
+ * (`agy.pretooluse`) that a later settled foreground call of the same run
+ * supersedes does not block (ADR 0043). Background rows (`agy.stop`) and a
+ * trailing foreground row with no later settled call still block.
+ */
+export function blockingExecutions(rows: ExecutionRecord[]): ExecutionRecord[] {
+	let lastSettledIndex = -1;
+	let maxSettledCreatedAt = -Infinity;
+	for (let index = 0; index < rows.length; index += 1) {
+		const row = rows[index];
+		if (row.state === "settled" && row.kind === "tool") {
+			if (row.createdAt >= maxSettledCreatedAt) {
+				maxSettledCreatedAt = row.createdAt;
+				lastSettledIndex = index;
+			}
+		}
+	}
+	return rows.filter((row, index) => {
+		if (row.state === "settled") return false;
+		if (row.kind !== "tool" || row.startEvidence !== OPENED) return true;
+		if (row.createdAt < maxSettledCreatedAt) return false;
+		if (row.createdAt === maxSettledCreatedAt && index < lastSettledIndex) return false;
+		return true;
+	});
 }

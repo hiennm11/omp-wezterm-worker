@@ -9,11 +9,11 @@
  * new owner reads them, so the report of the worker is not lost.
  */
 
-import { agyLedgerWriter } from "./agy-ledger.ts";
-import { applyAgyObservation, createAgyRunState } from "./agy-run-state.ts";
+import { agyLedgerWriter, blockingExecutions } from "./agy-ledger.ts";
+import { applyAgyObservation, createAgyRunState, trackAgyOpenCall } from "./agy-run-state.ts";
 import { writeHandover } from "./bridge-handover.ts";
 import { startBridge } from "./claude-bridge.ts";
-import { outstandingExecutions } from "./executions.ts";
+import { executionsOfRun } from "./executions.ts";
 import type { Job } from "./job.ts";
 import { readObservations } from "./observation-store.ts";
 import type { WorkerRuntime } from "./runtime.ts";
@@ -60,10 +60,10 @@ export async function reattachAgy(rt: WorkerRuntime, job: Job): Promise<void> {
  */
 export function restoreAgyRunState(rt: WorkerRuntime, job: Job) {
 	const state = createAgyRunState(job.id, agyLedgerWriter(rt, job.id));
-	for (const row of outstandingExecutions(rt.openDb(), job.id)) {
+	for (const row of blockingExecutions(executionsOfRun(rt.openDb(), job.id))) {
 		if (row.state !== "open") continue;
 		if (row.callId === null || row.toolName === null) continue;
-		state.openCalls.set(row.callId, row.toolName);
+		trackAgyOpenCall(state, row.callId, row.toolName);
 	}
 	for (const observation of readObservations(job.sessionDir, job.id)) {
 		applyAgyObservation(state, observation);

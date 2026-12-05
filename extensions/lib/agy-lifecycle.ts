@@ -29,8 +29,8 @@ export function agyBoundReportOf(sessionDir: string, runId: string): WorkerRepor
 /**
  * The reason that a run of this backend cannot finish, or null when it can.
  *
- * An open call of the program blocks the run, because the call still runs.
- * A run without a state has no open call, so nothing blocks it.
+ * A running background task or an unsuperseded open call blocks the run
+ * (ADR 0043). A run without a state has no open call, so nothing blocks it.
  */
 export function agyRunBlocker(state: AgyRunState | undefined): string | null {
 	if (!state) return null;
