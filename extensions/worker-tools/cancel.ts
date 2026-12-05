@@ -20,14 +20,22 @@ export function registerCancelTool({ pi, rt }: ToolDeps): void {
 		label: "Cancel WezTerm Worker",
 		description:
 			"Cancel a running worker and close only the pane that worker created. " +
-			"Never touches other panes or processes.",
+			"Never touches other panes or processes. " +
+			"For a legacy worker without a pane runtime, pass evidenceNote to attest that it stopped.",
 		parameters: z.object({
 			workerId: z.string().describe("Id of the worker to cancel."),
+			evidenceNote: z
+				.string()
+				.optional()
+				.describe(
+					"Owner attestation that a worker without a pane runtime has already stopped. " +
+						"Required only when the runtime of the worker is unknown.",
+				),
 		}),
 		loadMode: "essential",
 		async execute(
 			_id: string,
-			params: { workerId: string },
+			params: { workerId: string; evidenceNote?: string },
 			_signal: unknown,
 			_onUpdate: unknown,
 			ctx?: ToolCtx,
@@ -57,10 +65,13 @@ export function registerCancelTool({ pi, rt }: ToolDeps): void {
 				const owner = readOwnership(rt.openDb(), taskKey(job.id)).owner;
 				const refusal = controlRefusal(owner, rt.sessionId, job.id);
 				if (refusal) return reply(refusal, refusalDetails(job.id, owner), true);
-				const outcome = await cancelJob(rt, job);
+				const outcome = await cancelJob(rt, job, params.evidenceNote);
 				if (!outcome.stopped) {
+					const text = outcome.requiresEvidence
+						? `Worker ${job.id} is not stopped: ${outcome.error} It still counts as running.`
+						: `Worker ${job.id} is not stopped: ${outcome.error}. It still counts as running. Call wezterm_worker_cancel again to retry.`;
 					return reply(
-						`Worker ${job.id} is not stopped: ${outcome.error}. It still counts as running. Call wezterm_worker_cancel again to retry.`,
+						text,
 						{
 							workerId: job.id,
 							status: job.status,
@@ -69,6 +80,19 @@ export function registerCancelTool({ pi, rt }: ToolDeps): void {
 							error: outcome.error,
 						},
 						true,
+					);
+				}
+				if (outcome.unconfirmed) {
+					return reply(
+						`Worker ${job.id} cancelled by owner attestation. The stop is unconfirmed because the runtime is unknown. Evidence: ${outcome.evidenceNote}`,
+						{
+							workerId: job.id,
+							status: job.status,
+							paneId: job.paneId,
+							stopped: true,
+							unconfirmed: true,
+							evidenceNote: outcome.evidenceNote,
+						},
 					);
 				}
 				return reply(`Worker ${job.id} cancelled. Pane ${job.paneId} is confirmed closed.`, {

@@ -16,12 +16,12 @@ import { recordResultEvent } from "./events.ts";
 import { releaseExecutionByHolder } from "./groups.ts";
 import { failJob, type Job, type JobStatus, type PendingStop } from "./job.ts";
 import { closeLedger, completionBlockerOf, transcriptOf } from "./ledger-sync.ts";
-import { closePaneConfirmed, killPane } from "./pane.ts";
+import { closePaneConfirmed, killPane, runtimeOf, unknownRuntimeRefusal } from "./pane.ts";
 import { reportsOfCycle } from "./report-binding.ts";
 import { reportState } from "./report-decision.ts";
 import { readReports } from "./report-store.ts";
 import type { WorkerRuntime } from "./runtime.ts";
-import { confirmStopIntent, failStopIntent, recordStopIntent } from "./stop-intent.ts";
+import { confirmStopIntent, failStopIntent, readStopIntent, recordStopIntent } from "./stop-intent.ts";
 import { inspectWorktree } from "./worktree.ts";
 
 /**
@@ -64,9 +64,9 @@ export async function finalizeJob(
 
 	// Close the pane this worker created. Only this pane id, never a sweep
 	// over the pane list, so panes belonging to the user are never touched.
-	// The cancel path already closed it, hence the paneClosed guard. A failed
-	// kill leaves the flag false, so the status tool still shows the pane.
-	if (job.paneId !== null && job.closePaneOnFinish && !job.paneClosed) {
+	// The cancel path already closed it, hence the paneClosed guard. A job
+	// without a runtime has no runtime to call, so paneClosed stays false.
+	if (job.paneId !== null && job.closePaneOnFinish && !job.paneClosed && runtimeOf(job) !== null) {
 		const failure = await killPane(rt, job);
 		job.paneClosed = failure === null;
 	}
@@ -181,11 +181,56 @@ export async function stopJob(
 	}
 }
 
-export async function cancelJob(
-	rt: WorkerRuntime,
-	job: Job,
-): Promise<{ stopped: boolean; error: string | null }> {
-	return stopJob(rt, job, "cancelled", "Cancelled by the main agent");
+export interface CancelOutcome {
+	stopped: boolean;
+	error: string | null;
+	unconfirmed?: boolean;
+	evidenceNote?: string;
+	requiresEvidence?: boolean;
+}
+
+/**
+ * Refusal when a job without a pane runtime is cancelled without an owner
+ * attestation, or null when the cancellation may proceed.
+ */
+export function missingEvidenceRefusal(job: Job, evidenceNote?: string): string | null {
+	if (runtimeOf(job) !== null) return null;
+	if (typeof evidenceNote === "string" && evidenceNote.trim().length > 0) return null;
+	return (
+		`${unknownRuntimeRefusal(job)} ` +
+		"Pass evidenceNote to attest that the worker stopped and cancel it without confirming the pane."
+	);
+}
+
+/** Stored reason for an owner-attested cancel of a job without a pane runtime (ADR 0042). */
+export function attestedCancelReason(evidenceNote: string): string {
+	return `Cancelled by owner attestation; stop is unconfirmed (runtime unknown). Owner attested: ${evidenceNote}`;
+}
+
+export async function cancelJob(rt: WorkerRuntime, job: Job, evidenceNote?: string): Promise<CancelOutcome> {
+	if (runtimeOf(job) !== null) {
+		return stopJob(rt, job, "cancelled", "Cancelled by the main agent");
+	}
+	const refusal = missingEvidenceRefusal(job, evidenceNote);
+	if (refusal !== null) {
+		return { stopped: false, error: refusal, requiresEvidence: true };
+	}
+	if (rt.stopping.has(job.id)) {
+		return { stopped: false, error: "A stop of this worker is already in progress." };
+	}
+	const note = (evidenceNote ?? "").trim();
+	rt.stopping.add(job.id);
+	try {
+		const intentId = `stop-${job.id}`;
+		if (readStopIntent(rt.openDb(), intentId)?.state === "pending") {
+			failStopIntent(rt.openDb(), intentId, Date.now());
+		}
+		job.pendingStop = null;
+		await finalizeJob(rt, job, "cancelled", attestedCancelReason(note), job.result);
+		return { stopped: true, error: null, unconfirmed: true, evidenceNote: note };
+	} finally {
+		rt.stopping.delete(job.id);
+	}
 }
 
 /**

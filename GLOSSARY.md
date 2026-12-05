@@ -144,6 +144,13 @@ The state of a worker whose pane the pane list confirms is gone. A close
 request that the pane runtime accepted is not enough.
 _Avoid_: Killed, terminated, closed
 
+**Owner attestation**:
+The note in `evidenceNote` that the owner passes to `wezterm_worker_cancel` for
+a run without a pane runtime. The note states how the owner checked that the
+worker stopped. The run ends as `cancelled` with an unconfirmed stop. A run
+with a pane runtime never uses an owner attestation.
+_Avoid_: Confirmed stop, force cancel, pane close
+
 **Launch**:
 A spawn or a resume that reached a pane. A launch that fails before the pane
 exists does not count.
