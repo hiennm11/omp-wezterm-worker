@@ -7,6 +7,7 @@
  * settles blocks the completion report of the run.
  */
 
+import { blockingExecutions } from "./agy-ledger.ts";
 import { type CallLedger, readCallLedger, SETTLED_JOB_STATUSES } from "./calls.ts";
 import type { LifecycleDb } from "./db.ts";
 import { createEvent, eventKey } from "./events.ts";
@@ -16,7 +17,6 @@ import {
 	executionsOfRun,
 	markOpenUnknown,
 	openExecution,
-	outstandingExecutions,
 	settleByCallId,
 	settleByJobId,
 } from "./executions.ts";
@@ -95,11 +95,12 @@ export function syncExecutions(
  * The reason that the completion report of a run cannot be accepted.
  *
  * The rows of the run decide the answer. The function returns null when
- * nothing is outstanding. A row of a background job names the job and its
- * command, so the owner sees what to act on.
+ * nothing blocks completion, including when only superseded Antigravity CLI
+ * foreground rows remain (ADR 0043). A row of a background job names the job
+ * and its command, so the owner sees what to act on.
  */
 export function completionBlockerOf(db: LifecycleDb, runId: string): string | null {
-	const rows = outstandingExecutions(db, runId);
+	const rows = blockingExecutions(executionsOfRun(db, runId));
 	const unknown = rows.filter((row) => row.state === "unknown").length;
 	return completionBlocker(rows.length - unknown, unknown, namedRows(rows));
 }

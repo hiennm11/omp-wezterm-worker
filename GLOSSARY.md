@@ -676,8 +676,17 @@ _Avoid_: Permission box, permission request, startup block
 One call of a worker of the Antigravity CLI. The `PreToolUse` hook opens the
 row. The `PostToolUse` hook settles the row of the same call. A
 `PostToolUse` hook with the field `error` settles the row as failed. A call
-of the report tool opens no row. An open row blocks a completion report.
+of the report tool opens no row. An open row blocks a completion report,
+except a superseded orphan foreground row.
 _Avoid_: Call, execution row, background job
+
+**Orphan foreground row**:
+A foreground row of the ledger of the Antigravity CLI (`agy.pretooluse`) that
+holds no `PostToolUse` settlement, for example after a denied permission box.
+When a later settled foreground call of the same run supersedes it, the row
+does not block a completed report of the current cycle. A background row
+(`agy.stop`) and a trailing foreground row still block completion. See ADR 0043.
+_Avoid_: Stuck call, dropped hook, background task
 
 **Background task of the Antigravity CLI**:
 A command of a worker of the Antigravity CLI that outlives its turn. The

@@ -280,8 +280,8 @@ export async function settleDetachedJob(rt: WorkerRuntime, job: Job): Promise<vo
  *
  * The worker of this backend writes no OMP transcript, so the report file of
  * the session directory and the cycle file of the session directory hold the
- * evidence. A completed report of the current cycle finishes the run. An
- * open call of the program blocks it, because the call still runs.
+ * evidence. A completed report of the current cycle finishes the run. A
+ * background task or an unsuperseded open call blocks it (ADR 0043).
  */
 export async function settleDetachedAgyJob(rt: WorkerRuntime, job: Job): Promise<void> {
 	const pending = job.pendingStop;
