@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { basename, join, resolve, sep } from "node:path";
 import { test } from "node:test";
 
@@ -189,7 +189,8 @@ test("the report hides the secret of the owner", () => {
 });
 
 test("the report hides the path of the home of the user", () => {
-	const report = redactReport("the file C:\\Users\\Admin\\.gemini\\settings.json changed", []);
-	assert.ok(!report.includes("C:\\Users\\Admin"), "the report must hide the home path");
+	const home = homedir();
+	const report = redactReport(`the file ${join(home, ".gemini", "settings.json")} changed`, []);
+	assert.ok(!report.includes(home), "the report must hide the home path");
 	assert.ok(report.includes("[redacted]"), "the report must name the redaction");
 });
