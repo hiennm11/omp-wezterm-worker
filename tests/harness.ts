@@ -47,13 +47,11 @@ export const BUSY_TASK =
 export const RELEASE_FILE = "release.txt";
 
 /**
- * A task that keeps the worker busy until the test writes the file of the
- * release.
+ * A task that keeps the worker busy until the test writes the release file.
  *
- * A worker that waits for a file ends when the test says so. The test
- * therefore controls the lifetime of the worker. A task that only counts ends
- * on its own, so two such workers overlap only when the machine is fast
- * enough. The wait in the shell ends when the file arrives.
+ * A worker that waits for a file ends when the test says so. A task that only
+ * counts ends on its own, so two such workers overlap only when the machine
+ * is fast enough.
  */
 export function gatedTask(task: string): string {
 	return (
