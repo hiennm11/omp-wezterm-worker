@@ -83,13 +83,35 @@ function kept(workerId: string, reason: string, skip: PruneSkip | null = null): 
  * The default target branch of a repository.
  *
  * The target is the branch that the repository names as its default. The
- * function returns null when the repository names none.
+ * function reads the ref `refs/remotes/origin/HEAD` first. A repository
+ * without that ref asks the remote with `git ls-remote --symref origin
+ * HEAD`. The function returns null when neither source names a branch.
  */
 async function defaultTargetBranch(rt: WorkerRuntime, repo: string): Promise<string | null> {
 	const res = await rt.git(repo, ["symbolic-ref", "--short", "refs/remotes/origin/HEAD"]);
+	if (res.code === 0) {
+		const name = res.stdout.trim();
+		if (name.length > 0) return name;
+	}
+	return remoteDefaultBranch(rt, repo);
+}
+
+/**
+ * The default branch that the remote of a repository names.
+ *
+ * The command `git ls-remote --symref origin HEAD` prints the branch of the
+ * remote that HEAD points at. The function returns the name in the form
+ * `origin/<name>`. It returns null when the command fails or when the remote
+ * names no branch.
+ */
+async function remoteDefaultBranch(rt: WorkerRuntime, repo: string): Promise<string | null> {
+	const res = await rt.git(repo, ["ls-remote", "--symref", "origin", "HEAD"]);
 	if (res.code !== 0) return null;
-	const name = res.stdout.trim();
-	return name.length > 0 ? name : null;
+	for (const line of res.stdout.split("\n")) {
+		const match = /^ref:\s+refs\/heads\/(\S+)\s+HEAD$/.exec(line.trim());
+		if (match) return `origin/${match[1]}`;
+	}
+	return null;
 }
 
 /**

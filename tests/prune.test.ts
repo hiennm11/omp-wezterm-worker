@@ -251,6 +251,9 @@ test("a worker that holds a pending event is kept and the other workers go", asy
 test("a worker without a default branch and without into is kept and the message names into", async () => {
 	const fixture = await pruneFixture({ defaultBranch: false });
 	try {
+		/* The remote names no branch, so the repository has no default
+		   branch at all. */
+		await git(fixture.repo, ["remote", "remove", "origin"]);
 		const job = await addWorker(fixture, { id: "wz-1", commits: ["feature"] });
 
 		const result = await pruneTool(fixture.rt).execute("t1", { dryRun: false });

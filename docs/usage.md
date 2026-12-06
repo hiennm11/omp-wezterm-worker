@@ -202,6 +202,27 @@ and the process that owns the task. The answer is `true`, `false` or `null`.
 The answer does not prove that the old owner is alive, because the new process
 holds the lease itself after its first write to the session.
 
+## The target branch of the prune
+
+`wezterm_worker_prune` removes the worktree and the branch of an old worker
+whose every patch the target branch already holds. The target branch is the
+parameter `into`. Without that parameter, the tool names the target branch in
+two steps:
+
+1. The tool reads the ref `refs/remotes/origin/HEAD` of the repository of the
+   worker. A repository that holds that ref has the target branch at once.
+2. A repository without that ref asks the remote with the command
+   `git ls-remote --symref origin HEAD`. The tool uses the branch that the
+   remote names, in the form `origin/main`.
+
+A repository that neither source names keeps its workers. The report says
+"the repository has no default branch. Pass into to name the branch that must
+hold the work." Pass `into` to name the branch yourself.
+
+The lookup only names the target branch. The tool prunes a worker only when
+every patch of its branch is in that branch. The command `git cherry` makes
+that decision. See [ADR 0031](adr/0031-prune-removes-the-work-that-is-already-merged.md) and [ADR 0045](adr/0045-the-prune-finds-the-default-branch-of-a-repository-that-has-no-origin-head.md).
+
 ## Cancelling a worker without a runtime
 
 A run kept from before [ADR 0027](adr/0027-two-pane-runtimes.md) has no `runtime` field. The extension cannot read or close its pane, and it never guesses Herdr.
