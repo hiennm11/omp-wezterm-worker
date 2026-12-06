@@ -38,6 +38,32 @@ export const BUSY_TASK =
 	"Run the shell command `sleep 600` with the bash tool and wait until it ends. " +
 	"Do not write a file and do not run another command. Then reply with the word DONE.";
 
+/**
+ * The name of the file that releases a worker.
+ *
+ * The file lives in the worktree of the worker, so a test releases one worker
+ * without touching the other.
+ */
+export const RELEASE_FILE = "release.txt";
+
+/**
+ * A task that keeps the worker busy until the test writes the file of the
+ * release.
+ *
+ * A worker that waits for a file ends when the test says so. The test
+ * therefore controls the lifetime of the worker. A task that only counts ends
+ * on its own, so two such workers overlap only when the machine is fast
+ * enough. The wait in the shell ends when the file arrives.
+ */
+export function gatedTask(task: string): string {
+	return (
+		`Wait for the file ${RELEASE_FILE} in the current working directory. ` +
+		`Run the shell command \`while [ ! -f ${RELEASE_FILE} ]; do sleep 1; done\` with the bash tool ` +
+		"and wait until it ends. Do not write a file before that command ends. " +
+		task
+	);
+}
+
 export interface ToolResult {
 	content: Array<{ type: string; text: string }>;
 	details?: unknown;

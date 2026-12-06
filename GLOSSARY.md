@@ -453,7 +453,8 @@ _Avoid_: Accepted input, processed message
 
 **Permission request**:
 A native request that asks the person for the approval of a call. The person
-answers it in the pane.
+answers it in the pane. The settlement of the call resolves the request, because
+the decision of the person arrives without the id of the call.
 _Avoid_: Approval, tool check, dialog
 
 **Approval policy**:
