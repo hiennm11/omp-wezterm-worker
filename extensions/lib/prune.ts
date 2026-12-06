@@ -86,14 +86,27 @@ function kept(workerId: string, reason: string, skip: PruneSkip | null = null): 
  * function reads the ref `refs/remotes/origin/HEAD` first. A repository
  * without that ref asks the remote with `git ls-remote --symref origin
  * HEAD`. The function returns null when neither source names a branch.
+ *
+ * The function keeps the answer of a repository in the map of the prune
+ * call. The map holds a null answer too, so the remote of a repository that
+ * names no branch is asked once.
  */
-async function defaultTargetBranch(rt: WorkerRuntime, repo: string): Promise<string | null> {
+async function defaultTargetBranch(
+	rt: WorkerRuntime,
+	repo: string,
+	targetBranches: Map<string, string | null>,
+): Promise<string | null> {
+	const cached = targetBranches.get(repo);
+	if (cached !== undefined) return cached;
 	const res = await rt.git(repo, ["symbolic-ref", "--short", "refs/remotes/origin/HEAD"]);
+	let branch: string | null = null;
 	if (res.code === 0) {
 		const name = res.stdout.trim();
-		if (name.length > 0) return name;
+		if (name.length > 0) branch = name;
 	}
-	return remoteDefaultBranch(rt, repo);
+	if (branch === null) branch = await remoteDefaultBranch(rt, repo);
+	targetBranches.set(repo, branch);
+	return branch;
 }
 
 /**
@@ -226,6 +239,13 @@ export interface PruneOptions {
 	now: number;
 	/** The number of days that a worker must be old. */
 	olderThanDays: number;
+	/**
+	 * The default branch of each repository of the prune call.
+	 *
+	 * The tool creates the map for one call. The map holds a null answer
+	 * too, so a repository that names no branch is asked once.
+	 */
+	targetBranches: Map<string, string | null>;
 }
 
 /**
@@ -245,7 +265,7 @@ export async function pruneWorker(rt: WorkerRuntime, job: Job, options: PruneOpt
 	if (branch === null) return kept(job.id, "it has no branch");
 	if (job.worktreePath === null) return kept(job.id, "it has no worktree", "no-worktree");
 
-	const into = options.into ?? (await defaultTargetBranch(rt, repo));
+	const into = options.into ?? (await defaultTargetBranch(rt, repo, options.targetBranches));
 	if (into === null) {
 		return kept(
 			job.id,

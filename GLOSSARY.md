@@ -150,7 +150,8 @@ _Avoid_: Garbage collection, vacuum, sweep
 The branch that must hold the work of a worker. The prune reads the ref
 `refs/remotes/origin/HEAD` of the repository of the worker. A repository
 without that ref asks the remote with `git ls-remote --symref origin HEAD`. A
-repository that names no branch keeps its workers.
+repository that names no branch keeps its workers. The prune keeps the answer
+of a repository for one call of the tool.
 _See also_: Prune
 
 **Stopped**:
