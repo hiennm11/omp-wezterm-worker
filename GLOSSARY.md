@@ -119,9 +119,16 @@ _Avoid_: Index, cache, state
 
 **Run row**:
 The row of the database that holds the state of one run. A main session writes
-the row only when it holds the authority of the task of that run. A session
-that does not hold the authority writes no row.
+the row only for a dirty run whose task it owns. A session that does not hold
+the authority writes no row.
 _Avoid_: Registry, execution record, worker event
+
+**Dirty run**:
+A run whose in-memory record changed in this session since the session loaded
+the run or wrote it last. A session writes only a dirty run to its run row.
+An unchanged finished run stays as the database holds it, so a stale copy
+does not overwrite a repaired row. See ADR 0044.
+_Avoid_: Changed job, pending write, run snapshot
 
 **Worktree**:
 The isolated git checkout an isolated worker works in, on its own branch.

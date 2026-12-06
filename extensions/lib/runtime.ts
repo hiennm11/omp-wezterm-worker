@@ -201,6 +201,7 @@ export function bindPaneRuntime(rt: WorkerRuntime): void {
 
 export function createRuntime(exec: RunFn = run): WorkerRuntime {
 	let sequence = 0;
+	let runSnapshots = new WeakMap<Job, string>();
 	const rt: WorkerRuntime = {
 		config: { ...DEFAULT_CONFIG },
 		jobs: new Map(),
@@ -245,10 +246,12 @@ export function createRuntime(exec: RunFn = run): WorkerRuntime {
 			return `wz-${Date.now().toString(36)}-${sequence.toString(36)}`;
 		},
 		persist() {
-			persistRuns(rt.openDb(), rt.sessionId, rt.jobs.values());
+			const db = rt.openDb();
+			persistRuns(db, rt.sessionId, rt.jobs.values(), runSnapshots);
 		},
 		readRegistry() {
-			return loadRuns(rt.openDb());
+			const db = rt.openDb();
+			return loadRuns(db, runSnapshots);
 		},
 		openDb() {
 			// The state directory can change when a test host replaces it. A
@@ -258,12 +261,14 @@ export function createRuntime(exec: RunFn = run): WorkerRuntime {
 			rt.db?.close();
 			rt.db = openDatabase(file);
 			rt.dbFile = file;
+			runSnapshots = new WeakMap();
 			return rt.db;
 		},
 		closeDb() {
 			rt.db?.close();
 			rt.db = null;
 			rt.dbFile = null;
+			runSnapshots = new WeakMap();
 		},
 		registerWorkerTool(definition) {
 			rt.workerTools.set(definition.name, definition);
