@@ -66,6 +66,51 @@ test("the prune removes a worker when the remote names the default branch and th
 	}
 });
 
+test("two workers of the same repository cause one call of the remote", async () => {
+	const fixture = await pruneFixture({ defaultBranch: false });
+	try {
+		const original = fixture.rt.git;
+		let calls = 0;
+		fixture.rt.git = async (cwd, args) => {
+			if (args[0] === "ls-remote") calls += 1;
+			return original(cwd, args);
+		};
+
+		await addWorker(fixture, { id: "wz-1", commits: ["feature"] });
+		await addWorker(fixture, { id: "wz-2", commits: ["feature"] });
+
+		await pruneTool(fixture.rt).execute("t1", { dryRun: false });
+
+		assert.equal(calls, 1, "the prune asked the remote more than once");
+	} finally {
+		finish(fixture);
+	}
+});
+
+test("two workers of a repository without a default branch cause one call of the remote", async () => {
+	const fixture = await pruneFixture({ defaultBranch: false });
+	try {
+		const empty = join(fixture.dir, "empty.git");
+		await git(fixture.dir, ["init", "--bare", "-b", "main", empty]);
+		await git(fixture.repo, ["remote", "set-url", "origin", empty]);
+		const original = fixture.rt.git;
+		let calls = 0;
+		fixture.rt.git = async (cwd, args) => {
+			if (args[0] === "ls-remote") calls += 1;
+			return original(cwd, args);
+		};
+
+		await addWorker(fixture, { id: "wz-1", commits: ["feature"] });
+		await addWorker(fixture, { id: "wz-2", commits: ["feature"] });
+
+		await pruneTool(fixture.rt).execute("t1", { dryRun: false });
+
+		assert.equal(calls, 1, "the prune asked the remote more than once");
+	} finally {
+		finish(fixture);
+	}
+});
+
 test("the prune keeps a worker and the refusal text when the remote gives no answer", async () => {
 	const fixture = await pruneFixture({ defaultBranch: false });
 	try {

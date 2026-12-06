@@ -75,6 +75,9 @@ export function registerPruneTool({ pi, rt }: ToolDeps): void {
 			const olderThanDays = params.olderThanDays ?? DEFAULT_OLDER_THAN_DAYS;
 			const into = params.into ?? null;
 			const now = Date.now();
+			/* The map lives for one call. The workers of one repository share
+			   the answer of the default branch, so the remote is asked once. */
+			const targetBranches = new Map<string, string | null>();
 
 			const results: PruneResult[] = [];
 			for (const job of rt.jobs.values()) {
@@ -82,7 +85,7 @@ export function registerPruneTool({ pi, rt }: ToolDeps): void {
 				/* A failure of one worker stops that worker only. The other
 				   workers of the list go on. */
 				try {
-					results.push(await pruneWorker(rt, job, { into, dryRun, now, olderThanDays }));
+					results.push(await pruneWorker(rt, job, { into, dryRun, now, olderThanDays, targetBranches }));
 				} catch (e) {
 					results.push({
 						workerId: job.id,

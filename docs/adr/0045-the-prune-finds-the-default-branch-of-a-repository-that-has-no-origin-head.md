@@ -63,10 +63,18 @@ The rule of ADR 0031 does not change. The prune removes a worker only when
 every patch of its branch is in the target branch. The command `git cherry`
 makes that decision. The new lookup only names the target branch.
 
+### One answer per repository per call
+
+The tool keeps the answer of a repository in a map that lives for one prune
+call. The workers of one repository share that answer, so the tool asks the
+remote once per call. The map holds a null answer too. The tool never keeps
+the answer between two calls.
+
 ## Consequences
 
 A repository with a remote and no `origin/HEAD` now prunes its workers. The
-prune asks the remote once per worker of that repository.
+prune asks the remote once per call of the tool, and not once per worker of
+that repository.
 
 The lookup reaches the network. A remote that is offline, or that the user
 cannot read, gives null, and the workers of that repository stay. The prune
