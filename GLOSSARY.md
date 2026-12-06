@@ -146,6 +146,13 @@ the target branch already holds. The check compares the patches with
 forces, and its default is a dry run.
 _Avoid_: Garbage collection, vacuum, sweep
 
+**Target branch**:
+The branch that must hold the work of a worker. The prune reads the ref
+`refs/remotes/origin/HEAD` of the repository of the worker. A repository
+without that ref asks the remote with `git ls-remote --symref origin HEAD`. A
+repository that names no branch keeps its workers.
+_See also_: Prune
+
 **Stopped**:
 The state of a worker whose pane the pane list confirms is gone. A close
 request that the pane runtime accepted is not enough.

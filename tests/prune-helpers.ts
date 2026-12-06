@@ -68,9 +68,9 @@ export async function branchExists(repo: string, branch: string): Promise<boolea
 /**
  * Build a repository with a bare origin and a clone.
  *
- * The clone holds a branch `main` that the origin holds too. The default
- * branch of the clone is the target of `refs/remotes/origin/HEAD`, so the
- * prune finds it without a parameter.
+ * The clone holds a branch `main` that the origin holds too. The option
+ * `defaultBranch` sets the ref `refs/remotes/origin/HEAD` of the clone. The
+ * prune finds the default branch through that ref or through the remote.
  */
 export async function pruneFixture(options: { defaultBranch?: boolean } = {}): Promise<PruneFixture> {
 	const dir = mkdtempSync(join(tmpdir(), "wt-prune-"));

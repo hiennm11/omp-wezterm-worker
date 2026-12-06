@@ -76,6 +76,7 @@ export const CHECKED_DOCUMENTS = [
 	"docs/adr/0042-cancel-a-run-without-a-runtime-with-owner-attestation.md",
 	"docs/adr/0043-superseded-orphan-foreground-row-does-not-block-agy-completion.md",
 	"docs/adr/0044-a-session-writes-only-a-run-that-it-changed.md",
+	"docs/adr/0045-the-prune-finds-the-default-branch-of-a-repository-that-has-no-origin-head.md",
 	"docs/plans/recoverable-omp-supervision.md",
 	"docs/plans/worker-eval-v0.1.md",
 ];

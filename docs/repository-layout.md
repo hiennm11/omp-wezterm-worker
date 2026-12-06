@@ -334,6 +334,7 @@ omp-wezterm-worker/
 │   ├── prune.test.ts           the prune of the old workers
 │   ├── prune-report.test.ts    the report of the prune
 │   ├── prune-helpers.ts        the helpers of the tests of the prune
+│   ├── prune-default-branch.test.ts the target branch of the prune
 │   ├── native-run-helpers.ts    the helpers of the tests of a native run
 │   ├── authority.test.ts       the authority rules of the control and cleanup tools
 │   ├── authority-tools.test.ts the authority check of the four control tools
