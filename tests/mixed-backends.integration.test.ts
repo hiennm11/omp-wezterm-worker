@@ -15,13 +15,20 @@
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync } from "node:fs";
+import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
 import { answerTrustDialogs } from "./claude-trust-helpers.ts";
-import { createHost, detailString, removeDir, sessionContext, waitFor } from "./harness.ts";
+import {
+	createHost,
+	detailString,
+	gatedTask,
+	RELEASE_FILE,
+	sessionContext,
+	waitFor,
+} from "./harness.ts";
 import {
 	agyTaskFor,
 	changedPaths,
@@ -71,7 +78,7 @@ test("an OMP worker and a Claude worker run in one session and are handled apart
 
 	try {
 		const claude = await host.call("wezterm_spawn_worker", {
-			task: taskFor("claude"),
+			task: gatedTask(taskFor("claude")),
 			cwd: repo,
 			label: "mixed-claude",
 			backend: "claude",
@@ -88,7 +95,7 @@ test("an OMP worker and a Claude worker run in one session and are handled apart
 		);
 
 		const omp = await host.call("wezterm_spawn_worker", {
-			task: taskFor("omp"),
+			task: gatedTask(taskFor("omp")),
 			cwd: repo,
 			label: "mixed-omp",
 			isolated: true,
@@ -100,15 +107,34 @@ test("an OMP worker and a Claude worker run in one session and are handled apart
 		assert.ok(ompTree, `The OMP worker got no worktree: ${host.text(omp)} ${JSON.stringify(omp.details)}`);
 		assert.notEqual(ompTree, claudeTree, "The two workers share one worktree");
 
-		// --- both workers run at the same time, each on its own backend ---
-		let overlapped = false;
+		// --- both workers wait for the file of the release ---
+		//
+		// The two tasks wait for a file that the test writes. The workers
+		// therefore run at the same time because the test says so, and not
+		// because the machine was fast enough.
+		const bothRunning = await waitFor(
+			async () => {
+				const ompRow = await readRow(host, ompId);
+				const claudeRow = await readRow(host, claudeId);
+				return ompRow?.status === "running" && claudeRow?.status === "running";
+			},
+			FINISH_WAIT_MS,
+			1000,
+		);
+		assert.ok(bothRunning, "The two workers never ran at the same time");
+
+		// --- the release ends both workers ---
+		for (const tree of [ompTree, claudeTree]) {
+			writeFileSync(join(tree, RELEASE_FILE), "go\n", "utf8");
+		}
+
+		// --- both workers finish, each on its own backend ---
 		let ompRow: Row | null = null;
 		let claudeRow: Row | null = null;
 		const finished = await waitFor(
 			async () => {
 				ompRow = await readRow(host, ompId);
 				claudeRow = await readRow(host, claudeId);
-				if (ompRow?.status === "running" && claudeRow?.status === "running") overlapped = true;
 				return (
 					ompRow !== null &&
 					claudeRow !== null &&
@@ -121,7 +147,6 @@ test("an OMP worker and a Claude worker run in one session and are handled apart
 		);
 		const rows = `omp=${JSON.stringify(ompRow)} claude=${JSON.stringify(claudeRow)}`;
 		assert.ok(finished, `The workers did not both finish: ${rows}`);
-		assert.ok(overlapped, `The two workers were never running at the same time: ${rows}`);
 		assert.deepEqual(ompRow, { status: "completed", backend: "OMP" }, rows);
 		assert.deepEqual(claudeRow, { status: "completed", backend: "Claude Code" }, rows);
 
@@ -220,7 +245,7 @@ test("an OMP worker and an Antigravity worker run in one session and are handled
 		assert.ok(agyId, `The Antigravity spawn returned no worker id: ${host.text(agy)}`);
 
 		const omp = await host.call("wezterm_spawn_worker", {
-			task: taskFor("omp"),
+			task: gatedTask(taskFor("omp")),
 			cwd: repo,
 			label: "mixed-omp",
 			isolated: true,
@@ -233,14 +258,32 @@ test("an OMP worker and an Antigravity worker run in one session and are handled
 		assert.notEqual(ompTree, repo, "The worker of OMP has no worktree");
 
 		// --- both workers run at the same time, each on its own backend ---
-		let overlapped = false;
+		//
+		// The OMP worker waits for the file of the release, so the test
+		// controls the moment when it ends. The worker of the Antigravity CLI
+		// ends on its own. The test waits for the worker of the Antigravity
+		// CLI to run, and the worker of OMP runs from that moment on. The
+		// overlap therefore needs no race.
+		const agyRunning = await waitFor(
+			async () => (await readRow(host, agyId))?.status === "running",
+			FINISH_WAIT_MS,
+			1000,
+		);
+		assert.ok(agyRunning, "The worker of the Antigravity CLI never ran");
+		const ompRunning = await waitFor(
+			async () => (await readRow(host, ompId))?.status === "running",
+			FINISH_WAIT_MS,
+			1000,
+		);
+		assert.ok(ompRunning, "The worker of OMP never ran");
+		// The release ends the worker of OMP, so the test waits for it.
+		writeFileSync(join(ompTree, RELEASE_FILE), "go\n", "utf8");
 		let ompRow: Row | null = null;
 		let agyRow: Row | null = null;
 		const finished = await waitFor(
 			async () => {
 				ompRow = await readRow(host, ompId);
 				agyRow = await readRow(host, agyId);
-				if (ompRow?.status === "running" && agyRow?.status === "running") overlapped = true;
 				return (
 					ompRow !== null &&
 					agyRow !== null &&
@@ -253,7 +296,6 @@ test("an OMP worker and an Antigravity worker run in one session and are handled
 		);
 		const rows = `omp=${JSON.stringify(ompRow)} agy=${JSON.stringify(agyRow)}`;
 		assert.ok(finished, `The workers did not both finish: ${rows}`);
-		assert.ok(overlapped, `The two workers were never running at the same time: ${rows}`);
 		assert.deepEqual(ompRow, { status: "completed", backend: "OMP" }, rows);
 		assert.deepEqual(agyRow, { status: "completed", backend: "Antigravity CLI" }, rows);
 

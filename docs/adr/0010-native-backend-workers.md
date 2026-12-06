@@ -60,6 +60,8 @@ A native permission request is a fact that the owner must know. The supervisor c
 
 The modern permission path of Claude Code does not call the classic permission hook. The permission decision of the tool check is the native request evidence. The resolution is the settlement of the same call.
 
+The decision that the person made arrives with no id of the call. A probe of 2026-12-06 with a real Claude Code worker on Windows showed four observations. The first named the call and asked the person. The second settled the call. The third allowed the call and named no call. The settlement of the call therefore resolves the request, because the settlement is the only evidence that names the call.
+
 Pane text is a diagnostic view. It never proves that a request exists or that the person resolved it.
 
 ## Startup block

@@ -158,6 +158,10 @@ export function applyObservation(state: ClaudeRunState, observation: BridgeObser
 				isError: payload.isError === true,
 			});
 			state.openApprovals.delete(callId);
+			/* The settlement of a call is the resolution of its permission
+			   request. The decision that the person made arrives with no call
+			   id, so the settlement is the only evidence that names the call. */
+			state.resolvedApprovals.set(callId, "settled");
 			return true;
 		}
 		case "tool.call.failed": {
