@@ -225,3 +225,13 @@ result of a worker that ended before the close is never delivered twice.
 A closing session waits at most 1000 ms for the external actions that already
 started. The names of the actions that did not settle reach the log. See
 [ADR 0019](adr/0019-a-closing-session-releases-its-running-tasks.md).
+
+## Saving run rows
+
+A session writes a run row in `lifecycle.db` only when this session changed the
+run since it loaded the run or wrote it last. A finished run that this session
+did not change stays as the database holds it, so a database repair survives
+later writes for other runs. Local changes to a finished run (such as
+`paneClosed` or `worktreeDirty`) and progress on a running run still reach the
+database. See
+[ADR 0044](adr/0044-a-session-writes-only-a-run-that-it-changed.md).

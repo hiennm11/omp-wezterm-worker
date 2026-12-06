@@ -22,27 +22,58 @@ export interface RunRows {
 	finished: Job[];
 }
 
+/** The last serialized payload of each run that this session loaded or wrote. */
+export interface RunSnapshots {
+	get(job: Job): string | undefined;
+	set(job: Job, snapshot: string): unknown;
+}
+
+/** True when this session changed the run since it loaded the run or wrote it last. */
+export function isRunDirty(job: Job, snapshot: string, snapshots?: RunSnapshots): boolean {
+	return snapshots?.get(job) !== snapshot;
+}
+
 /**
  * Write the runs of this process into the database.
  *
- * A session writes the row of a run only when it holds the authority of the
- * task of that run. The check and the write run in one transaction, so a
- * session that lost the task writes nothing. A run without an ownership row
- * gets its first row. A session without an identity writes as it did before.
+ * A session writes the row of a run only when this session changed the run
+ * since it loaded the run or wrote it last, and only when it holds the
+ * authority of the task of that run. The check and the write run in one
+ * transaction, so a session that lost the task writes nothing. A run without
+ * an ownership row gets its first row. A session without an identity writes as
+ * it did before.
  *
- * A run that the database holds already is not written again. A finished run
- * keeps its finished status, so a stale copy of a run cannot revive it. The
- * other fields of a finished run still change, because a reader needs the
- * new flag of a closed pane and the new result.
+ * A finished run keeps its finished status, so a stale copy of a run cannot
+ * revive it. A finished run that this session never changed stays as the
+ * database holds it (ADR 0044). A change of this session to a finished run
+ * still reaches the database, because a reader needs the new flag of a closed
+ * pane and the new result.
  */
-export function persistRuns(db: LifecycleDb, sessionId: string | null, jobs: Iterable<Job>): void {
+export function persistRuns(
+	db: LifecycleDb,
+	sessionId: string | null,
+	jobs: Iterable<Job>,
+	snapshots?: RunSnapshots,
+): void {
+	const dirty: Array<{ job: Job; snapshot: string }> = [];
+	for (const job of jobs) {
+		const snapshot = JSON.stringify(job);
+		if (!isRunDirty(job, snapshot, snapshots)) continue;
+		dirty.push({ job, snapshot });
+	}
+	if (dirty.length === 0) return;
+
+	const written: Array<{ job: Job; snapshot: string }> = [];
 	db.write(() => {
-		for (const job of jobs) {
+		for (const { job, snapshot } of dirty) {
 			const owner = readOwnership(db, taskKey(job.id)).owner;
 			if (controlRefusal(owner, sessionId, job.id)) continue;
-			writeRun(db, job);
+			if (writeRun(db, job, snapshot)) written.push({ job, snapshot });
 		}
 	});
+	if (snapshots) {
+		for (const { job, snapshot } of written) snapshots.set(job, snapshot);
+	}
 }
 
 /**
@@ -51,8 +82,8 @@ export function persistRuns(db: LifecycleDb, sessionId: string | null, jobs: Ite
  * A finished run keeps its finished status, so a stale copy of a run cannot
  * revive it. The other fields of a finished run still change.
  */
-function writeRun(db: LifecycleDb, job: Job): void {
-	db.handle
+function writeRun(db: LifecycleDb, job: Job, payload: string): boolean {
+	const result = db.handle
 		.prepare(
 			`INSERT INTO runs (id, label, task, cwd, status, session_dir, session_file, pane_id, resource_group, created_at, started_at, finished_at, result, error, payload)
 			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -86,8 +117,9 @@ function writeRun(db: LifecycleDb, job: Job): void {
 			job.finishedAt,
 			job.result,
 			job.error,
-			JSON.stringify(job),
+			payload,
 		);
+	return Number(result.changes) > 0;
 }
 
 /**
@@ -101,7 +133,7 @@ function writeRun(db: LifecycleDb, job: Job): void {
  * longer attach to it, so it never becomes alive. A run of a backend that is
  * not implemented is history too, because no launch of it exists.
  */
-export function loadRuns(db: LifecycleDb): RunRows {
+export function loadRuns(db: LifecycleDb, snapshots?: RunSnapshots): RunRows {
 	const rows = db.handle.prepare("SELECT id, status, payload FROM runs ORDER BY created_at").all() as Array<{
 		id: string;
 		status: string;
@@ -117,6 +149,7 @@ export function loadRuns(db: LifecycleDb): RunRows {
 		job.status = removedRunStatus(job);
 		/* A run of a backend that is not implemented never runs again. */
 		job.status = unimplementedRunStatus(job);
+		snapshots?.set(job, JSON.stringify(job));
 		const active = job.status === "running" || job.status === "queued";
 		if (active && job.paneId !== null && !isRemovedBackend(job) && !isUnimplementedBackend(job)) {
 			alive.push(job);
