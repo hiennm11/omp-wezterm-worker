@@ -26,6 +26,7 @@ import {
 	detailString,
 	gatedTask,
 	RELEASE_FILE,
+	removeDir,
 	sessionContext,
 	waitFor,
 } from "./harness.ts";
