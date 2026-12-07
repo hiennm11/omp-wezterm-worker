@@ -10,7 +10,7 @@
  * its branch.
  */
 
-import { cleanupJob } from "./cleanup-action.ts";
+import { cleanupJob, worktreeKeptByPane } from "./cleanup-action.ts";
 import type { Job } from "./job.ts";
 import { describeFailure } from "./process.ts";
 import type { WorkerRuntime } from "./runtime.ts";
@@ -296,6 +296,10 @@ export async function pruneWorker(rt: WorkerRuntime, job: Job, options: PruneOpt
 	if (!cherry.holds) return kept(job.id, cherry.reason ?? `its commits are not in ${into}`);
 
 	if (options.dryRun) {
+		/* The pane of the worker can hold its worktree. The real run keeps
+		   the worktree then, so the dry run keeps the worker too. */
+		const paneKept = await worktreeKeptByPane(rt, job);
+		if (paneKept) return kept(job.id, paneKept);
 		return {
 			workerId: job.id,
 			state: "would-remove",

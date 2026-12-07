@@ -19,6 +19,7 @@ export function registerCleanupTool({ pi, rt }: ToolDeps): void {
 			"Release the resources of a finished worker: remove its isolated git worktree and " +
 			"delete its transcript directory. A worktree with uncommitted changes is kept " +
 			"unless force is set, so the work of the worker is never thrown away. " +
+			"The transcript directory goes only when no worktree of that worker remains. " +
 			"Does not touch other workers or user panes.",
 		parameters: z.object({
 			workerId: z.string().describe("Id of the worker to clean up."),

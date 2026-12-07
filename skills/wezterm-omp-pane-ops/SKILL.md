@@ -502,7 +502,8 @@ the only thing that removes one, and it checks `git status --porcelain`
 first. A checkout with uncommitted changes or untracked files is **kept**. The
 tool lists the changed paths, because those changes are the worker's output.
 `force: true` discards them. The extension never deletes the branch, so
-commits survive the worktree.
+commits survive the worktree. The transcript directory goes only when no
+worktree of that worker remains, so a kept worktree keeps its transcript too.
 
 `wezterm_worker_prune` is the one exception. It removes the worktree and the
 branch of an old worker whose every patch the target branch already holds.

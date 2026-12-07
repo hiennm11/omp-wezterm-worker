@@ -223,6 +223,28 @@ The lookup only names the target branch. The tool prunes a worker only when
 every patch of its branch is in that branch. The command `git cherry` makes
 that decision. See [ADR 0031](adr/0031-prune-removes-the-work-that-is-already-merged.md) and [ADR 0045](adr/0045-the-prune-finds-the-default-branch-of-a-repository-that-has-no-origin-head.md).
 
+## The transcript of a cleanup
+
+`wezterm_worker_cleanup` removes the worktree of a worker and then its
+transcript directory. The transcript goes only when no worktree of that
+worker remains.
+
+The cleanup keeps a worktree in these cases:
+
+- the pane of the worker is open, so the pane holds the directory
+- the pane list cannot be read, so the pane of the worker may hold the
+  directory
+- the worktree holds uncommitted changes or untracked files, and the caller
+  passes no `force`
+
+A cleanup that keeps the worktree keeps the transcript directory too. The
+note `transcript directory kept` says so. The work and the transcript that
+explains it stay together.
+
+The dry run of `wezterm_worker_prune` reports the same decision as a real
+run. A worker that a real run keeps shows as kept in the dry run. See
+[ADR 0046](adr/0046-the-cleanup-removes-the-transcript-only-when-no-worktree-remains.md).
+
 ## Cancelling a worker without a runtime
 
 A run kept from before [ADR 0027](adr/0027-two-pane-runtimes.md) has no `runtime` field. The extension cannot read or close its pane, and it never guesses Herdr.

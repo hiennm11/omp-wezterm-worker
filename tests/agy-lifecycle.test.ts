@@ -139,11 +139,13 @@ test("a cleanup of an agy worker keeps the dirty work and the native history", a
 			true,
 			"the cleanup removed the work of the worker",
 		);
-		/* The native history stays. The cleanup removes the session directory
-		   of the run, and the history of the conversation sits outside it. */
+		/* The native history stays. The history of the conversation sits
+		   outside the session directory of the run. */
 		assert.equal(existsSync(historyFile), true, "the cleanup removed the history of the conversation");
 		assert.match(readFileSync(historyFile, "utf8"), /Read the file/, "the cleanup emptied the history");
-		assert.equal(existsSync(job.sessionDir), false, "the cleanup kept the session directory");
+		/* The transcript stays. The cleanup kept the worktree, so the
+		   transcript that explains the work stays with it. */
+		assert.equal(existsSync(job.sessionDir), true, "the cleanup removed the session directory");
 	} finally {
 		await fixture.cleanup();
 	}
