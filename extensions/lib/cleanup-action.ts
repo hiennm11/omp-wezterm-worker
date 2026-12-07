@@ -72,6 +72,28 @@ interface WorktreeOutcome {
 }
 
 /**
+ * The reason why the cleanup keeps the worktree of a worker, or null when
+ * the cleanup removes the worktree.
+ *
+ * The function reads the pane of the worker only. The pane of a worker that
+ * is open holds the directory of the worktree. The pane of a worker whose
+ * pane list cannot be read may hold it too. The prune uses this function for
+ * its dry run, so the dry run reports the same decision as a real run.
+ */
+export async function worktreeKeptByPane(rt: WorkerRuntime, job: Job): Promise<string | null> {
+	if (!job.worktreePath) return null;
+	if (job.paneId === null) return null;
+	const pane = await paneState(rt, job);
+	if (pane === "present") {
+		return `worktree kept: close pane ${job.paneId} first, it holds the directory`;
+	}
+	if (pane === "unknown") {
+		return `worktree kept: the pane list cannot be read, so pane ${job.paneId} may still hold the directory`;
+	}
+	return null;
+}
+
+/**
  * Release the worker's worktree, unless it holds work.
  *
  * Never throw away work. A checkout with uncommitted edits, untracked files or
@@ -82,24 +104,9 @@ async function releaseWorktree(rt: WorkerRuntime, job: Job, force: boolean): Pro
 	const path = job.worktreePath;
 	if (!path) return { notes: [], kept: null, keptChanges: [], gone: true };
 
-	const pane = job.paneId === null ? "gone" : await paneState(rt, job);
-	if (pane === "present") {
-		return {
-			notes: [`worktree kept: close pane ${job.paneId} first, it holds the directory`],
-			kept: path,
-			keptChanges: [],
-			gone: false,
-		};
-	}
-	if (pane === "unknown") {
-		return {
-			notes: [
-				`worktree kept: the pane list cannot be read, so pane ${job.paneId} may still hold the directory`,
-			],
-			kept: path,
-			keptChanges: [],
-			gone: false,
-		};
+	const paneKept = await worktreeKeptByPane(rt, job);
+	if (paneKept) {
+		return { notes: [paneKept], kept: path, keptChanges: [], gone: false };
 	}
 
 	const state = await inspectWorktree(rt, path);
@@ -262,17 +269,26 @@ export async function cleanupJob(rt: WorkerRuntime, job: Job, force: boolean): P
 	if (groupId !== null) markDisposing(db, groupId, Date.now());
 	const outcome = await releaseWorktree(rt, job, force);
 	const notes = [...outcome.notes];
-	let removed = true;
-	try {
-		rmSync(job.sessionDir, { recursive: true, force: true });
-		notes.push(`transcript directory removed: ${job.sessionDir}`);
-	} catch (e) {
-		removed = false;
-		notes.push(`transcript directory NOT removed: ${String(e)}`);
+	let finished = true;
+	/* The transcript goes only when no worktree of the worker remains. A
+	   worker that keeps its worktree keeps the transcript that explains the
+	   work, so the two stay together. */
+	if (outcome.kept !== null) {
+		notes.push(`transcript directory kept: the worktree ${outcome.kept} stays, so ${job.sessionDir} stays`);
+	} else {
+		try {
+			rmSync(job.sessionDir, { recursive: true, force: true });
+			notes.push(`transcript directory removed: ${job.sessionDir}`);
+		} catch (e) {
+			finished = false;
+			notes.push(`transcript directory NOT removed: ${String(e)}`);
+		}
 	}
 	// The marker stays while the deletion is unfinished. A crash during
-	// the deletion leaves the group disposing for the recovery.
-	if (removed && groupId !== null) clearDisposing(db, groupId, Date.now());
+	// the deletion leaves the group disposing for the recovery. A cleanup
+	// that keeps the worktree deletes nothing, so the group stays free for
+	// a later cleanup with force.
+	if (finished && groupId !== null) clearDisposing(db, groupId, Date.now());
 	rt.persist();
 	return {
 		refusal: null,

@@ -139,6 +139,14 @@ A worktree with no uncommitted changes and no untracked files. The extension
 removes only a clean worktree without the user saying so.
 _Avoid_: Untouched worktree, pristine worktree
 
+**Kept worktree**:
+A worktree that the cleanup of a worker kept. The cleanup keeps a worktree
+whose pane is open, whose pane list the extension cannot read, or that holds
+uncommitted changes without the force of the user. A kept worktree keeps the
+transcript directory of that worker too. The work and its transcript stay
+together. See ADR 0046.
+_Avoid_: Kept checkout, leftover worktree, stale worktree
+
 **Prune**:
 The removal of the worktree and the branch of an old worker whose every patch
 the target branch already holds. The check compares the patches with

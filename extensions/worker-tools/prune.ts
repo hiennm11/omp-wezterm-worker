@@ -39,7 +39,8 @@ export function registerPruneTool({ pi, rt }: ToolDeps): void {
 			"target branch. The default is a dry run, so the tool changes nothing until you pass " +
 			"dryRun: false. A worker with uncommitted changes, with an untracked file, with a " +
 			"stash, or with a commit that the target branch does not hold keeps its worktree and " +
-			"its branch. The tool never forces.",
+			"its branch. The dry run reports the same decision as a real run. " +
+			"The tool never forces.",
 		parameters: z.object({
 			dryRun: z
 				.boolean()
