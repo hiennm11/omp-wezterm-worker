@@ -58,6 +58,8 @@ export interface ClaudeRunState {
 	} | null;
 	/** The time of the last run snapshot, in epoch milliseconds. */
 	snapshotAt: number | null;
+	/** The initial task prompt waiting for the composer after a blocked start, or null. */
+	pendingTaskPrompt: string | null;
 }
 
 /** Create the state of one run. */
@@ -81,6 +83,7 @@ export function createClaudeRunState(runId: string): ClaudeRunState {
 		completedTurns: new Set(),
 		failedTurn: null,
 		snapshotAt: null,
+		pendingTaskPrompt: null,
 	};
 }
 
