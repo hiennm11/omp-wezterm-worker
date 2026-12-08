@@ -112,8 +112,10 @@ export async function launchProgram(
 		if (ready) {
 			const accepted = await awaitReady(job, ready, rt.deliveryBound);
 			if (!accepted.ready) {
-				await killPane(rt, job);
-				job.paneId = null;
+				if (!keepPane?.(accepted.error ?? "")) {
+					await killPane(rt, job);
+					job.paneId = null;
+				}
 				return accepted.error;
 			}
 		}

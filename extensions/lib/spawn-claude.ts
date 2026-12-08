@@ -55,6 +55,17 @@ export interface ClaudeSpawnParams {
 }
 
 /**
+ * True when a failed start names a Claude session blocked at a startup question.
+ *
+ * A Claude Code session in an untrusted folder shows its trust dialog. The
+ * dialog blocks the composer, so `awaitReady` stops with "does not accept an
+ * instruction yet" or `herdr agent start` refuses with `agent_not_ready`.
+ */
+export function isClaudeStartupBlock(failure: string): boolean {
+	return failure.includes("does not accept an instruction yet") || failure.includes("agent_not_ready");
+}
+
+/**
  * Start a Claude Code worker.
  *
  * The function returns the job of the run. A launch that fails leaves the
@@ -198,7 +209,9 @@ export async function spawnClaudeWorker(rt: WorkerRuntime, params: ClaudeSpawnPa
 		prompt,
 		() => prompt !== undefined && promptSubmitted(bridge.observations, prompt),
 		undefined,
-		undefined,
+		/* A blocked start keeps its pane. The person answers the trust
+		   dialog of the program in that pane. */
+		(failure) => isClaudeStartupBlock(failure),
 		/* A Claude session shows its startup question before its composer.
 		   A prompt that arrives in that state goes nowhere, so the launch
 		   waits for the composer before it sends the prompt. */
@@ -206,6 +219,17 @@ export async function spawnClaudeWorker(rt: WorkerRuntime, params: ClaudeSpawnPa
 	);
 	if (failure) {
 		markUnused(db, attemptId, Date.now());
+		/* A worker that waits at a startup question keeps its run and its
+		   pane. The person answers the dialog in the pane, and the monitor
+		   raises the startup block event while the session has not started.
+		   The extension never answers the dialog. */
+		if (isClaudeStartupBlock(failure)) {
+			job.status = "running";
+			job.startedAt = Date.now();
+			job.error = failure;
+			rt.persist();
+			return job;
+		}
 		await finalizeJob(rt, job, "failed", failure, null);
 		await bridge.close();
 		rt.bridges.delete(jobId);
