@@ -224,6 +224,7 @@ export async function spawnClaudeWorker(rt: WorkerRuntime, params: ClaudeSpawnPa
 		   raises the startup block event while the session has not started.
 		   The extension never answers the dialog. */
 		if (isClaudeStartupBlock(failure)) {
+			state.pendingTaskPrompt = prompt ?? null;
 			job.status = "running";
 			job.startedAt = Date.now();
 			job.error = failure;

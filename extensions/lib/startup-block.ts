@@ -9,12 +9,15 @@
  * A test can check it without a pane.
  */
 
+import { promptSubmitted } from "./claude-bridge.ts";
 import type { ClaudeRunState } from "./claude-run-state.ts";
+import { composerProof } from "./claude-session.ts";
 import type { LifecycleDb } from "./db.ts";
 import { raiseEvent } from "./event-wake.ts";
 import { eventKey, findEventByKey, resolveObsoleteEvent } from "./events.ts";
 import type { Job } from "./job.ts";
-import { paneTail } from "./pane.ts";
+import { awaitDelivery } from "./launch-delivery.ts";
+import { paneTail, sendToPane } from "./pane.ts";
 import type { WorkerRuntime } from "./runtime.ts";
 
 /**
@@ -110,6 +113,43 @@ export function resolveStartupBlock(db: LifecycleDb, runId: string, now: number)
 }
 
 /**
+ * Deliver the initial task prompt once the composer of a blocked Claude run is ready.
+ *
+ * The prompt is cleared before sending so a later poll never sends a second copy.
+ * The delivery uses `promptSubmitted` on the bridge as proof and never answers a
+ * startup question.
+ */
+async function deliverPendingTask(rt: WorkerRuntime, job: Job, state: ClaudeRunState): Promise<void> {
+	const prompt = state.pendingTaskPrompt;
+	if (prompt === null || job.paneId === null) return;
+	const bridge = rt.bridges.get(job.id);
+	if (!bridge) return;
+	const proof = () => promptSubmitted(bridge.observations, prompt);
+	if (proof()) {
+		state.pendingTaskPrompt = null;
+		job.error = null;
+		rt.persist();
+		return;
+	}
+	if (!(await composerProof(rt, job)())) return;
+	state.pendingTaskPrompt = null;
+	const sent = await sendToPane(rt, job, prompt);
+	if (!sent.ok) {
+		job.error = `Herdr did not deliver the task to the worker in pane ${job.paneId}: ${sent.error}`;
+		rt.persist();
+		return;
+	}
+	const delivery = await awaitDelivery(rt, job, proof, rt.deliveryBound);
+	if (!delivery.delivered) {
+		job.error = delivery.error;
+		rt.persist();
+		return;
+	}
+	job.error = null;
+	rt.persist();
+}
+
+/**
  * Check the start of a native run.
  *
  * The check reads the pane only while the session did not start. A run that
@@ -124,6 +164,9 @@ export async function checkStartupBlock(
 ): Promise<void> {
 	try {
 		const db = rt.openDb();
+		if (state.pendingTaskPrompt !== null) {
+			await deliverPendingTask(rt, job, state);
+		}
 		if (state.sessionId !== null) {
 			resolveStartupBlock(db, job.id, now);
 			return;

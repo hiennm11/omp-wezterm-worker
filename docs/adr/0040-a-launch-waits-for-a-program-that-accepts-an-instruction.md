@@ -84,4 +84,6 @@ The launch also keeps the pane open when `herdr agent start` returns `agent_not_
 The job stays `running` so the monitor can record `startup_blocked`.
 The extension never answers the question.
 The person answers the question in the pane.
+After the composer becomes ready, the monitor sends the task prompt once.
+The monitor checks the delivery with `promptSubmitted` on the bridge.
 A start that fails for another reason still closes the pane and fails.
