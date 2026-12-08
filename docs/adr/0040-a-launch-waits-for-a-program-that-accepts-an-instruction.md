@@ -71,3 +71,17 @@ agent prompt of that fake refuses the prompt with `agent_blocked`. The test
 of the readiness of a launch uses that fake.
 
 The test fails on master and passes on the branch.
+
+## Amendment: a blocked Claude start keeps its pane
+
+Status: accepted on 2026-12-08.
+
+A Claude worker starts with `--add-dir <session directory>`.
+Claude Code can show a trust question that blocks the composer.
+The launch keeps the pane open when `awaitReady` stops on that question.
+The launch also keeps the pane open when `herdr agent start` returns `agent_not_ready`.
+
+The job stays `running` so the monitor can record `startup_blocked`.
+The extension never answers the question.
+The person answers the question in the pane.
+A start that fails for another reason still closes the pane and fails.
