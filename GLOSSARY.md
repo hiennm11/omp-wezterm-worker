@@ -690,6 +690,13 @@ with no space. The orchestrator answers the box. The extension never answers
 the box on its own.
 _Avoid_: Permission request, permission prompt, trust dialog
 
+**Permission answer**:
+The decision that the orchestrator sends through `wezterm_worker_answer_permission`
+for an open permission box. The tool reads the pane again and compares the
+command without white space. The first release supports `allow_once` on Herdr
+only and sends the `enter` key once.
+_Avoid_: Auto-approve, blind key press, permission override
+
 **Waits for a permission**:
 The state of a worker whose pane holds a permission box. The status of such
 a worker names the state and the command of the box. The state ends when the

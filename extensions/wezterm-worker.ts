@@ -46,6 +46,7 @@ import { isSubagent, sessionStartLine } from "./lib/subagent.ts";
 import { leaseAnswerText } from "./lib/supervision.ts";
 import { registerWorkerBootstrap } from "./lib/worker-bootstrap.ts";
 import { registerAckTool } from "./worker-tools/ack.ts";
+import { registerAnswerPermissionTool } from "./worker-tools/answer-permission.ts";
 import { registerCancelTool } from "./worker-tools/cancel.ts";
 import { registerCleanupTool } from "./worker-tools/cleanup.ts";
 import { registerFactsTool } from "./worker-tools/facts.ts";
@@ -319,6 +320,7 @@ export default function weztermWorkerExtension(pi: ExtensionAPI) {
 	registerSpawnTool(deps);
 	registerStatusTool(deps);
 	registerAckTool(deps);
+	registerAnswerPermissionTool(deps);
 	registerSteerTool(deps);
 	registerPeekTool(deps);
 	registerResultTool(deps);

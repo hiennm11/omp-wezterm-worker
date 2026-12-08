@@ -299,8 +299,9 @@ it as the result and you deliver the preamble instead of the answer.
 
 The mechanics of this skill run as an OMP extension at
 `D:\repos\omp-wezterm-worker` (public: `github.com/hiennm11/omp-wezterm-worker`).
-It registers sixteen tools for the main session: `wezterm_spawn_worker`,
-`wezterm_worker_status`, `wezterm_worker_ack`, `wezterm_worker_steer`,
+It registers seventeen tools for the main session: `wezterm_spawn_worker`,
+`wezterm_worker_status`, `wezterm_worker_ack`,
+`wezterm_worker_answer_permission`, `wezterm_worker_steer`,
 `wezterm_worker_peek`, `wezterm_worker_result`, `wezterm_worker_resume`,
 `wezterm_worker_cancel`, `wezterm_worker_cleanup`, `wezterm_worker_prune`,
 `wezterm_worker_release`, `wezterm_worker_takeover`, `wezterm_worker_resolve`,
@@ -382,6 +383,19 @@ the directory `C:\Windows\System32` to the path of the pane that it opens.
 Run `npm run smoke:agy` to prove the backend. The smoke starts a real session,
 reports, steers, notes, resumes and cancels. It closes only the panes that
 its own tools returned.
+
+### Answering a permission box
+
+The orchestrator answers a shell-command permission box with `wezterm_worker_answer_permission`.
+Follow these rules for each box:
+
+- Let a command run when it only reads and stays in the worktree.
+- Deny a command that writes outside the worktree.
+- Deny a command that erases files, uses the network or reads a secret.
+- Allow nothing outside the worktree. Report such a command to the owner instead.
+- Deny a secret by default. A secret is a `.env` file, a key or a token.
+- Report each denial to the owner.
+- Answer an open permission box before you steer the worker.
 
 ## Worker lifecycle
 

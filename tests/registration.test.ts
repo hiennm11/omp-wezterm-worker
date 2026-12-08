@@ -11,6 +11,7 @@ const EXPECTED_TOOLS = [
 	"wezterm_spawn_worker",
 	"wezterm_worker_status",
 	"wezterm_worker_ack",
+	"wezterm_worker_answer_permission",
 	"wezterm_worker_steer",
 	"wezterm_worker_peek",
 	"wezterm_worker_result",
