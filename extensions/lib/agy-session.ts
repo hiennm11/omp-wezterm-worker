@@ -174,25 +174,34 @@ export function agyTaskPrompt(taskFile: string): string {
 /**
  * The text of the task file of a worker of this backend.
  *
- * The text names the path of the worktree. It says that the shell commands
- * of the worker must run in that path. The default directory of the shell is
- * the session directory, so a worker that knows no path runs its commands
- * in the wrong folder.
- *
- * A run without a worktree keeps the text of the task alone.
+ * The text names the report tool by its ending, because the client of the
+ * program prefixes MCP tools with the name of the server. When the worker
+ * runs in a worktree, the text also names that worktree and says that every
+ * shell command must run in that path.
  */
 export function agyTaskText(task: string, worktreePath: string | null): string {
-	if (worktreePath === null) return task;
-	const note = [
-		"",
-		"# The folder of the work",
-		"",
-		`The worker runs in the worktree ${worktreePath}.`,
-		"Every shell command of the worker must run in that path.",
-		"The default directory of the shell is the session directory, so a command without that path runs in the wrong folder.",
-		"",
-	].join("\n");
-	return `${task.replace(/\s+$/, "")}\n${note}`;
+	const sections = [
+		task.replace(/\s+$/, ""),
+		[
+			"# The report tool",
+			"",
+			"Report your task state with the tool whose name ends with `wezterm_worker_report`.",
+			"Call that tool when you finish, when you wait, or when you need input.",
+			"Do not answer in text alone.",
+		].join("\n"),
+	];
+	if (worktreePath !== null) {
+		sections.push(
+			[
+				"# The folder of the work",
+				"",
+				`The worker runs in the worktree ${worktreePath}.`,
+				"Every shell command of the worker must run in that path.",
+				"The default directory of the shell is the session directory, so a command without that path runs in the wrong folder.",
+			].join("\n"),
+		);
+	}
+	return `${sections.join("\n\n")}\n`;
 }
 
 /**
