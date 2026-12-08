@@ -19,6 +19,7 @@ omp-wezterm-worker/
 │   │   ├── agy-permission.ts    the permission box of an Antigravity CLI worker
 │   │   ├── agy-permission-event.ts the notice of the permission box of an Antigravity CLI worker
 │   │   ├── agy-permission-watch.ts the watch of the permission box of an Antigravity CLI worker
+│   │   ├── permission-answer.ts pure decisions for answering a permission box
 │   │   ├── agy-usage.ts         the usage of an Antigravity CLI worker
 │   │   ├── agy-monitor.ts       watching an Antigravity CLI worker
 │   │   ├── agy-conversation.ts  the conversation id of an Antigravity CLI run
@@ -160,6 +161,7 @@ omp-wezterm-worker/
 │       ├── result.ts, resume.ts, cancel.ts, cleanup.ts
 │       ├── prune.ts             the prune of the old workers
 │       ├── report.ts, ack.ts, release.ts, resolve.ts
+│       ├── answer-permission.ts answering an open permission box of an Antigravity CLI worker
 │       ├── takeover.ts          the takeover of a task of another session
 │       ├── note-to-main.ts      the note of a worker for the main session
 │       ├── notes-from-main.ts   the notes of the main session for a worker
@@ -271,6 +273,7 @@ omp-wezterm-worker/
 │   ├── trial-report.test.ts     the text of the Windows trial report
 │   ├── trial-paths.test.ts      the paths that the report hides
 │   ├── registration.test.ts     the tools that the extension registers
+│   ├── permission-answer.test.ts answering a permission box and refusing steer while open
 │   ├── worker-channel.test.ts   the channel tools of the main session and the worker
 │   ├── worker-channel-delivery.test.ts the notes in the delivery and in the status
 │   ├── worker-channel-helpers.ts the helpers of the tests of the channel

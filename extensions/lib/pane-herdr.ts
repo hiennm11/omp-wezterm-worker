@@ -107,14 +107,24 @@ export async function herdrSendToPane(
 }
 
 /**
+ * Send one named key into a pane.
+ *
+ * Herdr takes the name of the key. The function returns the reason of the
+ * refusal, or null when Herdr accepted the key press.
+ */
+export async function herdrSendKey(rt: WorkerRuntime, paneId: string, key: string): Promise<string | null> {
+	const res = await rt.herdr(["pane", "send-keys", paneId, key]);
+	return res.code === 0 ? null : describeFailure(res);
+}
+
+/**
  * Send the Enter key into a pane.
  *
  * Herdr takes the name of the key. The function returns the reason of the
  * refusal, or null when Herdr accepted the key press.
  */
 export async function herdrSendEnter(rt: WorkerRuntime, paneId: string): Promise<string | null> {
-	const res = await rt.herdr(["pane", "send-keys", paneId, "enter"]);
-	return res.code === 0 ? null : describeFailure(res);
+	return herdrSendKey(rt, paneId, "enter");
 }
 
 /**

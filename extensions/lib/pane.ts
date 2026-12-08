@@ -22,6 +22,7 @@ import {
 	herdrPaneStatesOf,
 	herdrPaneTail,
 	herdrSendEnter,
+	herdrSendKey,
 	herdrSendToPane,
 	type PaneState,
 } from "./pane-herdr.ts";
@@ -145,6 +146,21 @@ export async function sendEnter(rt: WorkerRuntime, job: Job): Promise<string | n
 	if (job.paneId === null) return `Worker ${job.id} has no pane, so the Enter key went nowhere.`;
 	if (runtime === "wezterm") return weztermSendEnter(rt, job.paneId);
 	return herdrSendEnter(rt, job.paneId);
+}
+
+/**
+ * Send one named key into the pane of a worker.
+ *
+ * The first release supports Herdr only. WezTerm refuses with a clear message.
+ */
+export async function sendKey(rt: WorkerRuntime, job: Job, key: string): Promise<string | null> {
+	const runtime = runtimeOf(job);
+	if (runtime === null) return unknownRuntimeRefusal(job);
+	if (job.paneId === null) return `Worker ${job.id} has no pane, so the key ${key} went nowhere.`;
+	if (runtime === "wezterm") {
+		return `Worker ${job.id} runs on WezTerm. Sending a named key is supported on Herdr only.`;
+	}
+	return herdrSendKey(rt, job.paneId, key);
 }
 
 /**

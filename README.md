@@ -106,7 +106,7 @@ The limits of the third backend are these:
 |---|---|
 | The usage | The program reports no token count. The status of such a worker shows the word `unknown` for every usage field. |
 | The permission event | The first release raises no permission event. The person answers the prompt of the program in the pane. The program asks for the permission to create a file of the user. A worker that writes such a file waits for the person. |
-| The permission box | The monitor of this backend reads the pane of the worker at the poll interval. A pane that holds the box of a shell command makes the state of the worker `waits for a permission`. The status names that state and the command of the box. The extension raises one notice for each box, and it never sends a key into the pane. The first release covers Herdr only. |
+| The permission box | The monitor of this backend reads the pane of the worker at the poll interval. A pane that holds the box of a shell command makes the state of the worker `waits for a permission`. The status names that state and the command of the box. The extension raises one notice for each box. The extension sends a key only when the orchestrator calls `wezterm_worker_answer_permission`. The first release covers `allow_once` on Herdr only. |
 | The file of the user | A worker of this backend writes no file of the user without the permission of the person. A task that writes a file waits for the answer of the program. |
 | The rate-limit event | The first release raises no rate-limit event. |
 | The trust dialog | The program asks the person for the trust of a folder. A worker in a folder that the program does not trust waits at that dialog. An isolated worker trusts the worktree that the extension created, so it waits at no dialog. A worker in a folder of the caller waits at that dialog. The extension never answers it. The person answers it in the pane. |
@@ -118,6 +118,7 @@ The limits of the third backend are these:
 | `wezterm_spawn_worker` | Start a worker. Returns worker id, pane id, tab id, cwd, transcript path. Does not wait. |
 | `wezterm_worker_status` | List workers, or inspect one by id. Shows lifecycle state, elapsed time, idle time, the tool running right now, turn count, the count of the file changes of an OMP worker, steering count, the tokens used, and a pending stop. A list without an id shows every active worker, every worker with an event that waits for you, and the 10 newest workers that ended. The older workers stay hidden, and the reply names their count. |
 | `wezterm_worker_ack` | Record that you handled a worker event. A delivery does not prove that you handled it. |
+| `wezterm_worker_answer_permission` | Answer an open shell-command permission box of an Antigravity CLI worker on Herdr. The tool reads the pane again before it sends a key. The first release supports `allow_once` only. |
 | `wezterm_worker_steer` | Send a new instruction into a **running** worker. It arrives as a follow-up user message and the worker keeps going. |
 | `wezterm_worker_peek` | Show the last visible lines of a worker's pane. A debug aid for a worker that looks stuck. |
 | `wezterm_worker_result` | Read a finished worker's final assistant text. |

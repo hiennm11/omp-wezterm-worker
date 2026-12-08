@@ -315,3 +315,21 @@ hook.
 A payload that names the call and its kind of permission can give a fact that
 the text of a pane cannot give. The owner opens a new ticket when that
 payload matters for another backend.
+
+## Amendment: scope of the first release
+
+The first release of `wezterm_worker_answer_permission` covers `allow_once`
+for an Antigravity CLI worker on Herdr only. The decision `allow_once` sends
+the key `enter` once.
+
+The items below stay open and are refused or unhandled in this release:
+
+- The decision `deny`, because no test proves the key of item 4 yet.
+- The permission box of a Claude Code worker.
+- The file-edit box with the question "Accept this file edit?".
+- The WezTerm runtime.
+
+A small race remains between the second pane read and the key press. If the
+pane changes in that window, the single key press can hit the new state. The
+tool never sends the key a second time, and it reads the pane again to report
+whether the box closed.

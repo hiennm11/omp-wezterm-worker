@@ -10,6 +10,7 @@ import { isActive } from "../lib/job.ts";
 import { taskKey } from "../lib/owner.ts";
 import { readOwnership } from "../lib/ownership.ts";
 import { paneState, sendToPane } from "../lib/pane.ts";
+import { STEER_OPEN_PERMISSION_REFUSAL } from "../lib/permission-answer.ts";
 import { removedBackendRefusal } from "../lib/removed-backend.ts";
 import { steerWorker } from "../lib/steer.ts";
 import { steerAgyWorker } from "../lib/steer-agy.ts";
@@ -117,6 +118,20 @@ export function registerSteerTool({ pi, rt }: ToolDeps): void {
 						return reply(
 							`Worker ${job.id} has no native bridge. Its process may have exited.`,
 							{ workerId: job.id, status: job.status, paneId },
+							true,
+						);
+					}
+					const agyState = rt.agyStates.get(job.id);
+					if (agyState && agyState.permissionCommand !== null) {
+						return reply(
+							STEER_OPEN_PERMISSION_REFUSAL,
+							{
+								workerId: job.id,
+								status: job.status,
+								paneId,
+								permissionCommand: agyState.permissionCommand,
+								refused: "openPermission",
+							},
 							true,
 						);
 					}
