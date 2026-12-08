@@ -168,17 +168,13 @@ export async function closePanesAndWait(paneIds: Iterable<string>, timeoutMs = 3
 /**
  * Build a host with the extension loaded.
  *
- * `stateDir` holds the registry and the transcripts. The environment is set
- * before the extension reads its config.
+ * `stateDir` holds the registry and the transcripts. The host names a config
+ * file there that does not exist, so the extension uses the defaults. The host
+ * hides the session variables of the shell, or the extension loads as a worker.
  *
- * The host names a config file inside the state directory. No file exists at
- * that path, so the host uses the defaults. The test then does not depend on
- * the config file of the user.
- *
- * The runtime lives at module scope, so every host of one test file shares
- * the counter of launches of the current request. Each host stands for a new
- * main session, so the host starts a new request. Without this, the fourth
- * launch of one test file meets the default limit of three launches.
+ * The runtime lives at module scope, so the hosts of one test file share the
+ * launch counter. Each host starts a new request, or the fourth launch of one
+ * test file meets the default limit of three launches.
  */
 export function createHost(options: {
 	stateDir?: string;
@@ -293,7 +289,10 @@ export function createHost(options: {
 		},
 	};
 
+	const hidden = ["OMP_WORKER_SESSION_DIR", "PI_SESSION_FILE"].map((n) => [n, process.env[n]] as const);
+	for (const [name] of hidden) delete process.env[name];
 	extension(pi as never);
+	for (const [name, value] of hidden) if (value !== undefined) process.env[name] = value;
 	// The `input` event starts a new request. The handler is synchronous.
 	for (const entry of host.handlers) {
 		if (entry.event === "input") entry.handler({}, {});

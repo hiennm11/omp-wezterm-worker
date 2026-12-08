@@ -65,7 +65,7 @@ test("a native worker gets its own worktree", {
 			worktreePath?: string;
 		};
 		assert.ok(details.workerId, "the spawn returned no worker id");
-		assert.ok(details.worktreePath, "the native worker got no worktree");
+		assert.ok(details.worktreePath, `the native worker got no worktree: ${host.text(spawned)}`);
 		assert.notEqual(details.cwd, repo, "the native worker still works in the shared checkout");
 		assert.ok(existsSync(details.worktreePath), "the worktree of the native worker does not exist");
 	} finally {
@@ -96,7 +96,10 @@ test("a native worker finds its bridge through the handover file", {
 		const details = spawned.details as { workerId?: string };
 		assert.ok(details.workerId, "the spawn returned no worker id");
 		const file = join(stateDir, "sessions", details.workerId, ".wezterm-worker-bridge.json");
-		assert.ok(existsSync(file), "the handover file of the native worker does not exist");
+		assert.ok(
+			existsSync(file),
+			`the handover file of the native worker does not exist: ${host.text(spawned)}`,
+		);
 		const handover = JSON.parse(readFileSync(file, "utf8")) as { url?: string; token?: string };
 		assert.match(String(handover.url), /^http:\/\/127\.0\.0\.1:\d+$/);
 		assert.ok(handover.token, "the handover file holds no token");

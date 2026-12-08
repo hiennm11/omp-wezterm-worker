@@ -33,6 +33,13 @@ process.env.TEMP = root;
 process.env.TMP = root;
 process.env.TMPDIR = root;
 
+/* The extension takes the worker role when the shell of the test names a
+   session directory. A unit test stands for a main session, so the process
+   drops the two variables. The process ends with the run, so nothing
+   restores them. */
+delete process.env.OMP_WORKER_SESSION_DIR;
+delete process.env.PI_SESSION_FILE;
+
 process.on("exit", () => {
 	try {
 		rmSync(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
