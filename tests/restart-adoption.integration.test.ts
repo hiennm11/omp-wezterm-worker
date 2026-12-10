@@ -37,11 +37,18 @@ const CAN_RUN = hasProgram("omp") && hasProgram("herdr") && process.env.HERDR_EN
 /** The root of the repository that holds the extension under test. */
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
-/** The task of the worker. The worker runs long enough to survive the close. */
+/**
+ * The task of the worker.
+ *
+ * The worker waits for a gate file that the test writes after the second
+ * process takes over. The worker therefore stays running across the restart
+ * and finishes right after adoption instead of running dozens of slow turns.
+ */
+const GATE_FILE = "adopt-go.txt";
 const WORKER_TASK =
-	"Count from 1 to 60 slowly. Write one number per line into a file named count.txt " +
-	"in the current working directory, using the write tool, one number at a time. " +
-	"Then reply with the word DONE.";
+	`Wait until the file ${GATE_FILE} exists in the current working directory by running one bash command: ` +
+	`\`while [ ! -f ${GATE_FILE} ]; do sleep 1; done\`. ` +
+	`Do not stop waiting early. Once the command exits, report completion with the word DONE.`;
 
 /**
  * The helper extension of the two OMP processes.
@@ -120,6 +127,40 @@ function workerState(stateDir: string): {
 	};
 }
 
+/** Diagnostic snapshot of the database rows and the pane of the second process. */
+function secondProcessDiagnostics(stateDir: string, paneId: string): string {
+	const file = join(stateDir, "lifecycle.db");
+	let runs: unknown[] = [];
+	let ownership: unknown[] = [];
+	let deliveries: unknown[] = [];
+	if (existsSync(file)) {
+		const handle = new DatabaseSync(file, { readOnly: true, timeout: 5000 });
+		try {
+			runs = handle.prepare("SELECT * FROM runs").all();
+			ownership = handle.prepare("SELECT * FROM ownership").all();
+			deliveries = handle.prepare("SELECT * FROM deliveries").all();
+		} finally {
+			handle.close();
+		}
+	}
+	let paneOutput = "";
+	try {
+		paneOutput = execFileSync(
+			"herdr",
+			["pane", "read", paneId, "--source", "recent-unwrapped", "--lines", "40"],
+			{ encoding: "utf8" },
+		);
+	} catch (error) {
+		paneOutput = `herdr pane read failed: ${error instanceof Error ? error.message : String(error)}`;
+	}
+	return [
+		`runs: ${JSON.stringify(runs)}`,
+		`ownership: ${JSON.stringify(ownership)}`,
+		`deliveries: ${JSON.stringify(deliveries)}`,
+		`pane (${paneId}) last 40 lines:\n${paneOutput}`,
+	].join("\n");
+}
+
 /**
  * Start the first OMP process in a new tab.
  *
@@ -189,9 +230,14 @@ test("a new OMP process adopts the worker of a closed session", {
 		);
 		assert.ok(adopted, "The second process took no task over");
 
+		// Let the worker finish now that the second process owns it.
+		writeFileSync(join(repo, GATE_FILE), "go\n", "utf8");
+
 		// The second process delivers the result of the worker.
 		const delivered = await waitFor(() => workerState(stateDir).delivered > 0, 300_000, 2000);
-		assert.ok(delivered, "The second process delivered no result");
+		if (!delivered) {
+			assert.fail(`The second process delivered no result\n${secondProcessDiagnostics(stateDir, paneId)}`);
+		}
 	} finally {
 		for (const pane of paneIdsOf("wt-adopt-repo-")) {
 			try {
