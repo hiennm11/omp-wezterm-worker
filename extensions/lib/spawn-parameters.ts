@@ -21,6 +21,8 @@ export interface SpawnParameterInput {
 	model?: string | null;
 	/** True when the worker runs with the advisor runtime of OMP. */
 	advisor?: boolean | null;
+	/** True when the worker runs with the permission bypass of the Antigravity CLI. */
+	bypassPermissions?: boolean | null;
 }
 
 /** The result of the check of the parameters of a spawn. */
@@ -38,11 +40,15 @@ export interface SpawnParameterCheck {
  *
  * The function returns the message of the refusal and the effort of the
  * Antigravity CLI. A refusal names the parameter and the backend.
+ *
+ * The parameter `isolated` is the resolved isolation of the spawn. The
+ * caller passes the value of the call or the value of the configuration.
  */
 export function spawnParameterRefusal(
 	backend: WorkerBackend,
 	params: SpawnParameterInput,
 	thinking: ThinkingLevel | null,
+	isolated: boolean,
 ): SpawnParameterCheck {
 	const none: SpawnParameterCheck = { message: null, details: {}, effort: null };
 
@@ -61,6 +67,27 @@ export function spawnParameterRefusal(
 		return {
 			message: `The advisor parameter applies to an OMP worker only. A ${backendLabel(backend)} worker has no advisor runtime.`,
 			details: {},
+			effort: null,
+		};
+	}
+
+	/* The permission bypass belongs to the Antigravity CLI only. */
+	if (backend !== "agy" && params.bypassPermissions === true) {
+		return {
+			message: `The bypassPermissions parameter applies to an Antigravity CLI worker only. A ${backendLabel(backend)} worker has no permission bypass.`,
+			details: {},
+			effort: null,
+		};
+	}
+
+	/* The permission bypass removes the box of every tool call. The worker
+	   must run in its own worktree, so a mistake stays in the worktree. */
+	if (backend === "agy" && params.bypassPermissions === true && !isolated) {
+		return {
+			message:
+				"The bypassPermissions parameter removes the box of every tool call of the worker. " +
+				"The worker must run in an isolated worktree, so give the spawn the parameter isolated.",
+			details: { bypassPermissions: true, isolated: false },
 			effort: null,
 		};
 	}

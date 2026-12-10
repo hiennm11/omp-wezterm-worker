@@ -222,6 +222,7 @@ export async function resumeAgyWorker(rt: WorkerRuntime, params: AgyResumeParams
 		conversationId: params.conversationId,
 		model: job.model,
 		prompt: inArgv === "" ? null : inArgv,
+		bypassPermissions: job.bypassPermissions ?? false,
 	});
 	const failure = await launchProgram(rt, job, rt.config.agyBin, argv, {
 		PATH: panePathWith(process.env.PATH, rt.config.agyBin),

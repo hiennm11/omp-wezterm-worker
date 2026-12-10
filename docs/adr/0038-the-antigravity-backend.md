@@ -104,6 +104,8 @@ Evidence: the scenario `execution` in comment 7269429484. The hook `PostToolUse`
 
 The extension never uses the flag `--dangerously-skip-permissions` for a worker. The worker keeps the permission rules of the user. ADR 0010 holds the same rule for a native worker.
 
+ADR 0047 replaces this rule for a worker that opts in. The spawn accepts the parameter `bypassPermissions`, and the worker with that parameter runs with the flag. The worker with the bypass runs in a worktree of its own.
+
 Evidence: the scenario `report` in comment 7269429484. The proof used that flag in the print mode only, because the print mode cannot ask for a permission. The TUI mode asks the person.
 
 ### The permissions
@@ -744,6 +746,10 @@ choices of the program.
 The extension never answers that question, and it never uses the flag
 `--dangerously-skip-permissions`. A worker that writes a file of the user
 therefore waits for the person, and the run never ends on its own.
+
+ADR 0047 replaces that rule for a worker that opts in with the parameter
+`bypassPermissions`. That worker runs with the flag, so it asks the person
+for nothing.
 
 The rule of the key `permissions` in the file of the settings of the session
 covers the tools of the MCP server only. It names no file of the user, so

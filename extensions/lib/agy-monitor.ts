@@ -124,8 +124,9 @@ export function monitorAgyJob(rt: WorkerRuntime, job: Job, notify: (job: Job) =>
 		/* The program of this backend shows a box when a shell command of
 		   the worker needs a permission. The watch reads the pane and finds
 		   the box. The extension never sends a key into that pane, so the
-		   orchestrator answers the box. */
-		if (!permissionRead) {
+		   orchestrator answers the box. A worker with the permission bypass
+		   shows no box, so the watch reads no pane. */
+		if (!permissionRead && !job.bypassPermissions) {
 			permissionRead = true;
 			void watchAgyPermissionBox(rt, job, state, now)
 				.catch((e) => {

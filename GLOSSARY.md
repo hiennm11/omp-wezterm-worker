@@ -687,8 +687,15 @@ question "Run this command?" and four numbered items. The extension finds the
 box in the pane and records it. The pane cuts a long command at the column of
 the pane, and it does not cut at a space. The extension joins a cut line
 with no space. The orchestrator answers the box. The extension never answers
-the box on its own.
+the box on its own. A worker with the permission bypass shows no box.
 _Avoid_: Permission request, permission prompt, trust dialog
+
+**Permission bypass**:
+The choice of a worker of the Antigravity CLI that approves every tool call
+of that worker. The program then shows no box, and the person answers no
+question. The worker with the bypass runs in a worktree of its own. The
+choice stays with a resume of that worker.
+_Avoid_: Permission box, permission prompt, trust dialog
 
 **Permission answer**:
 The decision that the orchestrator sends through `wezterm_worker_answer_permission`

@@ -23,6 +23,7 @@ Then keep working; the result arrives on its own.
 | `tools` | string[] | Optional tool list, e.g. `["read","grep","glob"]`. Omit for the default set. An OMP worker only. A Claude Code worker and an `agy` worker refuse it. |
 | `thinking` | string | Optional thinking level of OMP: `off`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` or `auto`. Omit for the default level of OMP. An OMP worker only. An `agy` worker takes it as the flag `--effort` of the program, which accepts only `low`, `medium`, `high`, `xhigh` and `max`. A spawn parameter wins over the config file. |
 | `advisor` | boolean | Optional. Set `true` to run the worker with the advisor runtime of OMP. The advisor reviews each turn of the worker and injects notes. An OMP worker only. A Claude Code worker and an `agy` worker refuse it. The default is off. |
+| `bypassPermissions` | boolean | Optional. Set `true` to run an `agy` worker with the flag `--dangerously-skip-permissions`. The worker runs every tool call without a box. The worker must be isolated, so give the spawn the parameter `isolated`. An `agy` worker only. An OMP worker and a Claude Code worker refuse it. The default is off. |
 | `placement` | `"tab"` \| `"split"` | `tab` opens a new tab in the workspace of the main session and is the default; `split` splits the pane of the main session. |
 | `isolated` | boolean | Run in a dedicated `git worktree` so parallel workers never edit the same checkout. |
 | `timeoutMs` | number | Deadline for this worker. Omit it: the configured `timeoutMs` applies. `0` means **no deadline**. A value here replaces the configured value for this worker only. |
@@ -45,6 +46,7 @@ Put named presets in `wezterm-worker.json` under `presets`:
 
 The spawn call parameter wins over the preset. The preset wins over the global configuration. The global configuration wins over the default.
 A preset accepts the field `advisor`. Set it to `true` to give every worker of the preset the advisor runtime of OMP.
+A preset accepts the field `bypassPermissions`. Set it to `true` to give every worker of the preset the permission bypass of the Antigravity CLI. The worker of such a preset must be isolated.
 An OMP worker with a non-empty restricted tool list always gets `wezterm_worker_report`, `wezterm_worker_note_to_main` and `wezterm_worker_notes_from_main` when the list omits them. A resume applies the same rule.
 
 ## The Claude Code backend

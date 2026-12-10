@@ -128,6 +128,13 @@ export function registerSpawnTool({ pi, rt, deliver }: ToolDeps): void {
 					"Enable the advisor runtime of OMP for this worker only. The advisor reviews each turn of the worker. " +
 						"Only an OMP worker accepts it. A Claude Code worker and an agy worker refuse it.",
 				),
+			bypassPermissions: z
+				.boolean()
+				.optional()
+				.describe(
+					"Run an agy worker with the flag --dangerously-skip-permissions. The worker runs every tool call without a box. " +
+						"The worker must be isolated.",
+				),
 			placement: z
 				.string()
 				.optional()
@@ -186,8 +193,10 @@ export function registerSpawnTool({ pi, rt, deliver }: ToolDeps): void {
 			}
 			const thinking: ThinkingLevel | null = requested;
 			/* The parameters of OMP have no meaning for a worker of another
-			   CLI. The refusal happens before the launch. */
-			const parameters = spawnParameterRefusal(backend, spawnParams, thinking);
+			   CLI. The refusal happens before the launch. The isolation of
+			   the call wins over the isolation of the configuration. */
+			const isolated = spawnParams.isolated ?? rt.config.isolated;
+			const parameters = spawnParameterRefusal(backend, spawnParams, thinking, isolated);
 			if (parameters.message) {
 				return reply(parameters.message, { backend, ...parameters.details }, true);
 			}
@@ -247,6 +256,7 @@ export function registerSpawnTool({ pi, rt, deliver }: ToolDeps): void {
 						model: spawnParams.model ?? null,
 						effort: agyEffort,
 						isolated: spawnParams.isolated,
+						bypassPermissions: spawnParams.bypassPermissions,
 						timeoutMs: spawnParams.timeoutMs,
 						closePaneOnFinish: spawnParams.closePaneOnFinish,
 						facts: read && "texts" in read ? read.texts : null,
@@ -302,6 +312,7 @@ export function registerSpawnTool({ pi, rt, deliver }: ToolDeps): void {
 				job.model ? `model: ${job.model}` : null,
 				job.thinking ? `requested thinking level: ${job.thinking}` : null,
 				job.advisor ? "advisor: on" : null,
+				job.bypassPermissions ? "bypassPermissions: on" : null,
 				job.worktreePath ? `isolated worktree: ${job.worktreePath} (branch ${job.worktreeBranch})` : null,
 				`transcript: ${job.sessionDir}`,
 				"",

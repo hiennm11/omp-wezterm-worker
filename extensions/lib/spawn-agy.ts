@@ -64,6 +64,8 @@ export interface AgySpawnParams {
 	effort?: AgyEffort | null;
 	/** Run in an isolated git worktree. Defaults to the config. */
 	isolated?: boolean;
+	/** Run the program with the flag that approves every tool call. */
+	bypassPermissions?: boolean;
 	/** The total deadline of the run, in ms. 0 means no deadline. */
 	timeoutMs?: number;
 	/** Close the pane when the worker finishes. */
@@ -124,6 +126,7 @@ export async function spawnAgyWorker(rt: WorkerRuntime, params: AgySpawnParams):
 		idleTimeoutMs: config.idleTimeoutMs,
 		closePaneOnFinish: params.closePaneOnFinish ?? config.closePaneOnFinish,
 		backend: "agy",
+		bypassPermissions: params.bypassPermissions ?? false,
 		nativeSessionId: null,
 		runtime: rt.paneRuntime,
 		...freshRunState(Date.now()),
@@ -270,6 +273,7 @@ export async function spawnAgyWorker(rt: WorkerRuntime, params: AgySpawnParams):
 			model: job.model,
 			effort: params.effort ?? null,
 			prompt: inArgv,
+			bypassPermissions: params.bypassPermissions ?? false,
 		}),
 		{
 			PATH: panePathWith(process.env.PATH, config.agyBin),

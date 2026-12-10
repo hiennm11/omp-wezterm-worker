@@ -8,6 +8,10 @@ ADR 0038 gives a worker of the Antigravity CLI the permission rules of the
 user. The extension never uses the flag `--dangerously-skip-permissions`. The
 program asks the person for the permission of each call that no rule covers.
 
+ADR 0047 replaces that rule for a worker that opts in. A worker with the
+parameter `bypassPermissions` runs with the flag, so it shows no box. The
+rule of this ADR then has no box to answer.
+
 The section "The permissions" of ADR 0038 shows that the proof of issue 253
 saw a person answer a permission. The person answered for each tool call in
 the TUI.
