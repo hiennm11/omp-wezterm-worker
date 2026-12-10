@@ -45,10 +45,26 @@ _Avoid_: Plugin check
 
 **Contract file**:
 The file in the session directory that holds the reporting contract of a
-Claude Code worker. The launch passes its path to Claude Code, because Herdr
-refuses an argument with a line break. The file holds the same bytes for
-every run.
+worker. The file of a Claude Code worker is `.claude-contract.md`. The file
+of an Antigravity CLI worker is `.agy-contract.md`. The launch passes its path
+to Claude Code, because Herdr refuses an argument with a line break. The hook
+of the start of the session reads the path from the environment. The file
+holds the same bytes for every run.
 _Avoid_: Bootstrap prompt file, system prompt
+
+**Report tool of the Antigravity CLI**:
+The report tool of a worker of the Antigravity CLI. The client of the program
+prefixes the tools of the MCP server with the name of the server. The report
+tool of this backend therefore carries the name
+`mcp_weztermworker_wezterm_worker_report`.
+_Avoid_: Plain report tool
+
+**Lazy tool of the Antigravity CLI**:
+One of the tools `wezterm_worker_note_to_main`,
+`wezterm_worker_notes_from_main` and `wezterm_worker_propose_fact`. The
+client of the Antigravity CLI loads these tools as lazy tools. The model calls
+them through the built-in tool `call_mcp_tool`.
+_Avoid_: Eager tool
 
 **Task**:
 The self-contained instruction that a worker receives. It is the full input of

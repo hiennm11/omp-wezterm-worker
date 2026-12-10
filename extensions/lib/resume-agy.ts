@@ -33,7 +33,7 @@ import { writeAgySessionFiles } from "./agy-mod.ts";
 import { applyAgyObservation, createAgyRunState } from "./agy-run-state.ts";
 import { agyResumeArgv, checkAgy, panePathWith, writeAgySettings } from "./agy-session.ts";
 import { attachAttempt, markIssued, markUnused, reserveAttempt } from "./attempts.ts";
-import { writeNativeContract } from "./bootstrap-prompt.ts";
+import { writeAgyContract } from "./bootstrap-prompt.ts";
 import { handoverFile, writeHandover } from "./bridge-handover.ts";
 import { startBridge } from "./claude-bridge.ts";
 import type { LifecycleDb } from "./db.ts";
@@ -177,7 +177,7 @@ export async function resumeAgyWorker(rt: WorkerRuntime, params: AgyResumeParams
 	   Herdr refuses an argument with a line break. */
 	let contractFile: string;
 	try {
-		contractFile = writeNativeContract(job.sessionDir, null);
+		contractFile = writeAgyContract(job.sessionDir, null);
 	} catch (e) {
 		job.status = "failed";
 		job.error = e instanceof Error ? e.message : String(e);

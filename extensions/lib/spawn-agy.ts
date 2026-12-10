@@ -39,7 +39,7 @@ import {
 } from "./agy-session.ts";
 import { isAgyStartupBlock } from "./agy-startup.ts";
 import { attachAttempt, markIssued, markUnused, reserveAttempt } from "./attempts.ts";
-import { writeNativeContract } from "./bootstrap-prompt.ts";
+import { writeAgyContract } from "./bootstrap-prompt.ts";
 import { handoverFile, writeHandover } from "./bridge-handover.ts";
 import { startBridge } from "./claude-bridge.ts";
 import { createGroup, setGroupWorktree } from "./groups.ts";
@@ -175,7 +175,7 @@ export async function spawnAgyWorker(rt: WorkerRuntime, params: AgySpawnParams):
 	let contractFile: string;
 	let taskFile: string | null = null;
 	try {
-		contractFile = writeNativeContract(job.sessionDir, params.facts ?? null);
+		contractFile = writeAgyContract(job.sessionDir, params.facts ?? null);
 		if (job.task) taskFile = `${job.sessionDir}/${AGY_TASK_FILE}`;
 	} catch (e) {
 		await finalizeJob(rt, job, "failed", e instanceof Error ? e.message : String(e), null);

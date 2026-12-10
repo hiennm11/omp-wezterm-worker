@@ -182,10 +182,12 @@ export function agyTaskPrompt(taskFile: string): string {
 /**
  * The text of the task file of a worker of this backend.
  *
- * The text names the report tool by its ending, because the client of the
- * program prefixes MCP tools with the name of the server. When the worker
- * runs in a worktree, the text also names that worktree and says that every
- * shell command must run in that path.
+ * The text names the report tool under the full name that the client of the
+ * program gives it. The client prefixes the tools of the MCP server with the
+ * name of the server, so the name of the report tool starts with
+ * `mcp_weztermworker_`. When the worker runs in a worktree, the text also
+ * names that worktree and says that every shell command must run in that
+ * path.
  */
 export function agyTaskText(task: string, worktreePath: string | null): string {
 	const sections = [
@@ -193,7 +195,7 @@ export function agyTaskText(task: string, worktreePath: string | null): string {
 		[
 			"# The report tool",
 			"",
-			"Report your task state with the tool whose name ends with `wezterm_worker_report`.",
+			"Report your task state with the tool `mcp_weztermworker_wezterm_worker_report`.",
 			"Call that tool when you finish, when you wait, or when you need input.",
 			"Do not answer in text alone.",
 		].join("\n"),
