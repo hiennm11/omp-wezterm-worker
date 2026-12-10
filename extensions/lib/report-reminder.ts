@@ -51,12 +51,15 @@ export function missingReportAction(
  * The text of the reminder.
  *
  * The text says that the turn ended without a report. It names the report
- * tool with the state and the result that the worker must send.
+ * tool by the ending of its name, because the reminder goes to a worker of
+ * every backend. The client of the Antigravity CLI prefixes the tools of its
+ * MCP server with the name of the server, so the worker of that backend finds
+ * no tool under the plain name.
  */
 export function reminderText(jobId: string): string {
 	return [
 		`Worker ${jobId}: your last turn ended without a report.`,
-		"Call the tool `wezterm_worker_report` with the state of your task and the result.",
+		"Call the tool whose name ends with `wezterm_worker_report`. Give the state of your task and the result.",
 		"The report call is the last action of a cycle. Your answer text proves nothing.",
 	].join("\n");
 }
