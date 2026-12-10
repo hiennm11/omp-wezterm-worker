@@ -99,6 +99,19 @@ test("the reminder text names the report tool", () => {
 	assert.match(reminderText("wz-1"), /without a report/);
 });
 
+test("the reminder text names the report tool by its ending", () => {
+	/* The reminder goes to a worker of every backend. The client of the
+	   Antigravity CLI prefixes the tools of the MCP server with the name of
+	   the server, so the reminder names the tool by its ending. */
+	const text = reminderText("wz-1");
+	assert.match(text, /whose name ends with/, "the reminder names no ending of the tool name");
+	assert.equal(
+		text.includes("Call the tool `wezterm_worker_report` with"),
+		false,
+		"the reminder names the plain tool name",
+	);
+});
+
 test("the monitor sends one reminder and wakes the owner only after the grace", async () => {
 	const stateDir = freshStateDir();
 	const sessionDir = join(stateDir, "sessions", "wz-1");
