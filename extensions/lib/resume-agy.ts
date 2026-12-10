@@ -171,7 +171,7 @@ export async function resumeAgyWorker(rt: WorkerRuntime, params: AgyResumeParams
 	   the resumed session covers the worktree of the source run. */
 	mkdirSync(job.sessionDir, { recursive: true });
 	writeAgySessionFiles(job.sessionDir);
-	const settingsFile = writeAgySettings(job.sessionDir, source.worktreePath);
+	const settingsFile = writeAgySettings(job.sessionDir, source.worktreePath, job.askBeforeCommands ?? false);
 
 	/* The contract travels in a file, because the text has line breaks and
 	   Herdr refuses an argument with a line break. */

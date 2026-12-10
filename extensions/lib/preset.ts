@@ -11,6 +11,8 @@ export interface Preset {
 	advisor?: boolean;
 	/** True when the preset asks for the permission bypass of the Antigravity CLI. */
 	bypassPermissions?: boolean;
+	/** True when the preset asks for the rule `ask` for every shell command of the Antigravity CLI. */
+	askBeforeCommands?: boolean;
 }
 
 export interface SpawnPresetValues {
@@ -21,6 +23,7 @@ export interface SpawnPresetValues {
 	backend?: string;
 	advisor?: boolean;
 	bypassPermissions?: boolean;
+	askBeforeCommands?: boolean;
 }
 
 const PRESET_FIELDS = [
@@ -31,6 +34,7 @@ const PRESET_FIELDS = [
 	"backend",
 	"advisor",
 	"bypassPermissions",
+	"askBeforeCommands",
 ] as const;
 
 function plainObject(value: unknown): value is Record<string, unknown> {
@@ -54,6 +58,7 @@ function validField(field: (typeof PRESET_FIELDS)[number], value: unknown): bool
 		case "advisor":
 			return typeof value === "boolean";
 		case "bypassPermissions":
+		case "askBeforeCommands":
 			return typeof value === "boolean";
 	}
 }

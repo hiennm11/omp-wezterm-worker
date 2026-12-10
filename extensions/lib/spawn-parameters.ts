@@ -23,6 +23,8 @@ export interface SpawnParameterInput {
 	advisor?: boolean | null;
 	/** True when the worker runs with the permission bypass of the Antigravity CLI. */
 	bypassPermissions?: boolean | null;
+	/** True when the worker runs with the rule `ask` for every shell command of the Antigravity CLI. */
+	askBeforeCommands?: boolean | null;
 }
 
 /** The result of the check of the parameters of a spawn. */
@@ -76,6 +78,27 @@ export function spawnParameterRefusal(
 		return {
 			message: `The bypassPermissions parameter applies to an Antigravity CLI worker only. A ${backendLabel(backend)} worker has no permission bypass.`,
 			details: {},
+			effort: null,
+		};
+	}
+
+	/* The rule `ask` belongs to the Antigravity CLI only. */
+	if (backend !== "agy" && params.askBeforeCommands === true) {
+		return {
+			message: `The askBeforeCommands parameter applies to an Antigravity CLI worker only. A ${backendLabel(backend)} worker has no such rule.`,
+			details: {},
+			effort: null,
+		};
+	}
+
+	/* The bypass approves every call and the rule `ask` shows a box for
+	   every shell command. The two choices contradict each other. */
+	if (params.askBeforeCommands === true && params.bypassPermissions === true) {
+		return {
+			message:
+				"The askBeforeCommands parameter and the bypassPermissions parameter conflict. " +
+				"The first shows a box for every shell command and the second removes every box. Give the spawn one of them.",
+			details: { askBeforeCommands: true, bypassPermissions: true },
 			effort: null,
 		};
 	}

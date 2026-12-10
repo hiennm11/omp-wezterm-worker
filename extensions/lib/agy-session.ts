@@ -32,6 +32,9 @@ export const AGY_MCP_SERVER = "weztermworker";
 /** The flag that approves every tool call of the program. */
 export const AGY_BYPASS_FLAG = "--dangerously-skip-permissions";
 
+/** The rule that makes the program show a box for every shell command. */
+export const AGY_ASK_COMMANDS_RULE = "command(*)";
+
 /** The directory of the command processor of Windows. */
 export const SYSTEM32_DIR = "C:\\Windows\\System32";
 
@@ -109,14 +112,26 @@ export function agySettingsFile(sessionDir: string): string {
  * The key `trustedWorkspaces` holds the working folder of the worker, when
  * the extension created that folder. The key holds one entry and no glob.
  * A session without a trusted folder holds no key.
+ *
+ * The key `permissions.ask` holds the rule for every shell command when the
+ * caller sets `askBeforeCommands`. The program shows a box for such a
+ * command. The rule `ask` beats the rule `allow`, and the kind `command`
+ * does not match the report tools of the kind `mcp`.
  */
-export function agySettings(trusted: string | null): {
-	permissions: { allow: string[] };
+export function agySettings(
+	trusted: string | null,
+	askBeforeCommands = false,
+): {
+	permissions: { allow: string[]; ask?: string[] };
 	trustedWorkspaces?: string[];
 } {
-	const settings: { permissions: { allow: string[] }; trustedWorkspaces?: string[] } = {
+	const settings: {
+		permissions: { allow: string[]; ask?: string[] };
+		trustedWorkspaces?: string[];
+	} = {
 		permissions: { allow: [`mcp(${AGY_MCP_SERVER}/*)`] },
 	};
+	if (askBeforeCommands) settings.permissions.ask = [AGY_ASK_COMMANDS_RULE];
 	if (trusted) settings.trustedWorkspaces = [trusted];
 	return settings;
 }
@@ -127,9 +142,13 @@ export function agySettings(trusted: string | null): {
  * The function writes one file. It never writes under the home folder of
  * the user.
  */
-export function writeAgySettings(sessionDir: string, trusted: string | null): string {
+export function writeAgySettings(
+	sessionDir: string,
+	trusted: string | null,
+	askBeforeCommands = false,
+): string {
 	const file = agySettingsFile(sessionDir);
-	writeFileSync(file, `${JSON.stringify(agySettings(trusted), null, 2)}\n`, "utf8");
+	writeFileSync(file, `${JSON.stringify(agySettings(trusted, askBeforeCommands), null, 2)}\n`, "utf8");
 	return file;
 }
 

@@ -713,6 +713,14 @@ question. The worker with the bypass runs in a worktree of its own. The
 choice stays with a resume of that worker.
 _Avoid_: Permission box, permission prompt, trust dialog
 
+**Ask before commands**:
+The choice of a worker of the Antigravity CLI that adds the rule
+`permissions.ask: ["command(*)"]` to the settings of the session. The program
+then shows a permission box for every shell command. Without this choice the
+program in the mode `auto` shows no box. The choice conflicts with the
+permission bypass. The choice stays with a resume of that worker.
+_Avoid_: Permission box, permission bypass
+
 **Permission answer**:
 The decision that the orchestrator sends through `wezterm_worker_answer_permission`
 for an open permission box. The tool reads the pane again and compares the

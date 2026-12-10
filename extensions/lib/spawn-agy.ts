@@ -66,6 +66,8 @@ export interface AgySpawnParams {
 	isolated?: boolean;
 	/** Run the program with the flag that approves every tool call. */
 	bypassPermissions?: boolean;
+	/** Write the rule `ask` for every shell command into the settings of the session. */
+	askBeforeCommands?: boolean;
 	/** The total deadline of the run, in ms. 0 means no deadline. */
 	timeoutMs?: number;
 	/** Close the pane when the worker finishes. */
@@ -127,6 +129,7 @@ export async function spawnAgyWorker(rt: WorkerRuntime, params: AgySpawnParams):
 		closePaneOnFinish: params.closePaneOnFinish ?? config.closePaneOnFinish,
 		backend: "agy",
 		bypassPermissions: params.bypassPermissions ?? false,
+		askBeforeCommands: params.askBeforeCommands ?? false,
 		nativeSessionId: null,
 		runtime: rt.paneRuntime,
 		...freshRunState(Date.now()),
@@ -167,7 +170,7 @@ export async function spawnAgyWorker(rt: WorkerRuntime, params: AgySpawnParams):
 	   The extension trusts a folder that it created itself, so the first
 	   write holds no trusted folder. The write after the worktree holds the
 	   path of that worktree. */
-	let settingsFile = writeAgySettings(job.sessionDir, null);
+	let settingsFile = writeAgySettings(job.sessionDir, null, params.askBeforeCommands ?? false);
 
 	/* The contract travels in a file, because the text has line breaks and
 	   Herdr refuses an argument with a line break. The write comes before
@@ -225,7 +228,7 @@ export async function spawnAgyWorker(rt: WorkerRuntime, params: AgySpawnParams):
 			   trust covers this session only, and the trust store of the
 			   user stays the same. The path takes the form of the program,
 			   so it holds backslashes like the trust store of the user. */
-			settingsFile = writeAgySettings(job.sessionDir, job.worktreePath);
+			settingsFile = writeAgySettings(job.sessionDir, job.worktreePath, params.askBeforeCommands ?? false);
 		} catch (e) {
 			markUnused(db, attemptId, Date.now());
 			await finalizeJob(rt, job, "failed", e instanceof Error ? e.message : String(e), null);
