@@ -9,6 +9,8 @@ export interface Preset {
 	backend?: WorkerBackend;
 	/** True when the preset asks OMP for the advisor runtime. */
 	advisor?: boolean;
+	/** True when the preset asks for the permission bypass of the Antigravity CLI. */
+	bypassPermissions?: boolean;
 }
 
 export interface SpawnPresetValues {
@@ -18,9 +20,18 @@ export interface SpawnPresetValues {
 	isolated?: boolean;
 	backend?: string;
 	advisor?: boolean;
+	bypassPermissions?: boolean;
 }
 
-const PRESET_FIELDS = ["model", "tools", "thinking", "isolated", "backend", "advisor"] as const;
+const PRESET_FIELDS = [
+	"model",
+	"tools",
+	"thinking",
+	"isolated",
+	"backend",
+	"advisor",
+	"bypassPermissions",
+] as const;
 
 function plainObject(value: unknown): value is Record<string, unknown> {
 	if (typeof value !== "object" || value === null) return false;
@@ -41,6 +52,8 @@ function validField(field: (typeof PRESET_FIELDS)[number], value: unknown): bool
 		case "backend":
 			return value === "omp" || value === "claude" || value === "agy";
 		case "advisor":
+			return typeof value === "boolean";
+		case "bypassPermissions":
 			return typeof value === "boolean";
 	}
 }

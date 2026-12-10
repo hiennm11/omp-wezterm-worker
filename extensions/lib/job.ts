@@ -54,6 +54,13 @@ export interface Job {
 	 * the database holds from before this field existed has no value.
 	 */
 	advisor?: boolean | null;
+	/**
+	 * True when the worker runs with the permission bypass of the Antigravity CLI.
+	 *
+	 * A missing value means that the worker asks for no bypass. A run that the
+	 * database holds from before this field existed has no value.
+	 */
+	bypassPermissions?: boolean | null;
 	status: JobStatus;
 	/** The id of the pane of the worker. Herdr names it like `w4:p1`. */
 	paneId: string | null;

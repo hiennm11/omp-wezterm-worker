@@ -29,6 +29,9 @@ export const AGY_SETTINGS_FILE = "settings.json";
 /** The name of the MCP server of a worker. */
 export const AGY_MCP_SERVER = "weztermworker";
 
+/** The flag that approves every tool call of the program. */
+export const AGY_BYPASS_FLAG = "--dangerously-skip-permissions";
+
 /** The directory of the command processor of Windows. */
 export const SYSTEM32_DIR = "C:\\Windows\\System32";
 
@@ -150,6 +153,9 @@ export function agyPath(file: string): string {
  * travels in the flag `--prompt-interactive`, and the program starts the
  * TUI with that text in the composer. The flag carries one line, so the
  * text must have no line break.
+ *
+ * The argv holds the flag `--dangerously-skip-permissions` when the caller
+ * asks for the bypass. That flag approves every tool call of the program.
  */
 export function agyArgv(options: {
 	sessionDir: string;
@@ -157,11 +163,13 @@ export function agyArgv(options: {
 	model: string | null;
 	effort: AgyEffort | null;
 	prompt?: string | null;
+	bypassPermissions?: boolean;
 }): string[] {
 	const args = ["--add-dir", options.sessionDir];
 	if (options.settingsFile) args.push("--settings", options.settingsFile);
 	if (options.model) args.push("--model", options.model);
 	if (options.effort) args.push("--effort", options.effort);
+	if (options.bypassPermissions) args.push(AGY_BYPASS_FLAG);
 	if (options.prompt) args.push("--prompt-interactive", options.prompt);
 	return args;
 }
@@ -218,6 +226,9 @@ export function agyTaskText(task: string, worktreePath: string | null): string {
  * takes that text as its first instruction, and the hook of the invocation
  * names it in the field `lastUserInput`. WezTerm has no agent prompt, so the
  * message must travel in the argv, the way the task of a spawn travels.
+ *
+ * The argv holds the flag `--dangerously-skip-permissions` when the source
+ * run had the bypass. A resume keeps the choice of its source run.
  */
 export function agyResumeArgv(options: {
 	sessionDir: string;
@@ -225,6 +236,7 @@ export function agyResumeArgv(options: {
 	conversationId: string;
 	model: string | null;
 	prompt?: string | null;
+	bypassPermissions?: boolean;
 }): string[] {
 	const args = agyArgv({
 		sessionDir: options.sessionDir,
@@ -232,6 +244,7 @@ export function agyResumeArgv(options: {
 		model: options.model,
 		effort: null,
 		prompt: options.prompt ?? null,
+		bypassPermissions: options.bypassPermissions ?? false,
 	});
 	args.push("--conversation", options.conversationId);
 	return args;
