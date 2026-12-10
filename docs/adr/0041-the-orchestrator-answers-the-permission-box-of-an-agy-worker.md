@@ -111,8 +111,7 @@ No decision sends the key that selects item 2 or item 3. Item 3 writes to the
 session of the program.
 
 Evidence: the observation of 2026-12-03. The key `Enter` selected item 1 and
-the command ran. No test shows the key of item 4, so it stays under the last
-section of this ADR.
+the command ran. The amendment of 2026-12-10 shows the key of item 4.
 
 ### The rule of the orchestrator
 
@@ -169,9 +168,6 @@ runs on the machine of the user.
 
 The person no longer answers the box of a shell command of this backend. The
 orchestrator answers it, and the owner learns of each denial only.
-
-A deny fails until a test proves the key of item 4. The worker waits for the
-person until then.
 
 The extension finds no box on WezTerm, so a worker of this backend there
 waits for the person.
@@ -270,15 +266,6 @@ shell command, so the proof supports no statement about the box of 1.5.22.
 
 ## Not decided
 
-### The key that selects item 4
-
-The observation of 2026-12-03 proves only the key of item 1. The owner
-pressed `Enter`, and the program selected item 1.
-
-A test must show the key that selects item 4, and the test must run against
-the real program. The decision `deny` stays unusable until that test shows
-the key.
-
 ### The text of the box in another build of the program
 
 The box of 1.5.22 holds the line "Requesting permission for:" and the
@@ -328,7 +315,6 @@ the key `enter` once.
 
 The items below stay open and are refused or unhandled in this release:
 
-- The decision `deny`, because no test proves the key of item 4 yet.
 - The permission box of a Claude Code worker.
 - The file-edit box with the question "Accept this file edit?".
 - The WezTerm runtime.
@@ -337,3 +323,20 @@ A small race remains between the second pane read and the key press. If the
 pane changes in that window, the single key press can hit the new state. The
 tool never sends the key a second time, and it reads the pane again to report
 whether the box closed.
+
+## Amendment: the key of item 4 (2026-12-10)
+
+The orchestrator ran Antigravity CLI 1.5.28 on Herdr 0.9.5 with a real
+permission box. Two facts follow.
+
+- Fact A. The box held the command `git status --short && echo box-sim-done`.
+  The function `permissionBoxCommand` parses it. The key `enter` closed the
+  box and ran the command (item 1). The fixture
+  `tests/fixtures/agy/permission-box-real.txt` holds the pane text.
+- Fact B. The key `4` on a second real box printed
+  `User declined the tool call`. The command did not run. Item 4 is
+  `No, cancel`.
+
+The decision `deny` now sends the key `4`. The tool checks the box and the
+text of the command for `deny` as it does for `allow_once`. No decision
+selects item 2 or item 3.
