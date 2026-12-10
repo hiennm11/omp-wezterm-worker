@@ -219,7 +219,7 @@ test("the task file of an agy worker names the worktree", async () => {
 		assert.match(text, /worktree/i, "the task file names no worktree");
 		assert.ok(text.includes(job.worktreePath), "the task file names no path of the worktree");
 		assert.match(text, /shell command/i, "the task file says nothing about the shell commands");
-		assert.match(text, /ends with.*wezterm_worker_report/i, "the task file names no report tool");
+		assert.match(text, /mcp_weztermworker_wezterm_worker_report/, "the task file names no report tool");
 	} finally {
 		await fixture.cleanup();
 	}
@@ -237,7 +237,7 @@ test("the task file of an agy worker without a worktree names the report tool", 
 		assert.equal(job.status, "running", job.error ?? "the spawn was refused");
 		assert.equal(job.worktreePath, null, "the run holds an unexpected worktree");
 		const text = readFileSync(join(job.sessionDir, ".agy-task.md"), "utf8");
-		assert.match(text, /ends with.*wezterm_worker_report/i, "the task file names no report tool");
+		assert.match(text, /mcp_weztermworker_wezterm_worker_report/, "the task file names no report tool");
 	} finally {
 		await fixture.cleanup();
 	}

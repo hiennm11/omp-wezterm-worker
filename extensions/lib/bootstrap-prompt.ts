@@ -32,26 +32,60 @@ export function claudeContractFile(sessionDir: string): string {
 }
 
 /**
- * The reporting contract of a worker.
+ * The file that holds the reporting contract of an Antigravity CLI worker.
  *
- * The worker reports once per instruction cycle. A completed report needs
- * the result of the task. A waiting report names the dependency and the
- * condition that resumes the work.
+ * The file lives beside the session of the worker. The hook of the start of
+ * the session reads the contract from that file.
  */
-export const REPORTING_CONTRACT = [
+export function agyContractFile(sessionDir: string): string {
+	return join(sessionDir, ".agy-contract.md");
+}
+
+/** The opening of the contract of a worker. */
+const CONTRACT_OPENING = [
 	"# Reporting your task state",
 	"",
 	"You run as a worker. The main session cannot see your work, only your reports.",
 	"",
+];
+
+/**
+ * The paragraph that names the report tool of the Claude Code and OMP backends.
+ *
+ * The tool of these backends carries its own name. The worker calls it
+ * directly.
+ */
+const NATIVE_REPORT_TOOL = [
 	"Call the tool `wezterm_worker_report` directly. Do not read it, do not",
 	"search for it, and do not call it through another tool. It is a tool of",
 	"this session.",
 	"",
+];
+
+/**
+ * The paragraph that names the report tool of the Antigravity CLI backend.
+ *
+ * The client of the program prefixes the tools of the MCP server with the
+ * name of the server. The report tool is eager, so the client calls it under
+ * the name `mcp_weztermworker_wezterm_worker_report`.
+ */
+const AGY_REPORT_TOOL = [
+	"Call the tool `mcp_weztermworker_wezterm_worker_report` directly.",
+	"Do not read it and do not search for it. It is a tool of this session.",
+	"",
+];
+
+/** The rules of the report of a worker. */
+const REPORT_CYCLE = [
 	"Report your task state once per instruction cycle with that tool.",
 	"The tool is the only evidence that the main session accepts.",
 	"Your answer text proves nothing.",
 	"The report call is the last action of a cycle.",
 	"",
+];
+
+/** The states that a report of a worker accepts. */
+const REPORT_STATES = [
 	"Use these states:",
 	"",
 	"- `working`: you do the task. Add the detail of what you did.",
@@ -60,6 +94,10 @@ export const REPORTING_CONTRACT = [
 	"- `needs_input`: you need a decision or information from the main session.",
 	"- `completed`: you finished every task-owned work. Add the result of the task.",
 	"",
+];
+
+/** The rule that a completed report of a worker follows. */
+const COMPLETION_RULE = [
 	"Report `completed` only when all of these hold:",
 	"",
 	"- you finished every task-owned work.",
@@ -72,12 +110,25 @@ export const REPORTING_CONTRACT = [
 	"Report `working` before you start a long step, so the main session knows",
 	"that you are not stuck.",
 	"",
+];
+
+/** The opening of the channel of a worker. */
+const CHANNEL_OPENING = [
 	"## The worker channel",
 	"",
 	"The main session and you exchange short notes over a channel. A note",
 	"changes no state of your task. The main session never steers you because",
 	"of a note.",
 	"",
+];
+
+/**
+ * The tools of the channel of a worker of the Claude Code or the OMP backend.
+ *
+ * These backends expose the tools of the channel to the worker under their
+ * own names.
+ */
+const NATIVE_CHANNEL_TOOLS = [
 	"Read the channel with the tool `wezterm_worker_notes_from_main` at the",
 	"start of each instruction cycle, and before you report `completed`.",
 	"Pass the number of the last note that you read. The first read passes 0.",
@@ -88,14 +139,49 @@ export const REPORTING_CONTRACT = [
 	"Propose a fact with the tool `wezterm_worker_propose_fact`. The main",
 	"session promotes it, and only a promoted fact reaches another worker.",
 	"",
+];
+
+/**
+ * The tools of the channel of a worker of the Antigravity CLI backend.
+ *
+ * The client of the program loads these three tools as lazy tools. The model
+ * calls them through the built-in tool `call_mcp_tool`.
+ */
+const AGY_CHANNEL_TOOLS = [
+	"The channel tools and the fact tool are lazy tools of the server",
+	"`weztermworker`. The client of the program calls them through the built-in",
+	"tool `call_mcp_tool`.",
+	"",
+	"Read the channel with `wezterm_worker_notes_from_main` at the start of each",
+	"instruction cycle, and before you report `completed`.",
+	"Pass the number of the last note that you read. The first read passes 0.",
+	"",
+	"Write a note to the main session with `wezterm_worker_note_to_main`.",
+	"Use it for a fact that the main session needs and that no report carries.",
+	"",
+	"Propose a fact with `wezterm_worker_propose_fact`. The main session promotes",
+	"it, and only a promoted fact reaches another worker.",
+	"",
+];
+
+/** The rule that a turn of a worker follows. */
+const CHANNEL_CLOSING = [
 	"End every turn with a report. A turn without a report leaves the main",
 	"session without knowledge of your task.",
 	"",
+];
+
+/** The writing rules of a worker. */
+const WRITING_RULES = [
 	"## Writing rules",
 	"",
 	"Use one term for one concept. Use the active voice. Keep a sentence at",
 	"20 words or fewer. Keep the articles.",
 	"",
+];
+
+/** The format of the result of a worker. */
+const RESULT_FORMAT = [
 	"## Result format",
 	"",
 	"The result has three parts: VERIFIED, ASSUMPTION and UNKNOWN. VERIFIED",
@@ -104,6 +190,51 @@ export const REPORTING_CONTRACT = [
 	"",
 	"Put the evidence in a code block or a table.",
 	"",
+];
+
+/**
+ * The reporting contract of a worker.
+ *
+ * The worker reports once per instruction cycle. A completed report needs
+ * the result of the task. A waiting report names the dependency and the
+ * condition that resumes the work.
+ *
+ * The contract of the Claude Code backend and the contract of the OMP
+ * backend share these bytes. The contract of the Antigravity CLI backend
+ * names the tools of that program, so it uses the paragraphs of that
+ * backend.
+ */
+export const REPORTING_CONTRACT = [
+	...CONTRACT_OPENING,
+	...NATIVE_REPORT_TOOL,
+	...REPORT_CYCLE,
+	...REPORT_STATES,
+	...COMPLETION_RULE,
+	...CHANNEL_OPENING,
+	...NATIVE_CHANNEL_TOOLS,
+	...CHANNEL_CLOSING,
+	...WRITING_RULES,
+	...RESULT_FORMAT,
+].join("\n");
+
+/**
+ * The reporting contract of a worker of the Antigravity CLI backend.
+ *
+ * The contract shares the rules of `REPORTING_CONTRACT`. It names the report
+ * tool and the lazy tools of the program under the names that the client of
+ * the program uses.
+ */
+export const AGY_REPORTING_CONTRACT = [
+	...CONTRACT_OPENING,
+	...AGY_REPORT_TOOL,
+	...REPORT_CYCLE,
+	...REPORT_STATES,
+	...COMPLETION_RULE,
+	...CHANNEL_OPENING,
+	...AGY_CHANNEL_TOOLS,
+	...CHANNEL_CLOSING,
+	...WRITING_RULES,
+	...RESULT_FORMAT,
 ].join("\n");
 
 /**
@@ -126,9 +257,19 @@ export const FACTS_SNAPSHOT_SECTION = [
  * session directory with a snapshot gets the contract and the snapshot.
  */
 function contractWithSnapshot(sessionDir: string): string {
+	return contractWithSnapshotOf(sessionDir, REPORTING_CONTRACT);
+}
+
+/**
+ * A contract with the snapshot of the facts of a session directory.
+ *
+ * The function takes the contract, so every backend uses the same rule for
+ * the snapshot.
+ */
+function contractWithSnapshotOf(sessionDir: string, contract: string): string {
 	const snapshot = readFactsSnapshot(sessionDir);
-	if (snapshot === null) return REPORTING_CONTRACT;
-	return `${REPORTING_CONTRACT}\n${FACTS_SNAPSHOT_SECTION}\n${snapshot}\n`;
+	if (snapshot === null) return contract;
+	return `${contract}\n${FACTS_SNAPSHOT_SECTION}\n${snapshot}\n`;
 }
 
 /**
@@ -152,6 +293,18 @@ export function writeBootstrapPrompt(sessionDir: string): string {
 export function writeClaudeContract(sessionDir: string): string {
 	const file = claudeContractFile(sessionDir);
 	writeFileSync(file, contractWithSnapshot(sessionDir), "utf8");
+	return file;
+}
+
+/**
+ * Write the contract of an Antigravity CLI worker with the snapshot of its facts.
+ *
+ * The snapshot of the facts comes first, because the contract holds it.
+ */
+export function writeAgyContract(sessionDir: string, facts: ReadonlyMap<string, string> | null): string {
+	writeFactsSnapshot(sessionDir, facts);
+	const file = agyContractFile(sessionDir);
+	writeFileSync(file, contractWithSnapshotOf(sessionDir, AGY_REPORTING_CONTRACT), "utf8");
 	return file;
 }
 
