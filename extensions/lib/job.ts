@@ -61,6 +61,13 @@ export interface Job {
 	 * database holds from before this field existed has no value.
 	 */
 	bypassPermissions?: boolean | null;
+	/**
+	 * True when the worker runs with the rule `ask` for every shell command.
+	 *
+	 * A missing value means that the worker asks for no rule. A run that the
+	 * database holds from before this field existed has no value.
+	 */
+	askBeforeCommands?: boolean | null;
 	status: JobStatus;
 	/** The id of the pane of the worker. Herdr names it like `w4:p1`. */
 	paneId: string | null;

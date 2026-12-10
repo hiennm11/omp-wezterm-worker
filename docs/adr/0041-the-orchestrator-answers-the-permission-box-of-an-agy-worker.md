@@ -12,6 +12,10 @@ ADR 0047 replaces that rule for a worker that opts in. A worker with the
 parameter `bypassPermissions` runs with the flag, so it shows no box. The
 rule of this ADR then has no box to answer.
 
+2026-12-10: A worker in the mode `auto` shows no box unless the settings hold
+the rule `ask`. ADR 0048 adds the spawn parameter `askBeforeCommands` as the
+way to get a box.
+
 The section "The permissions" of ADR 0038 shows that the proof of issue 253
 saw a person answer a permission. The person answered for each tool call in
 the TUI.

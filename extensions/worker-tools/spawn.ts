@@ -135,6 +135,14 @@ export function registerSpawnTool({ pi, rt, deliver }: ToolDeps): void {
 					"Run an agy worker with the flag --dangerously-skip-permissions. The worker runs every tool call without a box. " +
 						"The worker must be isolated.",
 				),
+			askBeforeCommands: z
+				.boolean()
+				.optional()
+				.describe(
+					"Give an agy worker the rule permissions.ask command(*). The program then shows a permission box for every shell command, " +
+						"and the orchestrator answers it. Without this rule the program in the mode auto shows no box. " +
+						"It conflicts with bypassPermissions. An OMP worker and a Claude Code worker refuse it.",
+				),
 			placement: z
 				.string()
 				.optional()
@@ -257,6 +265,7 @@ export function registerSpawnTool({ pi, rt, deliver }: ToolDeps): void {
 						effort: agyEffort,
 						isolated: spawnParams.isolated,
 						bypassPermissions: spawnParams.bypassPermissions,
+						askBeforeCommands: spawnParams.askBeforeCommands,
 						timeoutMs: spawnParams.timeoutMs,
 						closePaneOnFinish: spawnParams.closePaneOnFinish,
 						facts: read && "texts" in read ? read.texts : null,
@@ -313,6 +322,7 @@ export function registerSpawnTool({ pi, rt, deliver }: ToolDeps): void {
 				job.thinking ? `requested thinking level: ${job.thinking}` : null,
 				job.advisor ? "advisor: on" : null,
 				job.bypassPermissions ? "bypassPermissions: on" : null,
+				job.askBeforeCommands ? "askBeforeCommands: on" : null,
 				job.worktreePath ? `isolated worktree: ${job.worktreePath} (branch ${job.worktreeBranch})` : null,
 				`transcript: ${job.sessionDir}`,
 				"",
