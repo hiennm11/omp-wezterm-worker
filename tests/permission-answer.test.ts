@@ -2,14 +2,16 @@
  * Answering the permission box of a worker of the Antigravity CLI.
  *
  * The tool reads the pane again before it sends a key, refuses when the box
- * is gone or changed, sends the key once on `allow_once`, and refuses `deny`
- * until a test proves the key of item 4.
+ * is gone or changed, sends the key once (`enter` for `allow_once`, `4` for `deny`)
+ * with the key `4` of item 4.
  */
 
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { monitorAgyJob } from "../extensions/lib/agy-monitor.ts";
+import { permissionBoxCommand } from "../extensions/lib/agy-permission.ts";
 import { sendKey } from "../extensions/lib/pane.ts";
 import {
 	keyForPermissionDecision,
@@ -70,15 +72,14 @@ function sendKeyCalls(fixture: ReturnType<typeof agyFixture>): string[][] {
 	return fixture.herdrCalls().filter((call) => call[0] === "pane" && call[1] === "send-keys");
 }
 
-test("pure permission-answer decisions match without whitespace and refuse deny", () => {
+test("pure permission-answer decisions match without whitespace and map each decision to its key", () => {
 	assert.equal(stripWhitespace("cd C:/repo && git status"), "cdC:/repo&&gitstatus");
 	assert.equal(permissionCommandsMatch("cdC:/repo&&gitstatus", "cd C:/repo && git status"), true);
 	assert.equal(permissionCommandsMatch("git status", "git log"), false);
 	assert.deepEqual(keyForPermissionDecision("allow_once"), { ok: true, key: "enter" });
 
-	const denied = keyForPermissionDecision("deny");
-	assert.equal(denied.ok, false);
-	if (!denied.ok) assert.match(denied.refusal, /item 4/i);
+	assert.deepEqual(keyForPermissionDecision("deny"), { ok: true, key: "4" });
+	assert.equal(keyForPermissionDecision("always").ok, false);
 
 	assert.equal(permissionBackendRefusal("agy", "w1"), null);
 	assert.ok(permissionBackendRefusal("omp", "w1"));
@@ -127,7 +128,7 @@ test("refuses when no permission box is open in the pane", async () => {
 	}
 });
 
-test("refuses deny with a clear reason naming item 4 and sends no key", async () => {
+test("sends the key 4 once for deny when the box matches", async () => {
 	const fixture = agyFixture(undefined, { paneText: BOX });
 	try {
 		const job = await runningAgy(fixture, "wz-ap-deny");
@@ -138,9 +139,8 @@ test("refuses deny with a clear reason naming item 4 and sends no key", async ()
 			undefined,
 			OWN_CTX,
 		);
-		assert.equal(res.isError, true);
-		assert.match(res.content[0]?.text ?? "", /item 4/i);
-		assert.deepEqual(sendKeyCalls(fixture), []);
+		assert.notEqual(res.isError, true, res.content[0]?.text ?? "deny failed");
+		assert.deepEqual(sendKeyCalls(fixture), [["pane", "send-keys", job.paneId, "4"]]);
 	} finally {
 		await fixture.cleanup();
 	}
@@ -294,6 +294,29 @@ test("reports box still open without resending enter and sendKey refuses WezTerm
 		job.runtime = "wezterm";
 		const wezErr = await sendKey(fixture.rt, job, "enter");
 		assert.ok(wezErr && /WezTerm/i.test(wezErr));
+	} finally {
+		await fixture.cleanup();
+	}
+});
+
+test("reads the real box of the Antigravity CLI 1.5.28 and sends enter for allow_once", async () => {
+	// Pane text that the orchestrator captured from Antigravity CLI 1.5.28 on Herdr 0.9.5.
+	const real = readFileSync(new URL("./fixtures/agy/permission-box-real.txt", import.meta.url), "utf8");
+	const command = "git status --short && echo box-sim-done";
+	assert.equal(permissionBoxCommand(real), command);
+
+	const fixture = agyFixture(undefined, { paneText: real });
+	try {
+		const job = await runningAgy(fixture, "wz-ap-real");
+		const res = await answerTool(fixture).execute(
+			"t1",
+			{ workerId: job.id, decision: "allow_once", text: command },
+			undefined,
+			undefined,
+			OWN_CTX,
+		);
+		assert.notEqual(res.isError, true, res.content[0]?.text ?? "allow_once failed");
+		assert.deepEqual(sendKeyCalls(fixture), [["pane", "send-keys", job.paneId, "enter"]]);
 	} finally {
 		await fixture.cleanup();
 	}

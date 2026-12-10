@@ -11,7 +11,7 @@ import type { PaneRuntime } from "./pane-runtime.ts";
 /** The decision that the orchestrator can pass to answer a permission box. */
 export type PermissionDecision = "allow_once" | "deny";
 
-/** The key to press for a decision, or the refusal when no key is proven. */
+/** The key to press for a decision, or the refusal for an unknown decision. */
 export type PermissionKeyResult = { ok: true; key: string } | { ok: false; refusal: string };
 
 /** Refusal when the orchestrator tries to steer an agy worker with an open permission box. */
@@ -33,17 +33,13 @@ export function permissionCommandsMatch(paneCommand: string, givenText: string):
 /**
  * The key to send for a permission decision.
  *
- * `allow_once` sends `enter` (item 1). `deny` is refused because no real test
- * proves the key of item 4 yet. No decision ever selects item 2 or item 3.
+ * `allow_once` sends `enter` (item 1). `deny` sends `4` (item 4, "No, cancel").
+ * A real box of Antigravity CLI 1.5.28 proved both keys. No decision ever
+ * selects item 2 or item 3.
  */
 export function keyForPermissionDecision(decision: string): PermissionKeyResult {
 	if (decision === "allow_once") return { ok: true, key: "enter" };
-	if (decision === "deny") {
-		return {
-			ok: false,
-			refusal: "The decision deny is not supported yet, because no test proves the key of item 4.",
-		};
-	}
+	if (decision === "deny") return { ok: true, key: "4" };
 	return {
 		ok: false,
 		refusal: `Unknown permission decision: ${decision}. Use allow_once or deny.`,
