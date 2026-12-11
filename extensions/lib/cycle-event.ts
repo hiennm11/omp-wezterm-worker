@@ -39,6 +39,7 @@ export function settleCycleEvents(
 	condition: EventCondition | null,
 	now: number,
 	keepMissingReport = false,
+	payload: string | null = null,
 ): void {
 	if (condition) {
 		const evidenceId = eventEvidenceId(cycle, condition);
@@ -50,7 +51,7 @@ export function settleCycleEvents(
 				runId: job.id,
 				kind: condition,
 				condition,
-				payload: null,
+				payload,
 				actionable: true,
 			},
 			now,
