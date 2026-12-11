@@ -40,6 +40,7 @@ function closedCycle(closedSince: number, evidenceId = "e0"): CycleState {
 		terminalTurn: 1,
 		closed: true,
 		thinking: false,
+		open: false,
 		closedSince,
 		lastEntryId: "e1",
 		lastEntryAt: closedSince,
@@ -178,8 +179,13 @@ test("a report before the end of the grace gives no wake", async () => {
 		clock.advance(MISSING_REPORT_GRACE_MS - 1_000);
 		tick();
 		await flush();
-		assert.equal(wakes.length, 0, "the report keeps the owner asleep");
-		assert.equal(eventsWithCondition(rt, job.id, "missing_report").length, 0, "no event comes");
+		assert.equal(
+			eventsWithCondition(rt, job.id, "missing_report").length,
+			0,
+			"no missing_report event comes",
+		);
+		assert.equal(eventsWithCondition(rt, job.id, "needs_input").length, 1, "one needs_input event comes");
+		assert.equal(wakes.length, 1, "needs_input wakes the owner once");
 	} finally {
 		clock.restore();
 		rt.closeDb();

@@ -24,7 +24,7 @@ export interface CycleState {
 	/** True when the model thinks: no tool call is open and the turn did not end. */
 	thinking: boolean;
 	/** True when a tool call is open and has not settled yet. */
-	open?: boolean;
+	open: boolean;
 	/** The time when the closed state was first seen. */
 	closedSince: number;
 	/** The last transcript entry id used by the thinking clock. */
@@ -78,9 +78,7 @@ export function needsThinkingStall(state: CycleState, now: number): boolean {
 }
 
 export function needsOpenCallStall(state: CycleState, now: number): boolean {
-	return (
-		state.open === true && state.lastEntryId !== null && now - state.lastEntryAt >= CYCLE_OPEN_CALL_STALL_MS
-	);
+	return state.open && state.lastEntryId !== null && now - state.lastEntryAt >= CYCLE_OPEN_CALL_STALL_MS;
 }
 
 /**
