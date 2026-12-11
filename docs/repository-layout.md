@@ -314,6 +314,8 @@ omp-wezterm-worker/
 │   ├── needs-input-event.test.ts the needs_input event and its payload
 │   ├── idle-after-working.test.ts the idle_after_working event after a closed cycle settles
 │   ├── open-call-stall.test.ts  the open_call_stall condition and stall settlement
+│   ├── claude-stall-events.test.ts the stall and needs_input events of a Claude Code worker
+│   ├── agy-stall-events.test.ts the stall and needs_input events of an Antigravity CLI worker
 │   ├── status-blocker.test.ts   the completion blocker in the status tool
 │   ├── status-list.test.ts      the list of workers that the status tool shows
 │   ├── resume-comms.test.ts     the communication check of the resume tool
