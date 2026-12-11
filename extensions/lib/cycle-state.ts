@@ -95,5 +95,8 @@ export function cycleInterventionCondition(
 ): EventCondition | null {
 	if (settledCondition === "needs_input") return "needs_input";
 	if (needsThinkingStall(state, now)) return "thinking_stall";
+	if (settledCondition === "idle_after_working") {
+		return needsIntervention(state, false, now) ? "idle_after_working" : null;
+	}
 	return needsIntervention(state, hasReport, now) ? settledCondition : null;
 }
