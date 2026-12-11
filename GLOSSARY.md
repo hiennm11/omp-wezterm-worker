@@ -507,7 +507,7 @@ An OMP worker cycle that remains in the thinking state for 600 seconds after its
 _Avoid_: Missing report, idle worker
 
 **Open call stall**:
-An OMP worker cycle that holds an open tool call for 600 seconds after its last transcript entry. It raises one event for the owner.
+A worker cycle that holds an open tool call for 600 seconds without progress. It raises one event for the owner.
 _Avoid_: Missing report, hung call, timeout
 
 **Report reminder**:
