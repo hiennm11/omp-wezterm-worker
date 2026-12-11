@@ -14,6 +14,7 @@ export type EventCondition =
 	| "needs_input"
 	| "missing_report"
 	| "thinking_stall"
+	| "open_call_stall"
 	| "idle_after_working"
 	| "execution_loss"
 	| "unresolved_launch"

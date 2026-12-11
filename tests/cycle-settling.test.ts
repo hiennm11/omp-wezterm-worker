@@ -168,7 +168,10 @@ test("a tool call that stays open for longer than the limit is not a thinking st
 		]);
 		const state = readCycleState(readCallLedger(file), null, 1000);
 		assert.equal(needsThinkingStall(state, 1000 + CYCLE_THINKING_STALL_MS + 1), false);
-		assert.equal(cycleInterventionCondition(state, true, 1000 + CYCLE_THINKING_STALL_MS + 1, null), null);
+		assert.equal(
+			cycleInterventionCondition(state, true, 1000 + CYCLE_THINKING_STALL_MS + 1, null),
+			"open_call_stall",
+		);
 	} finally {
 		rmSync(dir, { recursive: true, force: true });
 	}

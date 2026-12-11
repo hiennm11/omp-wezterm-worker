@@ -8,19 +8,21 @@
 import type { CycleState } from "./cycle-state.ts";
 import { raiseEvent } from "./event-wake.ts";
 import type { EventCondition } from "./events.ts";
-import { eventKey, resolveObsoleteEvent } from "./events.ts";
+import { eventKey, eventsOfRun, readHandling, recordHandling, resolveObsoleteEvent } from "./events.ts";
 import type { Job } from "./job.ts";
 import type { WorkerRuntime } from "./runtime.ts";
+
+const STALL_CONDITIONS: readonly EventCondition[] = ["thinking_stall", "open_call_stall"];
 
 /**
  * The evidence id of an event of one condition.
  *
- * A thinking stall can happen again in the same cycle, after the worker made
+ * A stall can happen again in the same cycle, after the worker made
  * progress. The id of the last transcript entry names each stall. The other
  * conditions belong to the whole cycle.
  */
 export function eventEvidenceId(cycle: CycleState, condition: EventCondition): string {
-	if (condition === "thinking_stall" && cycle.lastEntryId !== null) {
+	if (STALL_CONDITIONS.includes(condition) && cycle.lastEntryId !== null) {
 		return `${cycle.evidenceId}@${cycle.lastEntryId}`;
 	}
 	return cycle.evidenceId;
@@ -58,15 +60,16 @@ export function settleCycleEvents(
 		);
 	}
 	const db = rt.openDb();
-	if (condition !== "thinking_stall" && cycle.lastEntryId !== null) {
-		resolveObsoleteEvent(
-			db,
-			job.id,
-			eventEvidenceId(cycle, "thinking_stall"),
-			"thinking_stall",
-			"The transcript changed after the stall.",
-			now,
-		);
+	if (cycle.lastEntryId !== null) {
+		const runEvents = eventsOfRun(db, job.id);
+		for (const stall of STALL_CONDITIONS) {
+			const activeId = condition === stall ? `ev-${job.id}-${eventEvidenceId(cycle, stall)}-${stall}` : null;
+			for (const event of runEvents) {
+				if (event.condition !== stall || event.id === activeId) continue;
+				if (readHandling(db, event.id)) continue;
+				recordHandling(db, event.id, "accepted", "The transcript changed after the stall.", null, null, now);
+			}
+		}
 	}
 	if (!keepMissingReport && condition !== "missing_report" && condition !== "idle_after_working") {
 		resolveObsoleteEvent(
