@@ -19,7 +19,7 @@ import { finalizeJob, stopJob } from "./lifecycle.ts";
 import { runMonitorAction } from "./monitor-actions.ts";
 import { monitorVerdict } from "./monitor-authority.ts";
 import { createPaneWatch } from "./monitor-pane.ts";
-import { recordNativeEvents } from "./native-events.ts";
+import { recordNativeEvents, settleClaudeCycleEvents } from "./native-events.ts";
 import { persistNativeReport } from "./native-report.ts";
 import { taskKey } from "./owner.ts";
 import { readOwnership } from "./ownership.ts";
@@ -247,6 +247,7 @@ export function monitorNativeJob(rt: WorkerRuntime, job: Job, notify: (job: Job)
 	/* True while the startup check reads the pane. One read runs at a
 	   time, so a slow pane does not start a second read. */
 	let startupRead = false;
+	let previousCycle: CycleState | null = null;
 	const watchPane = createPaneWatch(rt, job, notify);
 
 	const end = (status: JobStatus, error: string | null, result: string | null) => {
@@ -316,6 +317,7 @@ export function monitorNativeJob(rt: WorkerRuntime, job: Job, notify: (job: Job)
 		}
 
 		const report = claudeBoundReport(state);
+		previousCycle = settleClaudeCycleEvents(rt, job, state, report, previousCycle, now);
 		if (report?.state !== "completed") return;
 
 		/* The work that the worker still owes blocks the completion. The

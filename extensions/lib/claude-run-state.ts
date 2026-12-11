@@ -38,7 +38,7 @@ export interface ClaudeRunState {
 	/** The instructions that a cycle delivered. */
 	deliveredInstructions: Set<string>;
 	/** The reports that the worker sent, with the cycle that they name. */
-	reports: Array<{ cycleId: string | null; state: string; result: string | null }>;
+	reports: Array<{ cycleId: string | null; state: string; result: string | null; needs: string | null }>;
 	/** The measured usage of every turn of the run. */
 	usage: NativeTotals;
 	/** The ids of the observations that the state already holds. */
@@ -231,6 +231,7 @@ export function applyObservation(state: ClaudeRunState, observation: BridgeObser
 				cycleId: (payload.cycleId as string) ?? null,
 				state: (payload.state as string) ?? "unknown",
 				result: (payload.result as string) ?? null,
+				needs: (payload.needs as string) ?? null,
 			});
 			return true;
 		}
@@ -317,7 +318,7 @@ export function claudeCompletionBlocker(state: ClaudeRunState): string | null {
  */
 export function claudeBoundReport(
 	state: ClaudeRunState,
-): { cycleId: string | null; state: string; result: string | null } | null {
+): { cycleId: string | null; state: string; result: string | null; needs: string | null } | null {
 	if (state.usage.restoredAt !== undefined && state.cycles.length === 0) {
 		const report = state.reports.at(-1);
 		return report?.cycleId !== null && report !== undefined ? report : null;

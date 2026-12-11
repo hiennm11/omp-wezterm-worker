@@ -202,6 +202,7 @@ test("a completed report after a working report of the same cycle is the bound r
 		cycleId: "turn-1",
 		state: "completed",
 		result: "FINISHED",
+		needs: null,
 	});
 });
 
@@ -236,6 +237,7 @@ test("the restored run reads and accepts the report saved during release", async
 			cycleId: "turn-123",
 			state: "completed",
 			result: "REPORT-SAVED",
+			needs: null,
 		});
 	} finally {
 		await cleanup(rt, dir);

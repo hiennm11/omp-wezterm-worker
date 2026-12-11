@@ -16,7 +16,7 @@ import { appendReport } from "./report-store.ts";
  */
 export function persistNativeReport(
 	job: Job,
-	report: { cycleId: string | null; state: string; result: string | null },
+	report: { cycleId: string | null; state: string; result: string | null; needs: string | null },
 ): void {
 	if (report.state !== "completed") return;
 	try {
