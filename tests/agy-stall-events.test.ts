@@ -8,6 +8,7 @@ import { monitorAgyJob } from "../extensions/lib/agy-monitor.ts";
 import { applyAgyObservation, createAgyRunState } from "../extensions/lib/agy-run-state.ts";
 import { CYCLE_OPEN_CALL_STALL_MS, CYCLE_SETTLE_MS } from "../extensions/lib/cycle-state.ts";
 import { eventsOfRun, readHandling } from "../extensions/lib/events.ts";
+import { MISSING_REPORT_GRACE_MS } from "../extensions/lib/report-reminder.ts";
 import { appendReport } from "../extensions/lib/report-store.ts";
 import {
 	fakeClock,
@@ -234,5 +235,69 @@ test("agy monitor raises none of the three events for completed or waiting repor
 			rt.closeDb();
 			removeStateDir(stateDir);
 		}
+	}
+});
+
+test("agy monitor keeps an earlier cycle missing_report pending when a new cycle reports needs_input", async () => {
+	const stateDir = freshStateDir();
+	const sessionDir = join(stateDir, "sessions", "wz-1");
+	mkdirSync(sessionDir, { recursive: true });
+	const clock = fakeClock();
+	const { rt, tick, prompts } = fakeRuntime(stateDir);
+	try {
+		const job = agyJob(sessionDir);
+		const state = createAgyRunState(job.id);
+		state.sessionStarted = true;
+		writeCycle(sessionDir, {
+			cycleId: "agy-c1",
+			startedAt: START,
+			closedAt: START,
+			input: "task",
+			note: false,
+		});
+		rt.jobs.set(job.id, job);
+		rt.agyStates.set(job.id, state);
+		monitorAgyJob(rt, job, () => {});
+
+		clock.advance(CYCLE_SETTLE_MS);
+		tick();
+		await flush();
+		assert.equal(prompts.length, 1);
+
+		clock.advance(MISSING_REPORT_GRACE_MS);
+		tick();
+		await flush();
+		const missingEvents = eventsOfRun(rt.openDb(), job.id).filter((e) => e.condition === "missing_report");
+		assert.equal(missingEvents.length, 1);
+		assert.equal(readHandling(rt.openDb(), missingEvents[0].id), null);
+
+		const nextStart = START + CYCLE_SETTLE_MS + MISSING_REPORT_GRACE_MS + 1_000;
+		writeCycle(sessionDir, {
+			cycleId: "agy-c2",
+			startedAt: nextStart,
+			closedAt: null,
+			input: "follow-up",
+			note: false,
+		});
+		appendReport(sessionDir, {
+			runId: job.id,
+			cycleId: "agy-c2",
+			state: "needs_input",
+			result: null,
+			dependency: null,
+			resumeCondition: null,
+			needs: "Choose the branch.",
+			detail: null,
+		});
+		tick();
+		await flush();
+
+		const needsEvents = eventsOfRun(rt.openDb(), job.id).filter((e) => e.condition === "needs_input");
+		assert.equal(needsEvents.length, 1);
+		assert.equal(readHandling(rt.openDb(), missingEvents[0].id), null);
+	} finally {
+		clock.restore();
+		rt.closeDb();
+		removeStateDir(stateDir);
 	}
 });
