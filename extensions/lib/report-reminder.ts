@@ -28,7 +28,8 @@ export const MISSING_REPORT_GRACE_MS = 120_000;
 /**
  * The action that a cycle without a report needs.
  *
- * A cycle that still settles waits. A settled cycle that holds no reminder
+ * A cycle that still settles waits. A cycle that the Antigravity CLI ended
+ * for good does not settle, but an open call blocks it. A settled cycle that holds no reminder
  * gets one reminder. A cycle that holds a reminder waits for the grace. A
  * cycle whose grace passed wakes the owner.
  *
@@ -41,7 +42,12 @@ export function missingReportAction(
 	now: number,
 ): MissingReportAction {
 	if (!state.closed) return "wait";
-	if (now - state.closedSince < CYCLE_SETTLE_MS) return "wait";
+	if (state.fullyIdle) {
+		// The first turn of a worker of the Antigravity CLI cannot call the
+		// report tool. Only a new turn can bring the report, and the reminder
+		// starts that turn, so the settle time only delays it.
+		if (state.open) return "wait";
+	} else if (now - state.closedSince < CYCLE_SETTLE_MS) return "wait";
 	if (!reminder || reminder.evidenceId !== state.evidenceId) return "nudge";
 	if (now - reminder.sentAt >= MISSING_REPORT_GRACE_MS) return "wake";
 	return "wait";

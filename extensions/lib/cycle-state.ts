@@ -25,6 +25,11 @@ export interface CycleState {
 	thinking: boolean;
 	/** True when a tool call is open and has not settled yet. */
 	open: boolean;
+	/**
+	 * True when the program ended the cycle for good and no turn follows by itself.
+	 * Only the Antigravity CLI sets it.
+	 */
+	fullyIdle?: boolean;
 	/** The time when the closed state was first seen. */
 	closedSince: number;
 	/** The last transcript entry id used by the thinking clock. */
