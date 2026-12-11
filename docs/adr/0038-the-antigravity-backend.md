@@ -856,3 +856,19 @@ The same hook named the conversation of the source run.
 
 Evidence: the observation of the real program above, and the scenarios of
 the tests.
+
+## Note of 2026-12-11: the first turn and the reminder
+
+The text above about the key `eager` is wrong for the interactive mode. The
+key `eager` puts the report tool into the declarations of the first turn only
+in the print mode.
+
+The orchestrator measured agy 1.5.29 in a real pane. In the interactive mode,
+neither the report tool nor `call_mcp_tool` is in the first turn. Both appear
+from the second turn. The first turn of a worker therefore ends with text.
+
+The reminder starts the second turn. The rule for the reminder of this backend
+is now this. A cycle that ended with `fullyIdle: true` gets the reminder at
+once, without the settle time of 30 s. An open call still blocks the reminder.
+Each cycle gets one reminder, and a report of the cycle cancels it. The omp
+and claude backends keep the settle time.
