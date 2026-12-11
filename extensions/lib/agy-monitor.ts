@@ -42,6 +42,7 @@ export function agyCycleState(cycle: AgyCycle | null, now: number): CycleState {
 		terminalTurn: cycle !== null && cycle.closedAt !== null ? 1 : 0,
 		closed: cycle !== null && cycle.closedAt !== null,
 		thinking: false,
+		open: false,
 		closedSince: cycle?.closedAt ?? now,
 		lastEntryId: cycle?.cycleId ?? null,
 		lastEntryAt: cycle?.startedAt ?? now,

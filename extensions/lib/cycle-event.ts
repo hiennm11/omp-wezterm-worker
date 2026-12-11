@@ -61,6 +61,8 @@ export function settleCycleEvents(
 	}
 	const db = rt.openDb();
 	if (cycle.lastEntryId !== null) {
+		// A new transcript entry changes lastEntryId, so looking up only the current
+		// eventEvidenceId would miss the stall recorded under the previous entry id.
 		const runEvents = eventsOfRun(db, job.id);
 		for (const stall of STALL_CONDITIONS) {
 			const activeId = condition === stall ? `ev-${job.id}-${eventEvidenceId(cycle, stall)}-${stall}` : null;

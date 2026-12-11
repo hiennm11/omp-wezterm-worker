@@ -97,6 +97,10 @@ test("settleCycleEvents raises open_call_stall, resolves it on a new entry, and 
 		assert.equal(firstEvents[0]?.condition, "open_call_stall");
 		assert.equal(readHandling(db, firstEvents[0].id), null);
 
+		// A later tick on the same stalled entry must not resolve the current stall.
+		settleCycleEvents(rt, job, firstCycle, firstCond, stallTime + 2_000);
+		assert.equal(readHandling(db, firstEvents[0].id), null);
+
 		// A new transcript entry settles the call and resolves the stall as obsolete.
 		const nextTime = stallTime + 5_000;
 		const secondFile = writeTranscript(dir, [

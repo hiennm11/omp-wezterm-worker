@@ -80,6 +80,7 @@ export const CHECKED_DOCUMENTS = [
 	"docs/adr/0046-the-cleanup-removes-the-transcript-only-when-no-worktree-remains.md",
 	"docs/adr/0047-an-agy-worker-can-bypass-permissions.md",
 	"docs/adr/0048-the-parameter-askbeforecommands-gives-an-agy-worker-the-permission-box.md",
+	"docs/adr/0049-stall-rules-live-in-the-monitor.md",
 	"docs/plans/recoverable-omp-supervision.md",
 	"docs/plans/worker-eval-v0.1.md",
 ];
