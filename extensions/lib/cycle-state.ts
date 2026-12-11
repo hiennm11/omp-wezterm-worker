@@ -23,6 +23,8 @@ export interface CycleState {
 	closed: boolean;
 	/** True when the model thinks: no tool call is open and the turn did not end. */
 	thinking: boolean;
+	/** True when a tool call is open and has not settled yet. */
+	open?: boolean;
 	/** The time when the closed state was first seen. */
 	closedSince: number;
 	/** The last transcript entry id used by the thinking clock. */
@@ -42,6 +44,7 @@ export function readCycleState(ledger: CallLedger, previous: CycleState | null, 
 	const evidenceId = cycleEvidenceId(ledger);
 	const closed = end.kind === "terminal";
 	const thinking = end.kind === "thinking";
+	const open = end.kind === "open";
 	const terminalTurn = closed ? end.turn : 0;
 	const lastEntryAt = ledger.lastEntryAt ?? now;
 	if (!previous || previous.evidenceId !== evidenceId || previous.terminalTurn !== terminalTurn) {
@@ -50,21 +53,34 @@ export function readCycleState(ledger: CallLedger, previous: CycleState | null, 
 			terminalTurn,
 			closed,
 			thinking,
+			open,
 			closedSince: closed ? now : 0,
 			lastEntryId: ledger.lastEntryId,
 			lastEntryAt,
 		};
 	}
 	if (previous.lastEntryId !== ledger.lastEntryId) {
-		return { ...previous, closed, thinking, lastEntryId: ledger.lastEntryId, lastEntryAt };
+		return { ...previous, closed, thinking, open, lastEntryId: ledger.lastEntryId, lastEntryAt };
 	}
-	return { ...previous, closed, thinking, closedSince: previous.closedSince };
+	return { ...previous, closed, thinking, open, closedSince: previous.closedSince };
 }
 
 export const CYCLE_THINKING_STALL_MS = 600_000;
 
+/**
+ * Matches the thinking stall limit so a silent open tool call and a silent
+ * thinking turn share the same ten-minute threshold before alerting the owner.
+ */
+export const CYCLE_OPEN_CALL_STALL_MS = 600_000;
+
 export function needsThinkingStall(state: CycleState, now: number): boolean {
 	return state.thinking && state.lastEntryId !== null && now - state.lastEntryAt >= CYCLE_THINKING_STALL_MS;
+}
+
+export function needsOpenCallStall(state: CycleState, now: number): boolean {
+	return (
+		state.open === true && state.lastEntryId !== null && now - state.lastEntryAt >= CYCLE_OPEN_CALL_STALL_MS
+	);
 }
 
 /**
@@ -95,6 +111,7 @@ export function cycleInterventionCondition(
 ): EventCondition | null {
 	if (settledCondition === "needs_input") return "needs_input";
 	if (needsThinkingStall(state, now)) return "thinking_stall";
+	if (needsOpenCallStall(state, now)) return "open_call_stall";
 	if (settledCondition === "idle_after_working") {
 		return needsIntervention(state, false, now) ? "idle_after_working" : null;
 	}

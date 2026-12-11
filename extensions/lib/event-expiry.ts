@@ -8,6 +8,7 @@ const EXPIRABLE_CONDITIONS: Record<EventCondition, true> | Partial<Record<EventC
 	idle_after_working: true,
 	execution_loss: true,
 	thinking_stall: true,
+	open_call_stall: true,
 	startup_blocked: true,
 	rate_limited: true,
 };
