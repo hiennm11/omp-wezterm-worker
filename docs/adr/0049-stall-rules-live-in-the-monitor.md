@@ -34,3 +34,7 @@ The project `firstmate` runs a separate watchdog process with a 15 second poll a
 ## Consequences
 
 The owner receives an event for `needs_input`, `idle_after_working` and `open_call_stall` through the existing event wake and acknowledgement path. No second process runs, no configuration key changes, and the single-writer rule of ADR 0009 holds.
+
+### The limit after a restart
+
+A stall can come up to 600 seconds late after a restart. The observation file holds no timestamp, so `restoreRunState` replays every saved observation and sets `lastActivityAt` to the current time. The stall clock of a recovered run starts at the recovery. A restart never makes a stall come early.
