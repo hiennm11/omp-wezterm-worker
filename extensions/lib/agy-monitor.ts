@@ -13,8 +13,10 @@
 import { type AgyCycle, readAgyCycle } from "./agy-cycle.ts";
 import { watchAgyPermissionBox } from "./agy-permission-watch.ts";
 import { agyBoundReport } from "./agy-report.ts";
+import type { AgyRunState } from "./agy-run-state.ts";
 import { agyStartupBlockReason, recordAgyStartupBlock, resolveAgyStartupBlock } from "./agy-startup.ts";
-import type { CycleState } from "./cycle-state.ts";
+import { settleCycleEvents } from "./cycle-event.ts";
+import { type CycleState, cycleInterventionCondition, nativeReportCondition } from "./cycle-state.ts";
 import { isActive, type Job } from "./job.ts";
 import { completionBlockerOf } from "./ledger-sync.ts";
 import { finalizeJob, stopJob } from "./lifecycle.ts";
@@ -35,17 +37,19 @@ import type { WorkerRuntime } from "./runtime.ts";
  * and the value true. The state of the cycle names the evidence id of the
  * cycle, so the reminder of ADR 0028 belongs to one cycle.
  */
-export function agyCycleState(cycle: AgyCycle | null, now: number): CycleState {
+export function agyCycleState(cycle: AgyCycle | null, state: AgyRunState | null, now: number): CycleState {
 	const evidenceId = cycle?.cycleId ?? "agy-no-cycle";
+	const closed = cycle !== null && cycle.closedAt !== null;
+	const lastEntryAt = state ? state.lastActivityAt : (cycle?.startedAt ?? now);
 	return {
 		evidenceId,
-		terminalTurn: cycle !== null && cycle.closedAt !== null ? 1 : 0,
-		closed: cycle !== null && cycle.closedAt !== null,
+		terminalTurn: closed ? 1 : 0,
+		closed,
 		thinking: false,
-		open: false,
+		open: (state?.openCalls.size ?? 0) > 0,
 		closedSince: cycle?.closedAt ?? now,
-		lastEntryId: cycle?.cycleId ?? null,
-		lastEntryAt: cycle?.startedAt ?? now,
+		lastEntryId: state ? `activity-${state.lastActivityAt}` : (cycle?.cycleId ?? null),
+		lastEntryAt,
 	};
 }
 
@@ -145,10 +149,20 @@ export function monitorAgyJob(rt: WorkerRuntime, job: Job, notify: (job: Job) =>
 		const reports = readReports(job.sessionDir, job.id);
 		const bound = agyBoundReport(reports, cycle?.cycleId ?? null);
 
-		if (!bound && cycle !== null && cycle.closedAt !== null) {
+		const cycleState = agyCycleState(cycle, state, now);
+		const condition = cycleInterventionCondition(
+			cycleState,
+			bound !== null,
+			now,
+			nativeReportCondition(bound, cycleState),
+		);
+		const payload = condition === "needs_input" ? (bound?.needs ?? null) : null;
+		if (!bound && cycle !== null && cycle.closedAt !== null && condition === null) {
 			/* The cycle ended without a report. The worker gets one reminder,
 			   as ADR 0028 says. The owner wakes when the reminder fails. */
-			settleMissingReport(rt, job, agyCycleState(cycle, now), now);
+			settleMissingReport(rt, job, cycleState, now);
+		} else {
+			settleCycleEvents(rt, job, cycleState, condition, now, !bound, payload);
 		}
 
 		if (bound?.state !== "completed") return;
