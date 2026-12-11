@@ -79,7 +79,12 @@ export function restoreRunState(rt: WorkerRuntime, job: Job): ClaudeRunState {
 	   file. The new owner reads it, so the report of the worker is not
 	   lost. */
 	for (const report of readReports(job.sessionDir, job.id)) {
-		state.reports.push({ cycleId: report.cycleId ?? null, state: report.state, result: report.result });
+		state.reports.push({
+			cycleId: report.cycleId ?? null,
+			state: report.state,
+			result: report.result,
+			needs: report.needs ?? null,
+		});
 	}
 	return state;
 }

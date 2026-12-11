@@ -101,6 +101,15 @@ export function needsIntervention(state: CycleState, hasReport: boolean, now: nu
 	return now - state.closedSince >= CYCLE_SETTLE_MS;
 }
 
+export function nativeReportCondition(
+	report: { state: string } | null,
+	cycle: CycleState,
+): EventCondition | null {
+	if (report?.state === "needs_input") return "needs_input";
+	if (report?.state === "working" && cycle.closed) return "idle_after_working";
+	return null;
+}
+
 export function cycleInterventionCondition(
 	state: CycleState,
 	hasReport: boolean,

@@ -9,8 +9,11 @@
  */
 
 import type { ClaudeRunState } from "./claude-run-state.ts";
+import { settleCycleEvents } from "./cycle-event.ts";
+import { type CycleState, cycleInterventionCondition, nativeReportCondition } from "./cycle-state.ts";
 import { raiseEvent } from "./event-wake.ts";
 import { eventKey, resolveObsoleteEvent } from "./events.ts";
+import type { Job } from "./job.ts";
 import type { WorkerRuntime } from "./runtime.ts";
 
 /**
@@ -100,4 +103,51 @@ export function recordNativeEvents(
 			now,
 		);
 	}
+}
+
+/** Build the cycle state of a Claude Code run for the shared stall rules. */
+export function claudeCycleState(
+	state: ClaudeRunState,
+	previous: CycleState | null,
+	now: number,
+): CycleState {
+	const evidenceId = state.currentCycleId ?? "claude-no-cycle";
+	const open = state.openCalls.size > 0;
+	const closed = state.currentCycleId !== null && state.completedTurns.has(state.currentCycleId) && !open;
+	const closedSince = closed
+		? previous && previous.evidenceId === evidenceId && previous.closed
+			? previous.closedSince
+			: now
+		: 0;
+	return {
+		evidenceId,
+		terminalTurn: closed ? 1 : 0,
+		closed,
+		thinking: false,
+		open,
+		closedSince,
+		lastEntryId: `activity-${state.lastActivityAt}`,
+		lastEntryAt: state.lastActivityAt,
+	};
+}
+
+/** Evaluate and settle the shared cycle events of a Claude Code run. */
+export function settleClaudeCycleEvents(
+	rt: WorkerRuntime,
+	job: Job,
+	state: ClaudeRunState,
+	report: { state: string; needs: string | null } | null,
+	previous: CycleState | null,
+	now: number,
+): CycleState {
+	const cycle = claudeCycleState(state, previous, now);
+	const condition = cycleInterventionCondition(
+		cycle,
+		report !== null,
+		now,
+		nativeReportCondition(report, cycle),
+	);
+	const payload = condition === "needs_input" ? (report?.needs ?? null) : null;
+	settleCycleEvents(rt, job, cycle, condition, now, true, payload);
+	return cycle;
 }
