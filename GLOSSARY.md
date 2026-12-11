@@ -498,9 +498,17 @@ worker stops its work, and the run stays running. The event `rate_limited`
 tells the owner. The owner decides to cancel the worker or to wait.
 _Avoid_: Execution loss, startup block, failed worker
 
+**Stall**:
+A worker cycle that makes no transcript progress for 600 seconds while work stays open. A thinking stall and an open call stall are two kinds of stall. Each stall raises one event for the owner.
+_Avoid_: Hang, freeze, timeout
+
 **Thinking stall**:
 An OMP worker cycle that remains in the thinking state for 600 seconds after its last transcript entry. It raises one event for the owner.
 _Avoid_: Missing report, idle worker
+
+**Open call stall**:
+An OMP worker cycle that holds an open tool call for 600 seconds after its last transcript entry. It raises one event for the owner.
+_Avoid_: Missing report, hung call, timeout
 
 **Report reminder**:
 The instruction that the extension sends into the pane of a worker whose cycle ended without a report. One cycle gets one reminder. The reminder goes to the pane of that worker only. The owner wakes when the worker does not report within the grace of the reminder.

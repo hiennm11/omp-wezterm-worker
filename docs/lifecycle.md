@@ -42,9 +42,11 @@ that period, the extension raises the event `missing_report` and wakes the
 main session as it did before. A report inside the cycle resolves the event.
 A worker with an unknown runtime gets no reminder, because the extension
 cannot name its pane. The extension reports the unknown runtime as it did
-before. The conditions `thinking_stall` and `idle_after_working` keep their
-behaviour. See
-`docs/adr/0028-the-extension-reminds-a-worker-that-ends-a-cycle-without-a-report.md`.
+before. The monitor raises `thinking_stall` and `open_call_stall` after 600
+seconds without a transcript entry, raises `idle_after_working` after a closed
+cycle settles, and raises `needs_input` at once. See
+`docs/adr/0028-the-extension-reminds-a-worker-that-ends-a-cycle-without-a-report.md`
+and `docs/adr/0049-stall-rules-live-in-the-monitor.md`.
 
 The supervisor refuses a completion report while a tool call or a background
 execution has no evidence of a settlement. The supervisor cannot see every
