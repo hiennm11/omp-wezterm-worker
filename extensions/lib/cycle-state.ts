@@ -93,6 +93,7 @@ export function cycleInterventionCondition(
 	now: number,
 	settledCondition: EventCondition | null,
 ): EventCondition | null {
+	if (settledCondition === "needs_input") return "needs_input";
 	if (needsThinkingStall(state, now)) return "thinking_stall";
 	return needsIntervention(state, hasReport, now) ? settledCondition : null;
 }

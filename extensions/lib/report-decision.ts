@@ -19,8 +19,10 @@ export interface ReportDecision {
 	state: TaskState;
 	/** The result of the last completed report, when there is one. */
 	result: string | null;
+	/** The decision or information that the worker needs, for a needs_input report. */
+	needs: string | null;
 	/** The condition that needs an intervention, or null. */
-	condition: "missing_report" | "idle_after_working" | null;
+	condition: "missing_report" | "idle_after_working" | "needs_input" | null;
 	/** The evidence id of the cycle that the decision looks at. */
 	evidenceId: string;
 }
@@ -31,21 +33,34 @@ export interface ReportDecision {
  * A report of an unknown state does not prove anything. The last valid report
  * wins.
  */
-export function reportState(reports: WorkerReport[]): { state: TaskState; result: string | null } {
+export function reportState(reports: WorkerReport[]): {
+	state: TaskState;
+	result: string | null;
+	needs: string | null;
+} {
 	let state: TaskState = "unknown";
 	let result: string | null = null;
+	let needs: string | null = null;
 	for (const report of reports) {
 		if (report.state === "completed") {
 			state = "completed";
 			result = report.result;
+			needs = null;
 			continue;
 		}
-		if (report.state === "working" || report.state === "waiting" || report.state === "needs_input") {
+		if (report.state === "needs_input") {
+			state = "needs_input";
+			result = null;
+			needs = report.needs;
+			continue;
+		}
+		if (report.state === "working" || report.state === "waiting") {
 			state = report.state;
 			result = null;
+			needs = null;
 		}
 	}
-	return { state, result };
+	return { state, result, needs };
 }
 
 /**
@@ -56,18 +71,24 @@ export function reportState(reports: WorkerReport[]): { state: TaskState; result
  */
 export function decideFromReports(ledger: CallLedger, reports: WorkerReport[]): ReportDecision {
 	const evidenceId = cycleEvidenceId(ledger);
-	const { state, result } = reportState(reports);
+	const { state, result, needs } = reportState(reports);
 	const hasReport = state !== "unknown";
+
+	// A worker that reports needs_input needs an owner decision at once,
+	// regardless of whether the cycle has ended.
+	if (state === "needs_input") {
+		return { state, result, needs, condition: "needs_input", evidenceId };
+	}
 
 	// A cycle with an open call has not ended. The worker is still working.
 	const end = cycleEnd(ledger);
 	if (end.kind === "open") {
-		return { state, result, condition: null, evidenceId };
+		return { state, result, needs, condition: null, evidenceId };
 	}
 
 	// A cycle with a thinking model has not ended. The worker is still working.
 	if (end.kind === "thinking") {
-		return { state, result, condition: null, evidenceId };
+		return { state, result, needs, condition: null, evidenceId };
 	}
 
 	// A report inside the cycle satisfies the report rule.
@@ -75,12 +96,12 @@ export function decideFromReports(ledger: CallLedger, reports: WorkerReport[]): 
 		// A working report followed by a verified idle execution is a
 		// separate condition. It creates its own event.
 		if (state === "working" && end.kind === "terminal") {
-			return { state, result, condition: "idle_after_working", evidenceId };
+			return { state, result, needs, condition: "idle_after_working", evidenceId };
 		}
-		return { state, result, condition: null, evidenceId };
+		return { state, result, needs, condition: null, evidenceId };
 	}
 
-	return { state, result, condition: "missing_report", evidenceId };
+	return { state, result, needs, condition: "missing_report", evidenceId };
 }
 
 /**

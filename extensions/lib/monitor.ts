@@ -213,12 +213,13 @@ export function monitorJob(rt: WorkerRuntime, job: Job, notify: (job: Job) => vo
 			now,
 			decision.condition,
 		);
+		const payload = condition === "needs_input" ? decision.needs : null;
 		if (condition === "missing_report") {
 			// The worker gets a reminder first. The owner wakes when the
 			// reminder fails.
 			settleMissingReport(rt, job, cycle, now);
 		} else {
-			settleCycleEvents(rt, job, cycle, condition, now);
+			settleCycleEvents(rt, job, cycle, condition, now, false, payload);
 		}
 
 		// A completion report ends the worker. The outstanding execution rows
