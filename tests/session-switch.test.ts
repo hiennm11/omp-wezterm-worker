@@ -5,15 +5,18 @@ import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 
 import { openDatabase } from "../extensions/lib/db.ts";
+import { createDeliver } from "../extensions/lib/deliver.ts";
 import type { EventCtx } from "../extensions/lib/host.ts";
 import { freshRunState, type Job } from "../extensions/lib/job.ts";
 import { monitorJob } from "../extensions/lib/monitor.ts";
 import { taskKey } from "../extensions/lib/owner.ts";
 import { acquireOwnership, type OwnerPhase } from "../extensions/lib/ownership.ts";
 import type { RunResult } from "../extensions/lib/process.ts";
+import { appendReport } from "../extensions/lib/report-store.ts";
 import { persistRuns } from "../extensions/lib/runs.ts";
 import { createRuntime } from "../extensions/lib/runtime.ts";
 import { switchSession } from "../extensions/lib/session-switch.ts";
+import { writeTranscript } from "./execution-helpers.ts";
 import { createHost, RUNTIME, sessionContext } from "./harness.ts";
 
 const OLD_SESSION = "session-switch-old";
@@ -194,4 +197,107 @@ test("a monitor poll before session_switch keeps old ownership authority", (t) =
 	assert.equal(rt.sessionId, OLD_SESSION);
 	assert.equal(phaseOf(stateDir), "active");
 	assert.equal(job.status, "running");
+});
+
+test("hypothesis A: switching to another session releases the running worker and leaves no monitor", async (t) => {
+	const { rt, stateDir, job } = setup(t, OLD_SESSION);
+	rt.sessionId = OLD_SESSION;
+	const cycleStart = Date.now() - 10_000;
+	job.sessionFile = writeTranscript(job.sessionDir, "session.jsonl", [
+		{
+			type: "message",
+			id: "u1",
+			timestamp: new Date(cycleStart).toISOString(),
+			message: { role: "user", content: [{ type: "text", text: "Do the work." }] },
+		},
+	]);
+	const notified: string[] = [];
+	rt.timers = {
+		setInterval: () => ({ fake: true }) as unknown as NodeJS.Timeout,
+	};
+	monitorJob(rt, job, (finished) => notified.push(finished.id));
+	assert.ok(rt.monitors.has(WORKER));
+
+	await switchSession(rt, context(NEW_SESSION), (finished) => notified.push(finished.id));
+
+	appendReport(job.sessionDir, {
+		runId: WORKER,
+		state: "completed",
+		detail: "done",
+		dependency: null,
+		resumeCondition: null,
+		needs: null,
+		result: "final answer",
+		at: Date.now(),
+	});
+	assert.equal(phaseOf(stateDir), "released");
+	assert.equal(rt.monitors.has(WORKER), false);
+	assert.deepEqual(notified, []);
+});
+
+test("switching into a session recovers undelivered finished results that it owns", async (t) => {
+	const { rt, job } = setup(t, NEW_SESSION);
+	rt.sessionId = OLD_SESSION;
+	const now = Date.now();
+	job.sessionFile = writeTranscript(job.sessionDir, "session.jsonl", [
+		{
+			type: "message",
+			id: "u1",
+			timestamp: new Date(now - 5_000).toISOString(),
+			message: { role: "user", content: [{ type: "text", text: "Do the work." }] },
+		},
+		{
+			type: "message",
+			id: "a1",
+			timestamp: new Date(now - 1_000).toISOString(),
+			message: { role: "assistant", content: [{ type: "text", text: "Finished." }] },
+		},
+	]);
+	job.status = "completed";
+	job.result = "recovered after switch";
+	job.finishedAt = now;
+	job.paneId = null;
+
+	const db = rt.openDb();
+	db.setMeta("delivery_replay_since", String(now - 60_000));
+	persistRuns(db, NEW_SESSION, [job]);
+
+	const delivered: string[] = [];
+	rt.sendToMainSession = (text) => {
+		delivered.push(text);
+		return "sendUserMessage";
+	};
+
+	await switchSession(rt, context(NEW_SESSION), createDeliver(rt));
+
+	assert.equal(delivered.length, 1);
+	assert.ok(delivered[0].includes("recovered after switch"));
+	const rows = db.handle
+		.prepare("SELECT state FROM deliveries WHERE event_id IN (?, ?)")
+		.all(WORKER, `ev-${WORKER}-result`) as Array<{ state: string }>;
+	assert.equal(rows.filter((row) => row.state === "sent").length, 1);
+});
+
+test("switching into another session does not recover finished results owned by the old session", async (t) => {
+	const { rt, job } = setup(t, OLD_SESSION);
+	rt.sessionId = OLD_SESSION;
+	const now = Date.now();
+	job.status = "completed";
+	job.result = "old session result";
+	job.finishedAt = now;
+	job.paneId = null;
+
+	const db = rt.openDb();
+	db.setMeta("delivery_replay_since", String(now - 60_000));
+	persistRuns(db, OLD_SESSION, [job]);
+
+	const delivered: string[] = [];
+	rt.sendToMainSession = (text) => {
+		delivered.push(text);
+		return "sendUserMessage";
+	};
+
+	await switchSession(rt, context(NEW_SESSION), createDeliver(rt));
+
+	assert.deepEqual(delivered, []);
 });

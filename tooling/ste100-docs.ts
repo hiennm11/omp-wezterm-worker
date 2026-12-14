@@ -82,6 +82,7 @@ export const CHECKED_DOCUMENTS = [
 	"docs/adr/0048-the-parameter-askbeforecommands-gives-an-agy-worker-the-permission-box.md",
 	"docs/adr/0049-stall-rules-live-in-the-monitor.md",
 	"docs/adr/0050-lost-wakes-leave-a-mark.md",
+	"docs/adr/0051-a-session-switch-recovers-the-results-it-owns.md",
 	"docs/plans/recoverable-omp-supervision.md",
 	"docs/plans/worker-eval-v0.1.md",
 ];

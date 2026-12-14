@@ -98,7 +98,10 @@ When a pending event holds no delivery attempt in the state `sent`,
 A restart can lose the wake. The startup recovery wakes the session again for
 every event that the session owns, that nobody handled, that is not older than
 `delivery_replay_since`, and that never reached the session. The events of a
-run that ended and delivered its result stay out.
+run that ended and delivered its result stay out. A session switch also runs
+`recoverTask` for the newly bound session, so returning to the owning session
+delivers any finished result that it owns and never received. See
+`docs/adr/0051-a-session-switch-recovers-the-results-it-owns.md`.
 
 A wake that arrives while the main session runs waits on the steering queue of
 the host. The host delivers it at the boundary of the current turn, and the
