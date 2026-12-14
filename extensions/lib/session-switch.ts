@@ -5,6 +5,7 @@
 import { attachWorker } from "./attach.ts";
 import type { EventCtx } from "./host.ts";
 import { acquireTask, bindSession, maySupervise } from "./owner.ts";
+import { recoverTask } from "./recover-task.ts";
 import type { WorkerRuntime } from "./runtime.ts";
 import { releaseSessionTasks } from "./session-release.ts";
 import { isSubagent } from "./subagent.ts";
@@ -46,5 +47,12 @@ export async function switchSession(
 			);
 		}
 		await attachWorker(rt, job, notify);
+	}
+	const replayed = recoverTask(rt, [...rt.jobs.values()], notify, Date.now());
+	if (replayed.length > 0) {
+		logger?.(
+			`[wezterm-worker] ${eventName} recovered ${replayed.length} result(s): ` +
+				`${replayed.map((job) => job.id).join(", ")}.`,
+		);
 	}
 }

@@ -20,7 +20,9 @@ import { openDatabase } from "../extensions/lib/db.ts";
 import { freshRunState, type Job } from "../extensions/lib/job.ts";
 import { taskKey } from "../extensions/lib/owner.ts";
 import { acquireOwnership } from "../extensions/lib/ownership.ts";
+import { appendReport } from "../extensions/lib/report-store.ts";
 import { persistRuns } from "../extensions/lib/runs.ts";
+import { writeTranscript } from "./execution-helpers.ts";
 import { createHost, sessionContext } from "./harness.ts";
 
 /** The session that owns the workers of the tests. */
@@ -144,6 +146,144 @@ test("a worker that finished before the first recovery is not delivered again", 
 		const deliveries = deliveriesOf(stateDir, WORKER);
 		assert.deepEqual(deliveries, [], "the old run was delivered again");
 		assert.deepEqual(host.delivered, [], "the main session got a message about the old run");
+	} finally {
+		await host.cleanup();
+		rmSync(stateDir, { recursive: true, force: true });
+	}
+});
+
+test("hypothesis B: a dead owner process still delivers a finished run when the same session restarts", async () => {
+	const stateDir = mkdtempSync(join(tmpdir(), "wt-restart-hyp-b-"));
+	const cwd = stateDir;
+	const now = Date.now();
+	const sessionDir = join(stateDir, "sessions", WORKER);
+	const sessionFile = writeTranscript(sessionDir, "session.jsonl", [
+		{
+			type: "message",
+			id: "u1",
+			timestamp: new Date(now - 5_000).toISOString(),
+			message: { role: "user", content: [{ type: "text", text: "Finish the task." }] },
+		},
+		{
+			type: "message",
+			id: "a1",
+			timestamp: new Date(now - 1_000).toISOString(),
+			message: { role: "assistant", content: [{ type: "text", text: "Done." }] },
+		},
+	]);
+	seedRun(stateDir, {
+		status: "completed",
+		finishedAt: now,
+		result: "finished while owner process was dead",
+		paneId: null,
+		sessionFile,
+		runtime: "herdr",
+	});
+	const db = openDatabase(join(stateDir, "lifecycle.db"));
+	db.setMeta("delivery_replay_since", String(now - 60_000));
+	db.close();
+
+	const host = createHost({ stateDir, cwd, sessionId: SESSION });
+	try {
+		await host.fire("session_start", sessionContext(cwd, SESSION));
+
+		const deliveries = deliveriesOf(stateDir, WORKER);
+		assert.equal(deliveries.filter((row) => row.state === "sent").length, 1);
+		assert.ok(host.delivered.some((text) => text.includes("finished while owner process was dead")));
+	} finally {
+		await host.cleanup();
+		rmSync(stateDir, { recursive: true, force: true });
+	}
+});
+
+test("hypothesis B: a worker that completed on disk while the owner process was dead delivers on restart", async () => {
+	const stateDir = mkdtempSync(join(tmpdir(), "wt-restart-hyp-b2-"));
+	const cwd = stateDir;
+	const now = Date.now();
+	const sessionDir = join(stateDir, "sessions", WORKER);
+	const sessionFile = writeTranscript(sessionDir, "session.jsonl", [
+		{
+			type: "message",
+			id: "u1",
+			timestamp: new Date(now - 5_000).toISOString(),
+			message: { role: "user", content: [{ type: "text", text: "Finish the task." }] },
+		},
+	]);
+	appendReport(sessionDir, {
+		runId: WORKER,
+		state: "completed",
+		detail: "done",
+		dependency: null,
+		resumeCondition: null,
+		needs: null,
+		result: "completed while owner was offline",
+		at: now,
+	});
+	seedRun(stateDir, {
+		status: "running",
+		paneId: GONE_PANE,
+		sessionFile,
+		runtime: "herdr",
+	});
+
+	const host = createHost({ stateDir, cwd, sessionId: SESSION });
+	try {
+		await host.fire("session_start", sessionContext(cwd, SESSION));
+
+		assert.equal(statusOf(stateDir, WORKER), "completed");
+		const deliveries = deliveriesOf(stateDir, WORKER);
+		assert.equal(deliveries.filter((row) => row.state === "sent").length, 1);
+		assert.ok(host.delivered.some((text) => text.includes("completed while owner was offline")));
+	} finally {
+		await host.cleanup();
+		rmSync(stateDir, { recursive: true, force: true });
+	}
+});
+
+test("hypothesis C: another session skips replay by design but can still read the finished result", async () => {
+	const stateDir = mkdtempSync(join(tmpdir(), "wt-restart-hyp-c-"));
+	const cwd = stateDir;
+	const now = Date.now();
+	const sessionDir = join(stateDir, "sessions", WORKER);
+	const sessionFile = writeTranscript(sessionDir, "session.jsonl", [
+		{
+			type: "message",
+			id: "u1",
+			timestamp: new Date(now - 5_000).toISOString(),
+			message: { role: "user", content: [{ type: "text", text: "Finish the task." }] },
+		},
+		{
+			type: "message",
+			id: "a1",
+			timestamp: new Date(now - 1_000).toISOString(),
+			message: { role: "assistant", content: [{ type: "text", text: "Done." }] },
+		},
+	]);
+	seedRun(stateDir, {
+		status: "completed",
+		finishedAt: now,
+		result: "result owned by session A",
+		paneId: null,
+		sessionFile,
+		runtime: "herdr",
+	});
+	const db = openDatabase(join(stateDir, "lifecycle.db"));
+	db.setMeta("delivery_replay_since", String(now - 60_000));
+	db.close();
+
+	const host = createHost({ stateDir, cwd, sessionId: "session-other-b" });
+	try {
+		await host.fire("session_start", sessionContext(cwd, "session-other-b"));
+
+		assert.deepEqual(deliveriesOf(stateDir, WORKER), []);
+		assert.deepEqual(host.delivered, []);
+
+		const resultReply = await host.call("wezterm_worker_result", { workerId: WORKER });
+		assert.ok(host.text(resultReply).includes("result owned by session A"));
+
+		const statusReply = await host.call("wezterm_worker_status", { workerId: WORKER });
+		assert.ok(host.text(statusReply).includes("COMPLETED"));
+		assert.ok(host.text(statusReply).includes("result owned by session A"));
 	} finally {
 		await host.cleanup();
 		rmSync(stateDir, { recursive: true, force: true });
