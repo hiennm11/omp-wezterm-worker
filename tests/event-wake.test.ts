@@ -270,6 +270,7 @@ test("the startup recovery wakes the session for an event that never reached it"
 	const host = createHost({ stateDir, cwd, sessionId: OWN });
 	try {
 		const db = RUNTIME.openDb();
+		db.setMeta("delivery_replay_since", "500000");
 		acquireOwnership(db, taskKey("wz-1"), OWN, 500, "2026-10-23T01:00:00.000Z", 1000);
 		createEvent(
 			db,
@@ -288,7 +289,6 @@ test("the startup recovery wakes the session for an event that never reached it"
 		assert.equal(host.delivered.length, 1, "the recovery wakes the main session once");
 		assert.ok(host.delivered[0]?.includes("ev-wz-1-evidence-missing_report"), "the wake names the event");
 
-		// The event stays pending. The owner still has to handle it.
 		const pending = pendingEvents(RUNTIME.openDb());
 		assert.equal(pending.length, 1, "the event stays pending after the wake");
 		assert.equal(pending[0]?.id, "ev-wz-1-evidence-missing_report");
