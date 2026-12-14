@@ -5,6 +5,7 @@
 import { statSync } from "node:fs";
 
 import { formatRateLimit } from "../lib/claude-rate-limit.ts";
+import { hasSentDelivery } from "../lib/event-wake.ts";
 import { pendingEvents, type WorkerEvent } from "../lib/events.ts";
 import { isActive, type Job } from "../lib/job.ts";
 import { requestUsageOf } from "../lib/native-usage-report.ts";
@@ -47,13 +48,15 @@ function refreshActivity(job: Job, now: number): void {
  * The line names the event id, the condition and the worker. The owner
  * acknowledges the event with its id.
  */
-function formatEvent(event: WorkerEvent): string {
+function formatEvent(event: WorkerEvent, delivered: boolean): string {
 	const line = `  ${event.id}  ${event.condition}  (worker ${event.runId})`;
+	let text = line;
 	if (event.condition === "startup_blocked") {
-		return `${line}  The session waits at the trust dialog of Claude Code. Accept it in the pane.`;
+		text = `${line}  The session waits at the trust dialog of Claude Code. Accept it in the pane.`;
+	} else if (event.condition === "rate_limited") {
+		text = `${line}  ${formatRateLimit(event.payload)}`;
 	}
-	if (event.condition === "rate_limited") return `${line}  ${formatRateLimit(event.payload)}`;
-	return line;
+	return delivered ? text : `${text}\n    wake: not delivered`;
 }
 
 function formatRow(r: StatusRow): string {
@@ -120,7 +123,8 @@ export function registerStatusTool({ pi, rt }: ToolDeps): void {
 			/* An event that nobody handled waits for the owner. The owner
 			   finds it here, because the acknowledgement needs the event
 			   id, and the event id lives nowhere else. */
-			const pending = pendingEvents(rt.openDb());
+			const db = rt.openDb();
+			const pending = pendingEvents(db);
 			const pendingRunIds = new Set(pending.map((event) => event.runId ?? ""));
 			const selection = params.workerId
 				? { shown: all.filter((job) => job.id === params.workerId), hidden: 0 }
@@ -151,7 +155,9 @@ export function registerStatusTool({ pi, rt }: ToolDeps): void {
 					: "") +
 				`\n\nThis request: ${formatUsage(request)} across ${count} worker(s). ` +
 				"The main session is not counted." +
-				(events.length > 0 ? `\n\nEvents that wait for you:\n${events.map(formatEvent).join("\n")}` : "");
+				(events.length > 0
+					? `\n\nEvents that wait for you:\n${events.map((event) => formatEvent(event, hasSentDelivery(db, event.id))).join("\n")}`
+					: "");
 			return reply(text, { workers: rows, requestUsage: request, events, hidden: selection.hidden });
 		},
 	});
