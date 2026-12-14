@@ -14,6 +14,7 @@ import { test } from "node:test";
 import { createClaudeRunState } from "../extensions/lib/claude-run-state.ts";
 import {
 	checkDialogStall,
+	checkOmpDialogStall,
 	DIALOG_STALL_MS,
 	type DialogWatchState,
 	dialogKind,
@@ -216,12 +217,79 @@ test("checkDialogStall raises dialog_stall with empty tail when pane read fails 
 		assert.equal(sent.length, 1);
 		assert.match(sent[0] ?? "", /blocked/);
 
+		const first = pendingEvents(db)[0];
+		assert.ok(first);
 		const wake = formatWake(
-			pendingEvents(db)[0]!,
+			first,
 			{ id: "wz-dlg2", label: "claude-dialog", startedAt: 1_000_000 },
 			1_060_000,
 		);
 		assert.match(wake, /blocked/);
+	} finally {
+		rt.closeDb();
+		rmSync(stateDir, { recursive: true, force: true });
+	}
+});
+
+test("checkOmpDialogStall detects OMP dialogs on Herdr, skips agy and WezTerm, and enforces limits", async () => {
+	const stateDir = mkdtempSync(join(tmpdir(), "wz-dlg-omp-"));
+	const herdrCalls: string[][] = [];
+	let agentStatus = "idle";
+	let paneText = CASE_0_OMP_BASELINE;
+
+	const rt = createRuntime(async () => ({ code: 0, stdout: "", stderr: "" }) as never);
+	rt.config.stateDir = stateDir;
+	rt.sessionId = "session-owner";
+	rt.sendToMainSession = () => "sendUserMessage";
+	rt.herdr = async (args: string[]) => {
+		herdrCalls.push(args);
+		if (args[0] === "agent" && args[1] === "get") {
+			return { code: 0, stdout: agentReply("omp", agentStatus), stderr: "" };
+		}
+		if (args[0] === "pane" && args[1] === "read") {
+			return { code: 0, stdout: paneText, stderr: "" };
+		}
+		return { code: 0, stdout: "", stderr: "" };
+	};
+
+	try {
+		const watch: DialogWatchState = { lastReadAt: null };
+		const db = rt.openDb();
+		acquireOwnership(db, taskKey("wz-dlg2"), "session-owner", 500, "2026-12-14T00:00:00.000Z", 1_000);
+
+		// agy and WezTerm are never checked.
+		await checkOmpDialogStall(rt, makeJob(stateDir, "agy", "herdr"), 1_000_000, watch, 1_070_000);
+		await checkOmpDialogStall(rt, makeJob(stateDir, "omp", "wezterm"), 1_000_000, watch, 1_070_000);
+		assert.equal(herdrCalls.length, 0, "agy and WezTerm trigger no Herdr calls");
+
+		const job = makeJob(stateDir, "omp", "herdr");
+
+		// Baseline (idle) raises no event and reads no pane for OMP.
+		await checkOmpDialogStall(rt, job, 1_000_000, watch, 1_070_000);
+		assert.equal(pendingEvents(db).length, 0);
+
+		// Early check (< 60s) raises no event even when blocked.
+		agentStatus = "blocked";
+		paneText = CASE_A_OMP_QUESTION;
+		await checkOmpDialogStall(rt, job, 1_020_000, watch, 1_079_999);
+		assert.equal(pendingEvents(db).length, 0);
+
+		// OMP question box after 60s silence raises dialog_stall with dialog: omp_ask.
+		await checkOmpDialogStall(rt, job, 1_000_000, watch, 1_070_000);
+		assert.equal(pendingEvents(db).length, 1);
+		const payload = JSON.parse(pendingEvents(db)[0]?.payload ?? "{}") as { dialog?: string; tail?: string };
+		assert.equal(payload.dialog, "omp_ask");
+		assert.match(payload.tail ?? "", /╭─ Ask/);
+
+		// Throttled within 30 seconds; still one event per silent period after 30s.
+		const readsAfterFirst = herdrCalls.filter((c) => c[0] === "pane" && c[1] === "read").length;
+		await checkOmpDialogStall(rt, job, 1_000_000, watch, 1_099_999);
+		assert.equal(herdrCalls.filter((c) => c[0] === "pane" && c[1] === "read").length, readsAfterFirst);
+		await checkOmpDialogStall(rt, job, 1_000_000, watch, 1_100_000);
+		assert.equal(pendingEvents(db).length, 1);
+
+		// No keys sent to the pane.
+		assert.equal(herdrCalls.filter((c) => c[1] === "send-keys" || c[1] === "prompt").length, 0);
 	} finally {
 		rt.closeDb();
 		rmSync(stateDir, { recursive: true, force: true });
