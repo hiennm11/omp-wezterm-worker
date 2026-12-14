@@ -13,6 +13,7 @@ import { checkRateLimit } from "./claude-rate-limit.ts";
 import { claudeBoundReport, claudeCompletionBlocker } from "./claude-run-state.ts";
 import { settleCycleEvents } from "./cycle-event.ts";
 import { type CycleState, cycleInterventionCondition, readCycleState } from "./cycle-state.ts";
+import { checkDialogStall, type DialogWatchState } from "./dialog-stall.ts";
 import { isActive, type Job, type JobStatus, type PendingStop } from "./job.ts";
 import { completionBlockerOf, syncExecutions } from "./ledger-sync.ts";
 import { finalizeJob, stopJob } from "./lifecycle.ts";
@@ -29,7 +30,7 @@ import { decideFromReports } from "./report-decision.ts";
 import { settleMissingReport } from "./report-reminder.ts";
 import { readReports } from "./report-store.ts";
 import type { WorkerRuntime } from "./runtime.ts";
-import { checkDialogStall, checkStartupBlock, type DialogWatchState } from "./startup-block.ts";
+import { checkStartupBlock } from "./startup-block.ts";
 import { listSessionFiles, type SessionSummary, summarizeSession } from "./transcript.ts";
 
 /**

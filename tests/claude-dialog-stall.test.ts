@@ -15,18 +15,18 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { createClaudeRunState } from "../extensions/lib/claude-run-state.ts";
-import { pendingEvents } from "../extensions/lib/events.ts";
-import { freshRunState, type Job } from "../extensions/lib/job.ts";
-import { taskKey } from "../extensions/lib/owner.ts";
-import { acquireOwnership } from "../extensions/lib/ownership.ts";
-import { createRuntime } from "../extensions/lib/runtime.ts";
 import {
 	checkDialogStall,
 	DIALOG_READ_INTERVAL_MS,
 	DIALOG_STALL_MS,
 	type DialogWatchState,
 	dialogStallTail,
-} from "../extensions/lib/startup-block.ts";
+} from "../extensions/lib/dialog-stall.ts";
+import { pendingEvents } from "../extensions/lib/events.ts";
+import { freshRunState, type Job } from "../extensions/lib/job.ts";
+import { taskKey } from "../extensions/lib/owner.ts";
+import { acquireOwnership } from "../extensions/lib/ownership.ts";
+import { createRuntime } from "../extensions/lib/runtime.ts";
 
 /** Pane text from docs/evidence/claude-permission-box.md lines 104-118. */
 const QUESTION_BOX_PANE = [
