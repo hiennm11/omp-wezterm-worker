@@ -99,6 +99,7 @@ omp-wezterm-worker/
 │   │   ├── monitor-pane.ts      the pane check of a monitor
 │   │   ├── supervision.ts       the supervision line of the status tool
 │   │   ├── startup-block.ts     the startup block of a native run
+│   │   ├── dialog-stall.ts      dialog stall detection on Herdr for OMP and Claude Code
 │   │   ├── lifecycle.ts         finishing and cancelling a worker
 │   │   ├── steer.ts             steering a running worker
 │   │   ├── deliver.ts           delivering a result to the main session
@@ -381,7 +382,8 @@ omp-wezterm-worker/
 │   ├── eval-planner.test.ts      the matrix, the pilot and the refusals
 │   ├── wake-mark.test.ts         the status mark for a pending event with no sent wake
 │   ├── execution-loss-wake.test.ts the wake for execution_loss and the replay mark
-│   └── claude-dialog-stall.test.ts the dialog_stall event for a Claude Code question box
+│   ├── claude-dialog-stall.test.ts the dialog_stall event for a Claude Code question box
+│   └── dialog-stall.test.ts        the blocked-state dialog_stall rule for OMP and Claude Code
 ├── docs/
 │   ├── usage.md                 the parameters of a spawn and the tasks of a worker
 │   ├── lifecycle.md             the life of a worker and its cancellation
