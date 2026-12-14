@@ -76,14 +76,17 @@ function formatExecutionLoss(payload: string | null): string {
 	return "The worker stopped with lost calls.";
 }
 
-/** Extract the trailing pane lines of a `dialog_stall` event, or null. */
+/** Extract the dialog label and trailing pane lines of a `dialog_stall` event, or null. */
 function formatDialogStall(payload: string | null): string | null {
 	if (payload === null) return null;
 	try {
-		const parsed = JSON.parse(payload) as { tail?: unknown };
-		if (typeof parsed.tail === "string" && parsed.tail.trim().length > 0) {
-			return `The pane shows a question dialog:\n${parsed.tail}`;
-		}
+		const parsed = JSON.parse(payload) as { dialog?: unknown; tail?: unknown };
+		const dialog =
+			typeof parsed.dialog === "string" && parsed.dialog.trim().length > 0 ? parsed.dialog : null;
+		const tail = typeof parsed.tail === "string" && parsed.tail.trim().length > 0 ? parsed.tail : null;
+		if (dialog !== null && tail !== null) return `The pane shows a dialog (${dialog}):\n${tail}`;
+		if (tail !== null) return `The pane shows a question dialog:\n${tail}`;
+		if (dialog !== null) return `The worker waits at a dialog (${dialog}).`;
 	} catch {
 		/* fall through */
 	}

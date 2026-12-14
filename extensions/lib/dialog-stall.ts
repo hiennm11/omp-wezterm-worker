@@ -23,8 +23,11 @@ export const DIALOG_READ_INTERVAL_MS = 30_000;
 /** The condition that a dialog stall raises. */
 export const DIALOG_CONDITION = "dialog_stall";
 
-/** Footer line of the Claude Code question box, from docs/evidence/claude-permission-box.md. */
-const QUESTION_BOX_FOOTER = "enter to select · ↑/↓ to navigate · esc to cancel";
+/** Footer substring shared by Claude Code question boxes. */
+const CLAUDE_QUESTION_FOOTER = "enter to select";
+
+/** Box header of the OMP `ask` question tool, from docs/evidence/dialog-capture.md. */
+const OMP_ASK_HEADER = /╭─+\s*Ask\b/;
 
 /** Number of pane lines that the check reads. */
 const PANE_LINES = 200;
@@ -32,9 +35,13 @@ const PANE_LINES = 200;
 /** Number of trailing non-empty pane lines included in a `dialog_stall` event. */
 const DIALOG_TAIL_LINES = 20;
 
+/** Label describing the dialog shown in the pane, or `blocked` when unrecognized. */
+export type DialogKind = "claude_question" | "omp_ask" | "blocked";
+
 /** Per-worker throttle state for the dialog pane read. */
 export interface DialogWatchState {
 	lastReadAt: number | null;
+	inFlight?: boolean;
 }
 
 /** Extract `result.agent.agent_status` from a `herdr agent get` reply, or null. */
@@ -56,12 +63,19 @@ async function readPaneText(rt: WorkerRuntime, job: Job): Promise<string> {
 	}
 }
 
+/** Classify the pane tail into a dialog label. Never changes the stall decision. */
+export function dialogKind(tail: string): DialogKind {
+	if (tail.toLowerCase().includes(CLAUDE_QUESTION_FOOTER)) return "claude_question";
+	if (OMP_ASK_HEADER.test(tail)) return "omp_ask";
+	return "blocked";
+}
+
 /**
- * Pure check for a Claude Code question box in the pane tail.
+ * Pure check for a dialog stall from the clock, Herdr agent state, and pane text.
  *
- * Returns the trailing pane lines when the worker has been silent for at least
- * `DIALOG_STALL_MS`, the Herdr agent state is not `working`, and the tail shows
- * the question-box footer; otherwise returns null.
+ * Returns the trailing pane lines (possibly empty) when the worker has been silent
+ * for at least `DIALOG_STALL_MS` and either Herdr reports `blocked` or Herdr reports
+ * `idle` with the Claude question-box footer; never triggers while `working`.
  */
 export function dialogStallTail(
 	lastActivityAt: number,
@@ -73,12 +87,13 @@ export function dialogStallTail(
 	if (agentStatus === "working") return null;
 	const lines = paneText.split("\n").filter((line) => line.trim().length > 0);
 	const tail = lines.slice(-DIALOG_TAIL_LINES).join("\n");
-	if (!tail.toLowerCase().includes(QUESTION_BOX_FOOTER)) return null;
-	return tail;
+	if (agentStatus === "blocked") return tail;
+	if (agentStatus === "idle" && tail.toLowerCase().includes(CLAUDE_QUESTION_FOOTER)) return tail;
+	return null;
 }
 
 /**
- * Check a running Claude worker on Herdr for a question box that opened no tool call.
+ * Check a running Claude worker on Herdr for a dialog stall.
  *
  * Reads the pane at most once per `DIALOG_READ_INTERVAL_MS` while silent and not
  * working, lifts at most one `dialog_stall` event per silent period, and never
@@ -99,7 +114,7 @@ export async function checkDialogStall(
 		if (watch.lastReadAt !== null && now - watch.lastReadAt < DIALOG_READ_INTERVAL_MS) return;
 		const info = await rt.herdr(["agent", "get", job.paneId]);
 		const agentStatus = info.code === 0 ? herdrAgentStatus(info.stdout) : null;
-		if (agentStatus === "working") return;
+		if (agentStatus !== "blocked" && agentStatus !== "idle") return;
 		watch.lastReadAt = now;
 		const paneText = await readPaneText(rt, job);
 		const tail = dialogStallTail(state.lastActivityAt, now, agentStatus, paneText);
@@ -113,7 +128,7 @@ export async function checkDialogStall(
 				runId: job.id,
 				kind: DIALOG_CONDITION,
 				condition: DIALOG_CONDITION,
-				payload: JSON.stringify({ tail }),
+				payload: JSON.stringify({ dialog: dialogKind(tail), tail }),
 				actionable: true,
 			},
 			now,
