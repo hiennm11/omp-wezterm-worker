@@ -53,6 +53,8 @@ function formatEvent(event: WorkerEvent, delivered: boolean): string {
 	let text = line;
 	if (event.condition === "startup_blocked") {
 		text = `${line}  The session waits at the trust dialog of Claude Code. Accept it in the pane.`;
+	} else if (event.condition === "dialog_stall") {
+		text = `${line}  The session waits at a question dialog of Claude Code. Answer it in the pane.`;
 	} else if (event.condition === "rate_limited") {
 		text = `${line}  ${formatRateLimit(event.payload)}`;
 	}

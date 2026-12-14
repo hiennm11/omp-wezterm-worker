@@ -76,6 +76,20 @@ function formatExecutionLoss(payload: string | null): string {
 	return "The worker stopped with lost calls.";
 }
 
+/** Extract the trailing pane lines of a `dialog_stall` event, or null. */
+function formatDialogStall(payload: string | null): string | null {
+	if (payload === null) return null;
+	try {
+		const parsed = JSON.parse(payload) as { tail?: unknown };
+		if (typeof parsed.tail === "string" && parsed.tail.trim().length > 0) {
+			return `The pane shows a question dialog:\n${parsed.tail}`;
+		}
+	} catch {
+		/* fall through */
+	}
+	return null;
+}
+
 /**
  * The worker that a run names.
  *
@@ -113,6 +127,10 @@ export function formatWake(event: WorkerEvent, worker: EventWorker, now: number)
 	];
 	if (event.condition === "rate_limited") lines.push(formatRateLimit(event.payload));
 	if (event.condition === "execution_loss") lines.push(formatExecutionLoss(event.payload));
+	if (event.condition === "dialog_stall") {
+		const dialog = formatDialogStall(event.payload);
+		if (dialog !== null) lines.push(dialog);
+	}
 	lines.push(
 		"Read the worker with wezterm_worker_peek.",
 		"Steer the worker with wezterm_worker_steer.",
