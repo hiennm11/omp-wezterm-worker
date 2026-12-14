@@ -54,10 +54,27 @@ export interface EventWorker {
 /**
  * The conditions that never wake the main session.
  *
- * A result has its own delivery. An execution loss comes with the stop of the
- * worker, and the stop path notifies the owner already.
+ * A result has its own delivery.
  */
-const SILENT_CONDITIONS: EventCondition[] = ["result", "execution_loss"];
+const SILENT_CONDITIONS: EventCondition[] = ["result"];
+
+/** The meta key that holds the oldest timestamp eligible for startup replay. */
+const REPLAY_MARK = "delivery_replay_since";
+
+/** Describe the lost calls of an `execution_loss` event. */
+function formatExecutionLoss(payload: string | null): string {
+	if (payload !== null) {
+		try {
+			const parsed = JSON.parse(payload) as { count?: unknown };
+			if (typeof parsed.count === "number" && Number.isFinite(parsed.count) && parsed.count > 0) {
+				return `The worker stopped with ${parsed.count} lost call(s).`;
+			}
+		} catch {
+			/* fall through to the generic line */
+		}
+	}
+	return "The worker stopped with lost calls.";
+}
 
 /**
  * The worker that a run names.
@@ -95,6 +112,7 @@ export function formatWake(event: WorkerEvent, worker: EventWorker, now: number)
 		`The condition is ${event.condition}. The run time is ${seconds} seconds. The event id is ${event.id}.`,
 	];
 	if (event.condition === "rate_limited") lines.push(formatRateLimit(event.payload));
+	if (event.condition === "execution_loss") lines.push(formatExecutionLoss(event.payload));
 	lines.push(
 		"Read the worker with wezterm_worker_peek.",
 		"Steer the worker with wezterm_worker_steer.",
@@ -209,8 +227,12 @@ export function hasSentDelivery(db: LifecycleDb, key: string): boolean {
  */
 export function replayEvents(rt: WorkerRuntime, now: number): WorkerEvent[] {
 	const db = rt.openDb();
+	const mark = db.meta(REPLAY_MARK);
+	const stored = mark === null ? null : Number(mark);
+	const since = stored !== null && Number.isFinite(stored) ? stored : null;
 	const woken: WorkerEvent[] = [];
 	for (const event of pendingEvents(db)) {
+		if (since !== null && event.createdAt < since) continue;
 		const runId = event.runId;
 		if (runId === null) continue;
 		// The session owns the task of the event.
