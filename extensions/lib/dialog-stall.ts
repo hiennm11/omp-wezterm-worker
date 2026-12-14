@@ -8,6 +8,7 @@
 
 import { readBackend } from "./backend.ts";
 import type { ClaudeRunState } from "./claude-run-state.ts";
+import type { CycleState } from "./cycle-state.ts";
 import { raiseEvent } from "./event-wake.ts";
 import { eventKey } from "./events.ts";
 import type { Job } from "./job.ts";
@@ -92,6 +93,41 @@ export function dialogStallTail(
 	return null;
 }
 
+async function checkHerdrDialogStall(
+	rt: WorkerRuntime,
+	job: Job,
+	backend: "claude" | "omp",
+	lastActivityAt: number,
+	watch: DialogWatchState,
+	now: number,
+): Promise<void> {
+	if (job.runtime !== "herdr" || job.paneId === null) return;
+	if (now - lastActivityAt < DIALOG_STALL_MS) return;
+	if (watch.lastReadAt !== null && now - watch.lastReadAt < DIALOG_READ_INTERVAL_MS) return;
+	const info = await rt.herdr(["agent", "get", job.paneId]);
+	const agentStatus = info.code === 0 ? herdrAgentStatus(info.stdout) : null;
+	if (agentStatus === "working") return;
+	if (agentStatus !== "blocked" && (backend !== "claude" || agentStatus !== "idle")) return;
+	watch.lastReadAt = now;
+	const paneText = await readPaneText(rt, job);
+	const tail = dialogStallTail(lastActivityAt, now, agentStatus, paneText);
+	if (tail === null) return;
+	const evidenceId = `activity-${lastActivityAt}`;
+	raiseEvent(
+		rt,
+		{
+			id: `ev-${job.id}-${evidenceId}-${DIALOG_CONDITION}`,
+			key: eventKey(job.id, evidenceId, DIALOG_CONDITION),
+			runId: job.id,
+			kind: DIALOG_CONDITION,
+			condition: DIALOG_CONDITION,
+			payload: JSON.stringify({ dialog: dialogKind(tail), tail }),
+			actionable: true,
+		},
+		now,
+	);
+}
+
 /**
  * Check a running Claude worker on Herdr for a dialog stall.
  *
@@ -108,33 +144,47 @@ export async function checkDialogStall(
 ): Promise<void> {
 	try {
 		if (readBackend(job) !== "claude") return;
-		if (job.runtime !== "herdr" || job.paneId === null) return;
 		if (state.sessionId === null) return;
-		if (now - state.lastActivityAt < DIALOG_STALL_MS) return;
-		if (watch.lastReadAt !== null && now - watch.lastReadAt < DIALOG_READ_INTERVAL_MS) return;
-		const info = await rt.herdr(["agent", "get", job.paneId]);
-		const agentStatus = info.code === 0 ? herdrAgentStatus(info.stdout) : null;
-		if (agentStatus !== "blocked" && agentStatus !== "idle") return;
-		watch.lastReadAt = now;
-		const paneText = await readPaneText(rt, job);
-		const tail = dialogStallTail(state.lastActivityAt, now, agentStatus, paneText);
-		if (tail === null) return;
-		const evidenceId = `activity-${state.lastActivityAt}`;
-		raiseEvent(
-			rt,
-			{
-				id: `ev-${job.id}-${evidenceId}-${DIALOG_CONDITION}`,
-				key: eventKey(job.id, evidenceId, DIALOG_CONDITION),
-				runId: job.id,
-				kind: DIALOG_CONDITION,
-				condition: DIALOG_CONDITION,
-				payload: JSON.stringify({ dialog: dialogKind(tail), tail }),
-				actionable: true,
-			},
-			now,
-		);
+		await checkHerdrDialogStall(rt, job, "claude", state.lastActivityAt, watch, now);
 	} catch (e) {
 		/* a failed check must never end the monitor */
 		rt.errors.push(e instanceof Error ? e.message : String(e));
 	}
+}
+
+/**
+ * Check a running OMP worker on Herdr for a dialog stall.
+ *
+ * Uses `lastEntryAt` from the transcript cycle as the time of last activity.
+ * Keeps the rule off for `agy` and for WezTerm.
+ */
+export async function checkOmpDialogStall(
+	rt: WorkerRuntime,
+	job: Job,
+	lastEntryAt: number,
+	watch: DialogWatchState,
+	now: number,
+): Promise<void> {
+	try {
+		if (readBackend(job) !== "omp") return;
+		await checkHerdrDialogStall(rt, job, "omp", lastEntryAt, watch, now);
+	} catch (e) {
+		/* a failed check must never end the monitor */
+		rt.errors.push(e instanceof Error ? e.message : String(e));
+	}
+}
+
+/** Run the OMP dialog check from `reportTick`, keeping one check in flight per worker. */
+export function watchOmpDialogStall(
+	rt: WorkerRuntime,
+	job: Job,
+	cycle: CycleState,
+	watch: DialogWatchState,
+	now: number,
+): void {
+	if (watch.inFlight) return;
+	watch.inFlight = true;
+	void checkOmpDialogStall(rt, job, cycle.lastEntryAt, watch, now).finally(() => {
+		watch.inFlight = false;
+	});
 }

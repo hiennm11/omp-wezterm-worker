@@ -13,7 +13,7 @@ import { checkRateLimit } from "./claude-rate-limit.ts";
 import { claudeBoundReport, claudeCompletionBlocker } from "./claude-run-state.ts";
 import { settleCycleEvents } from "./cycle-event.ts";
 import { type CycleState, cycleInterventionCondition, readCycleState } from "./cycle-state.ts";
-import { checkDialogStall, type DialogWatchState } from "./dialog-stall.ts";
+import { checkDialogStall, type DialogWatchState, watchOmpDialogStall } from "./dialog-stall.ts";
 import { isActive, type Job, type JobStatus, type PendingStop } from "./job.ts";
 import { completionBlockerOf, syncExecutions } from "./ledger-sync.ts";
 import { finalizeJob, stopJob } from "./lifecycle.ts";
@@ -102,6 +102,7 @@ export function monitorJob(rt: WorkerRuntime, job: Job, notify: (job: Job) => vo
 	// The cycle state of each watched worker. It holds the time when the
 	// cycle closed, so the settling time can be measured.
 	const cycleStates = new Map<string, CycleState>();
+	const dialogWatch: DialogWatchState = { lastReadAt: null };
 	const watchPane = createPaneWatch(rt, job, notify);
 
 	const end = (status: JobStatus, error: string | null, result: string | null) => {
@@ -222,6 +223,7 @@ export function monitorJob(rt: WorkerRuntime, job: Job, notify: (job: Job) => vo
 		} else {
 			settleCycleEvents(rt, job, cycle, condition, now, false, payload);
 		}
+		watchOmpDialogStall(rt, job, cycle, dialogWatch, now);
 
 		// A completion report ends the worker. The outstanding execution rows
 		// of the run can block it.
