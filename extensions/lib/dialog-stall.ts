@@ -10,7 +10,7 @@ import { readBackend } from "./backend.ts";
 import type { ClaudeRunState } from "./claude-run-state.ts";
 import type { CycleState } from "./cycle-state.ts";
 import { raiseEvent } from "./event-wake.ts";
-import { eventKey } from "./events.ts";
+import { eventKey, eventsOfRun, readHandling, recordHandling } from "./events.ts";
 import type { Job } from "./job.ts";
 import { paneTail } from "./pane.ts";
 import type { WorkerRuntime } from "./runtime.ts";
@@ -93,6 +93,38 @@ export function dialogStallTail(
 	return null;
 }
 
+function dialogEventId(runId: string, lastActivityAt: number): string {
+	return `ev-${runId}-activity-${lastActivityAt}-${DIALOG_CONDITION}`;
+}
+
+/**
+ * Resolve any prior `dialog_stall` event for this run when the worker shows new activity.
+ *
+ * Uses the same `eventsOfRun` / `readHandling` / `recordHandling` path as `settleCycleEvents`.
+ */
+export function resolveDialogStalls(
+	rt: WorkerRuntime,
+	runId: string,
+	lastActivityAt: number,
+	now: number,
+): void {
+	const db = rt.openDb();
+	const activeId = dialogEventId(runId, lastActivityAt);
+	for (const event of eventsOfRun(db, runId)) {
+		if (event.condition !== DIALOG_CONDITION || event.id === activeId) continue;
+		if (readHandling(db, event.id)) continue;
+		recordHandling(
+			db,
+			event.id,
+			"accepted",
+			"The worker showed new activity after the dialog.",
+			null,
+			null,
+			now,
+		);
+	}
+}
+
 async function checkHerdrDialogStall(
 	rt: WorkerRuntime,
 	job: Job,
@@ -102,6 +134,7 @@ async function checkHerdrDialogStall(
 	now: number,
 ): Promise<void> {
 	if (job.runtime !== "herdr" || job.paneId === null) return;
+	resolveDialogStalls(rt, job.id, lastActivityAt, now);
 	if (now - lastActivityAt < DIALOG_STALL_MS) return;
 	if (watch.lastReadAt !== null && now - watch.lastReadAt < DIALOG_READ_INTERVAL_MS) return;
 	const info = await rt.herdr(["agent", "get", job.paneId]);
@@ -116,7 +149,7 @@ async function checkHerdrDialogStall(
 	raiseEvent(
 		rt,
 		{
-			id: `ev-${job.id}-${evidenceId}-${DIALOG_CONDITION}`,
+			id: dialogEventId(job.id, lastActivityAt),
 			key: eventKey(job.id, evidenceId, DIALOG_CONDITION),
 			runId: job.id,
 			kind: DIALOG_CONDITION,
