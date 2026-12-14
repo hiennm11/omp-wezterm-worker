@@ -780,6 +780,14 @@ delivery show the word `unknown` for each missing field. The extension never
 writes a zero.
 _Avoid_: Measured usage, usage report
 
+**Wake mark**:
+The line `wake: not delivered` that `wezterm_worker_status` prints under a pending event when the table `deliveries` holds no attempt in the state `sent` for that event. Once a `sent` attempt exists, the mark goes away.
+_Avoid_: Refusal flag, failed wake column
+
+**Dialog stall**:
+The condition `dialog_stall` that the Claude Code monitor raises on Herdr when a worker holds no new observation for 60 seconds, the Herdr agent state is not `working`, and the pane tail shows the Claude Code question-box footer. The rule lifts one event per silent period with the trailing pane lines and sends no key to the pane.
+_Avoid_: Auto-answer, permission request
+
 ## Eval terms
 
 **Experiment**:

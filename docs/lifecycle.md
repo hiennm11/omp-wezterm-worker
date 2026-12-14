@@ -46,9 +46,13 @@ before. Every backend monitor raises `open_call_stall` after 600 seconds
 without progress while a call is open, raises `idle_after_working` after a
 closed cycle settles, and raises `needs_input` at once. An OMP worker also
 raises `thinking_stall` after 600 seconds without a transcript entry while the
-model thinks. See
-`docs/adr/0028-the-extension-reminds-a-worker-that-ends-a-cycle-without-a-report.md`
-and `docs/adr/0049-stall-rules-live-in-the-monitor.md`.
+model thinks. A Claude worker on Herdr raises `dialog_stall` after 60 seconds
+without a new observation when its Herdr agent state is not `working` and the
+pane tail shows a question box; the monitor reads the pane at most once in 30
+seconds and sends no key. See
+`docs/adr/0028-the-extension-reminds-a-worker-that-ends-a-cycle-without-a-report.md`,
+`docs/adr/0049-stall-rules-live-in-the-monitor.md` and
+`docs/adr/0050-lost-wakes-leave-a-mark.md`.
 
 The supervisor refuses a completion report while a tool call or a background
 execution has no evidence of a settlement. The supervisor cannot see every
@@ -86,13 +90,15 @@ Only the owner of the task of the event may wake the session. The attempt of
 the wake uses the event id as its key, so the wake never marks the result of
 the run as sent. The replay of a result still delivers that result.
 
-Two conditions never wake the session. A `result` has its own delivery. An
-`execution_loss` comes with the stop of the worker, and the stop path
-notifies the owner already.
+Only one condition never wakes the session: `result` has its own delivery. The
+condition `execution_loss` wakes the main session and names the lost calls.
+When a pending event holds no delivery attempt in the state `sent`,
+`wezterm_worker_status` marks it with `wake: not delivered`.
 
 A restart can lose the wake. The startup recovery wakes the session again for
-every event that the session owns, that nobody handled, and that never reached
-the session. The events of a run that ended and delivered its result stay out.
+every event that the session owns, that nobody handled, that is not older than
+`delivery_replay_since`, and that never reached the session. The events of a
+run that ended and delivered its result stay out.
 
 A wake that arrives while the main session runs waits on the steering queue of
 the host. The host delivers it at the boundary of the current turn, and the
