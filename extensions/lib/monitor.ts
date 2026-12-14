@@ -29,7 +29,7 @@ import { decideFromReports } from "./report-decision.ts";
 import { settleMissingReport } from "./report-reminder.ts";
 import { readReports } from "./report-store.ts";
 import type { WorkerRuntime } from "./runtime.ts";
-import { checkStartupBlock } from "./startup-block.ts";
+import { checkDialogStall, checkStartupBlock, type DialogWatchState } from "./startup-block.ts";
 import { listSessionFiles, type SessionSummary, summarizeSession } from "./transcript.ts";
 
 /**
@@ -247,6 +247,7 @@ export function monitorNativeJob(rt: WorkerRuntime, job: Job, notify: (job: Job)
 	/* True while the startup check reads the pane. One read runs at a
 	   time, so a slow pane does not start a second read. */
 	let startupRead = false;
+	const dialogWatch: DialogWatchState = { lastReadAt: null };
 	let previousCycle: CycleState | null = null;
 	const watchPane = createPaneWatch(rt, job, notify);
 
@@ -311,9 +312,11 @@ export function monitorNativeJob(rt: WorkerRuntime, job: Job, notify: (job: Job)
 		   of one run at the same time. */
 		if (!startupRead) {
 			startupRead = true;
-			void checkStartupBlock(rt, job, state, now).finally(() => {
-				startupRead = false;
-			});
+			void checkStartupBlock(rt, job, state, now)
+				.then(() => checkDialogStall(rt, job, state, dialogWatch, now))
+				.finally(() => {
+					startupRead = false;
+				});
 		}
 
 		const report = claudeBoundReport(state);

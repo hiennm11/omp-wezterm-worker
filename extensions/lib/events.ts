@@ -22,6 +22,7 @@ export type EventCondition =
 	| "permission_request"
 	| "permission_box"
 	| "startup_blocked"
+	| "dialog_stall"
 	| "rate_limited";
 
 /** One worker event. */
