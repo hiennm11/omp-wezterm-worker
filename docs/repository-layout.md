@@ -378,7 +378,10 @@ omp-wezterm-worker/
 │   ├── mixed-backends-helpers.ts       the helpers of the test that mixes the backends
 │   ├── eval-dataset.test.ts      the checksum and the validation of the dataset
 │   ├── eval-runner.test.ts       the runner of one experiment through a fake host
-│   └── eval-planner.test.ts      the matrix, the pilot and the refusals
+│   ├── eval-planner.test.ts      the matrix, the pilot and the refusals
+│   ├── wake-mark.test.ts         the status mark for a pending event with no sent wake
+│   ├── execution-loss-wake.test.ts the wake for execution_loss and the replay mark
+│   └── claude-dialog-stall.test.ts the dialog_stall event for a Claude Code question box
 ├── docs/
 │   ├── usage.md                 the parameters of a spawn and the tasks of a worker
 │   ├── lifecycle.md             the life of a worker and its cancellation
