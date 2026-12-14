@@ -62,6 +62,21 @@ These rules add to the global rules in `~/.agents/AGENTS.md`. The tests in
 - Change `GLOSSARY.md`, the ADR and `README.md` in the same change as the code.
 - Run one `npm run check` at a time on the machine. A check starts real workers and real panes, and two checks load the machine twice. The orchestrator runs the full check. A worker runs the lint, the type check, `npm run ste100` and the test files of its own change.
 
+### Which worker to spawn
+
+- Give a code change to a worker with `backend: "agy"`. Do not mix backends for code changes.
+- Spawn every `agy` worker with `bypassPermissions: true` and `isolated: true`. The flag needs a worktree of its own.
+- The bypass removes the permission box, so the task text holds the limits. Write that the worker must not write outside its current directory.
+- Write also that the worker must not read a `.env` file, a key or a token. Allow the network only for `npm ci`.
+- Put `tests/architecture.test.ts` in the acceptance of a code task. A worker once pushed a test file over 350 lines because the acceptance omitted it.
+- Name every file that the change must touch in `Target`. Include `tooling/ste100-docs.ts` for a new ADR and `docs/repository-layout.md` for a new module or test file.
+- Tell the worker to run one mutation for each new rule. The worker removes the rule, runs the test, sees it fail, and restores the file.
+- Give research to a worker with the backend OMP, which is the default. An `agy` worker reports no usage and has failed to report on the first turn.
+- A researcher is read-only. Name the one `docs/evidence/` file that it writes. Tell it to open each database with `readOnly: true`.
+- Tell a researcher to measure with the same definition as the code. A backtest once counted every `needs_input` line while the code read only the last report.
+- Tell a researcher to look for the absence of an event. A method that counts only recorded events cannot see a failure that raised no event.
+- Tell a researcher to mark each claim without a file and a line as `[INFERENCE]`.
+
 ## Commands and tools
 
 - Run every test with `unset OMP_WORKER_SESSION_DIR PI_SESSION_FILE` first. The `env -u` form fails in the Git Bash of this machine with `exec: node: not found`. These variables make 5 unit tests fail.
