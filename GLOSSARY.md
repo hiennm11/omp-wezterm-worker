@@ -785,7 +785,7 @@ The line `wake: not delivered` that `wezterm_worker_status` prints under a pendi
 _Avoid_: Refusal flag, failed wake column
 
 **Dialog stall**:
-The condition `dialog_stall` that the Claude Code monitor raises on Herdr when a worker holds no new observation for 60 seconds, the Herdr agent state is not `working`, and the pane tail shows the Claude Code question-box footer. The rule lifts one event per silent period with the trailing pane lines and sends no key to the pane.
+The condition `dialog_stall` that a monitor raises on Herdr when an OMP or Claude Code worker waits at a dialog without new activity. The rule lifts one event per silent period, resolves it when new activity arrives, and sends no key to the pane.
 _Avoid_: Auto-answer, permission request
 
 ## Eval terms

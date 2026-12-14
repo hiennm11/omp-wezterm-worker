@@ -46,13 +46,15 @@ before. Every backend monitor raises `open_call_stall` after 600 seconds
 without progress while a call is open, raises `idle_after_working` after a
 closed cycle settles, and raises `needs_input` at once. An OMP worker also
 raises `thinking_stall` after 600 seconds without a transcript entry while the
-model thinks. A Claude worker on Herdr raises `dialog_stall` after 60 seconds
-without a new observation when its Herdr agent state is not `working` and the
-pane tail shows a question box; the monitor reads the pane at most once in 30
-seconds and sends no key. See
+model thinks. An OMP or Claude worker on Herdr raises `dialog_stall` after 60
+seconds without new activity when Herdr reports `blocked`, or for Claude when
+Herdr reports `idle` with the question-box footer; the monitor reads the pane
+at most once in 30 seconds, resolves the event on new activity, and sends no
+key. See
 `docs/adr/0028-the-extension-reminds-a-worker-that-ends-a-cycle-without-a-report.md`,
-`docs/adr/0049-stall-rules-live-in-the-monitor.md` and
-`docs/adr/0050-lost-wakes-leave-a-mark.md`.
+`docs/adr/0049-stall-rules-live-in-the-monitor.md`,
+`docs/adr/0050-lost-wakes-leave-a-mark.md` and
+`docs/adr/0052-herdr-blocked-state-signals-a-dialog.md`.
 
 The supervisor refuses a completion report while a tool call or a background
 execution has no evidence of a settlement. The supervisor cannot see every
