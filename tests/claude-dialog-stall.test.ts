@@ -22,7 +22,7 @@ import {
 	type DialogWatchState,
 	dialogStallTail,
 } from "../extensions/lib/dialog-stall.ts";
-import { pendingEvents } from "../extensions/lib/events.ts";
+import { eventsOfRun, pendingEvents, readHandling } from "../extensions/lib/events.ts";
 import { freshRunState, type Job } from "../extensions/lib/job.ts";
 import { taskKey } from "../extensions/lib/owner.ts";
 import { acquireOwnership } from "../extensions/lib/ownership.ts";
@@ -177,11 +177,13 @@ test("checkDialogStall skips WezTerm and working panes, throttles reads to 30s, 
 		assert.equal(pendingEvents(db).length, 1, "at most one event per silent period");
 		assert.equal(sent.length, 1);
 
-		// New observation starts a new silent period; 60s later a second dialog raises a new event.
+		// New observation starts a new silent period; old dialog_stall resolves and a second dialog raises a new event.
 		state.lastActivityAt = 1_200_000;
 		paneText = QUESTION_BOX_PANE;
 		await checkDialogStall(rt, job, state, watch, 1_260_000);
-		assert.equal(pendingEvents(db).length, 2, "a new silent period raises a new event");
+		assert.equal(readHandling(db, first?.id ?? "")?.disposition, "accepted", "prior dialog_stall resolves");
+		assert.equal(pendingEvents(db).length, 1, "only the new silent period remains pending");
+		assert.equal(eventsOfRun(db, job.id).length, 2, "a new silent period raises a new event");
 		assert.equal(sent.length, 2);
 
 		// No key or prompt was ever sent to the pane.

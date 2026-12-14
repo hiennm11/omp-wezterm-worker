@@ -21,7 +21,7 @@ import {
 	dialogStallTail,
 } from "../extensions/lib/dialog-stall.ts";
 import { formatWake } from "../extensions/lib/event-wake.ts";
-import { pendingEvents } from "../extensions/lib/events.ts";
+import { eventsOfRun, pendingEvents, readHandling } from "../extensions/lib/events.ts";
 import { freshRunState, type Job } from "../extensions/lib/job.ts";
 import { taskKey } from "../extensions/lib/owner.ts";
 import { acquireOwnership } from "../extensions/lib/ownership.ts";
@@ -290,6 +290,45 @@ test("checkOmpDialogStall detects OMP dialogs on Herdr, skips agy and WezTerm, a
 
 		// No keys sent to the pane.
 		assert.equal(herdrCalls.filter((c) => c[1] === "send-keys" || c[1] === "prompt").length, 0);
+	} finally {
+		rt.closeDb();
+		rmSync(stateDir, { recursive: true, force: true });
+	}
+});
+
+test("dialog_stall resolves when the worker shows new activity after the dialog", async () => {
+	const stateDir = mkdtempSync(join(tmpdir(), "wz-dlg-res-"));
+	const rt = createRuntime(async () => ({ code: 0, stdout: "", stderr: "" }) as never);
+	rt.config.stateDir = stateDir;
+	rt.sessionId = "session-owner";
+	rt.sendToMainSession = () => "sendUserMessage";
+	rt.herdr = async (args: string[]) => {
+		if (args[0] === "agent" && args[1] === "get") {
+			return { code: 0, stdout: agentReply("omp", "blocked"), stderr: "" };
+		}
+		if (args[0] === "pane" && args[1] === "read") {
+			return { code: 0, stdout: CASE_D_OMP_FREE_TEXT, stderr: "" };
+		}
+		return { code: 0, stdout: "", stderr: "" };
+	};
+
+	try {
+		const job = makeJob(stateDir, "omp", "herdr");
+		const watch: DialogWatchState = { lastReadAt: null };
+		const db = rt.openDb();
+		acquireOwnership(db, taskKey("wz-dlg2"), "session-owner", 500, "2026-12-14T00:00:00.000Z", 1_000);
+
+		// Raise dialog_stall for silent period starting at 1_000_000.
+		await checkOmpDialogStall(rt, job, 1_000_000, watch, 1_070_000);
+		assert.equal(pendingEvents(db).length, 1);
+		const first = pendingEvents(db)[0];
+		assert.ok(first);
+
+		// Worker shows new activity at 1_075_000; next tick resolves the old dialog_stall at once.
+		await checkOmpDialogStall(rt, job, 1_075_000, watch, 1_076_000);
+		assert.equal(pendingEvents(db).length, 0, "new activity resolves prior dialog_stall");
+		assert.equal(readHandling(db, first.id)?.disposition, "accepted");
+		assert.equal(eventsOfRun(db, job.id).length, 1);
 	} finally {
 		rt.closeDb();
 		rmSync(stateDir, { recursive: true, force: true });
