@@ -396,6 +396,7 @@ omp-wezterm-worker/
 │   ├── adr/                     the decisions and their reasons
 │   ├── trials/                  the record of the Windows trials
 │   ├── plans/                   the proposed implementation plans
+│   ├── evidence/                what the probes and the research runs observed
 │   └── backend-proof-evidence.md  what the compatibility probe observed
 ├── config/
 │   └── wezterm-worker.example.json

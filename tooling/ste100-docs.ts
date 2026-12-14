@@ -86,6 +86,11 @@ export const CHECKED_DOCUMENTS = [
 	"docs/adr/0052-herdr-blocked-state-signals-a-dialog.md",
 	"docs/plans/recoverable-omp-supervision.md",
 	"docs/plans/worker-eval-v0.1.md",
+	"docs/evidence/claude-permission-box.md",
+	"docs/evidence/dialog-capture.md",
+	"docs/evidence/watcher-backtest.md",
+	"docs/evidence/watcher-gaps.md",
+	"docs/evidence/watcher-research.md",
 ];
 
 /** The steps that install the skill on a machine that does not hold it. */
