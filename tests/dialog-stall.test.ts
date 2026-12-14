@@ -296,15 +296,16 @@ test("checkOmpDialogStall detects OMP dialogs on Herdr, skips agy and WezTerm, a
 	}
 });
 
-test("dialog_stall resolves when the worker shows new activity after the dialog", async () => {
+test("dialog_stall resolves when the worker shows new activity and working status after the dialog", async () => {
 	const stateDir = mkdtempSync(join(tmpdir(), "wz-dlg-res-"));
+	let agentStatus = "blocked";
 	const rt = createRuntime(async () => ({ code: 0, stdout: "", stderr: "" }) as never);
 	rt.config.stateDir = stateDir;
 	rt.sessionId = "session-owner";
 	rt.sendToMainSession = () => "sendUserMessage";
 	rt.herdr = async (args: string[]) => {
 		if (args[0] === "agent" && args[1] === "get") {
-			return { code: 0, stdout: agentReply("omp", "blocked"), stderr: "" };
+			return { code: 0, stdout: agentReply("omp", agentStatus), stderr: "" };
 		}
 		if (args[0] === "pane" && args[1] === "read") {
 			return { code: 0, stdout: CASE_D_OMP_FREE_TEXT, stderr: "" };
@@ -318,14 +319,15 @@ test("dialog_stall resolves when the worker shows new activity after the dialog"
 		const db = rt.openDb();
 		acquireOwnership(db, taskKey("wz-dlg2"), "session-owner", 500, "2026-12-14T00:00:00.000Z", 1_000);
 
-		// Raise dialog_stall for silent period starting at 1_000_000.
+		// First call: blocked and silent worker raises dialog_stall.
 		await checkOmpDialogStall(rt, job, 1_000_000, watch, 1_070_000);
 		assert.equal(pendingEvents(db).length, 1);
 		const first = pendingEvents(db)[0];
 		assert.ok(first);
 
-		// Worker shows new activity at 1_075_000; next tick resolves the old dialog_stall at once.
-		await checkOmpDialogStall(rt, job, 1_075_000, watch, 1_076_000);
+		// Second call: newer lastEntryAt and working status resolves the first event as accepted.
+		agentStatus = "working";
+		await checkOmpDialogStall(rt, job, 1_075_000, watch, 1_140_000);
 		assert.equal(pendingEvents(db).length, 0, "new activity resolves prior dialog_stall");
 		assert.equal(readHandling(db, first.id)?.disposition, "accepted");
 		assert.equal(eventsOfRun(db, job.id).length, 1);
