@@ -21,7 +21,7 @@ import {
 	MAX_RESULT_CHARS,
 	renderHandoffNote,
 } from "../extensions/lib/handoff-note.ts";
-import { collectHandoffData } from "../extensions/lib/handoff-source.ts";
+import { collectHandoffData, openReadOnlyDatabase } from "../extensions/lib/handoff-source.ts";
 import { freshRunState, type Job } from "../extensions/lib/job.ts";
 import { taskKey } from "../extensions/lib/owner.ts";
 import { acquireOwnership } from "../extensions/lib/ownership.ts";
@@ -277,6 +277,16 @@ test("running agy worker without a transcript shows no transcript file recorded 
 
 	appendPromotedFact(stateDir, "sess-agy", { key: "api", text: "port 8080", writer: "main", at: now - 3000 });
 	appendChannelNote(job.sessionDir, "worker", { runId: "w-agy", text: "working on tests", at: now - 1000 });
+
+	const roHandle = openReadOnlyDatabase(dbFile);
+	try {
+		assert.throws(
+			() => roHandle.exec("INSERT INTO meta (key, value) VALUES ('probe', 'write')"),
+			/readonly/i,
+		);
+	} finally {
+		roHandle.close();
+	}
 
 	chmodSync(dbFile, 0o444);
 	const mtimeBefore = statSync(dbFile).mtimeMs;

@@ -50,6 +50,8 @@ omp-wezterm-worker/
 │   │   ├── facts-model.ts       the fact that the main session promotes
 │   │   ├── facts-store.ts       the files of the facts
 │   │   ├── facts-bridge.ts      the facts that the bridge serves to a worker
+│   │   ├── handoff-note.ts      the pure renderer of a handoff note
+│   │   ├── handoff-source.ts    the read-only data reader for a handoff note
 │   │   ├── report-binding.ts    the binding of a report to its instruction cycle
 │   │   ├── report-decision.ts   the decision that the reports produce
 │   │   ├── report-reminder.ts   the reminder for a cycle without a report
@@ -177,6 +179,7 @@ omp-wezterm-worker/
 │   ├── uninstall.sh             unlink + remove the config, state and skill
 │   ├── move-session.sh          relocate an OMP session into a project
 │   ├── move-session.ts          the move helper extension it loads
+│   ├── handoff.ts               the CLI script that writes a handoff note
 │   └── mixed-mutation.ts         the mutation check of the tests of the mixed backends
 ├── skills/
 │   └── wezterm-omp-pane-ops/
@@ -383,7 +386,8 @@ omp-wezterm-worker/
 │   ├── wake-mark.test.ts         the status mark for a pending event with no sent wake
 │   ├── execution-loss-wake.test.ts the wake for execution_loss and the replay mark
 │   ├── claude-dialog-stall.test.ts the dialog_stall event for a Claude Code question box
-│   └── dialog-stall.test.ts        the blocked-state dialog_stall rule for OMP and Claude Code
+│   ├── dialog-stall.test.ts        the blocked-state dialog_stall rule for OMP and Claude Code
+│   └── handoff.test.ts             the handoff note generator, read-only source and CLI script
 ├── docs/
 │   ├── usage.md                 the parameters of a spawn and the tasks of a worker
 │   ├── lifecycle.md             the life of a worker and its cancellation
@@ -393,6 +397,8 @@ omp-wezterm-worker/
 │   ├── repository-layout.md     the layout of the repository
 │   ├── development.md           the commands of the repository and the benchmark
 │   ├── backends.md              the rules of the Antigravity CLI backend
+│   ├── handoff.md               the handoff note for a successor session
+│   ├── successor-rules.md       the read-only rules for a successor session
 │   ├── adr/                     the decisions and their reasons
 │   ├── trials/                  the record of the Windows trials
 │   ├── plans/                   the proposed implementation plans

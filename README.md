@@ -248,6 +248,7 @@ The reference material of this repository lives in the files under `docs/`.
 | [repository-layout.md](docs/repository-layout.md) | The layout of the repository. |
 | [development.md](docs/development.md) | The commands of the repository and the benchmark of the models. |
 | [backends.md](docs/backends.md) | The rules of the Antigravity CLI backend. |
+| [handoff.md](docs/handoff.md) | The handoff note for a read-only successor session. |
 
 ## License
 
