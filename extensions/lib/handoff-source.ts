@@ -5,7 +5,7 @@
  * `openDatabase`, because `openDatabase` writes the schema.
  */
 
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { type Dirent, existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -71,6 +71,10 @@ function pauseSync(ms: number): void {
 	Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 }
 
+export function openReadOnlyDatabase(file: string): DatabaseSync {
+	return new DatabaseSync(file, { readOnly: true });
+}
+
 function withReadOnlyDb<T>(file: string, fn: (handle: DatabaseSync) => T): T {
 	if (!existsSync(file)) {
 		throw new Error(`Lifecycle database not found: ${file}`);
@@ -79,7 +83,7 @@ function withReadOnlyDb<T>(file: string, fn: (handle: DatabaseSync) => T): T {
 	for (let attempt = 0; attempt <= LOCK_RETRIES; attempt += 1) {
 		let handle: DatabaseSync | null = null;
 		try {
-			handle = new DatabaseSync(file, { readOnly: true });
+			handle = openReadOnlyDatabase(file);
 			return fn(handle);
 		} catch (error) {
 			if (!isDatabaseLockedError(error)) throw error;
@@ -207,7 +211,7 @@ export function findSessionTranscript(sessionsDir: string, sessionId: string): s
 	const suffix = `_${sessionId}.jsonl`;
 	const matches: string[] = [];
 	const walk = (dir: string) => {
-		let entries: ReturnType<typeof readdirSync>;
+		let entries: Dirent[];
 		try {
 			entries = readdirSync(dir, { withFileTypes: true });
 		} catch {

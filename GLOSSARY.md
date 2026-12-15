@@ -788,6 +788,14 @@ _Avoid_: Refusal flag, failed wake column
 The condition `dialog_stall` that a monitor raises on Herdr when an OMP or Claude Code worker waits at a dialog without new activity. The rule lifts one event per silent period, resolves it when new activity arrives, and sends no key to the pane.
 _Avoid_: Auto-answer, permission request
 
+**Handoff note**:
+The Markdown document that records the state of a main session and its workers so a successor session can continue the work without a model call.
+_Avoid_: Handoff, Brief, Summary
+
+**Successor session**:
+Another CLI session, such as `agy` or `claude`, that reads a handoff note after the main session runs out of tokens. It is read-only and holds no authority over any worker.
+_Avoid_: Handoff, Replacement session, New main session
+
 ## Eval terms
 
 **Experiment**:
