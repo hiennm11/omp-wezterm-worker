@@ -10,7 +10,7 @@ The successor session is read-only and holds no authority over any worker.
 Run the script from the repository root:
 
 ```bash
-npm run handoff -- [--session <id>] [--sessions-dir <dir>] [--state-dir <dir>]
+npm run handoff -- [--session <id>] [--sessions-dir <dir>] [--state-dir <dir>] [--cwd <dir>]
 ```
 
 You can also run `node scripts/handoff.ts` with the same flags.
@@ -18,6 +18,7 @@ You can also run `node scripts/handoff.ts` with the same flags.
 - `--session <id>` names the main session.
 - `--sessions-dir <dir>` overrides the default OMP sessions folder `~/.omp/agent/sessions`.
 - `--state-dir <dir>` overrides the state directory from `loadConfig`.
+- `--cwd <dir>` overrides `process.cwd()` for the session bucket match.
 
 The script opens `lifecycle.db` in read-only mode.
 It uses no model, opens no pane, and calls no `herdr` command.
@@ -26,10 +27,17 @@ It prints the note to stdout, writes `<stateDir>/handoff/<sessionId>.md`, and pr
 ## Session choice
 
 When you pass `--session <id>`, the script uses that session id.
-Without `--session`, the script finds every owner session with activity in the last 24 hours.
-If one session matches, the script uses it.
-If zero sessions match, the script fails.
-If two or more sessions match, the script prints the candidate list and exits with code 1.
+Without `--session`, the script finds every owner session with database activity in the last 24 hours.
+It keeps only the sessions whose transcript belongs to the bucket of the current working directory.
+
+An OMP transcript records its working directory in the `cwd` field of its first JSON line header.
+The script reads that header `cwd` field first.
+When the header holds no `cwd` field, the script falls back to the bucket directory name under the sessions folder (the absolute path with `:` and path separators replaced by `-`, wrapped in `--`).
+
+The script ranks the kept sessions by the last write time of their transcript.
+If one session matches, or if the newest session is more than 600 seconds newer than the next one, the newest session wins.
+If two or more kept sessions are within 600 seconds of each other, the script prints the candidates and exits with code 1.
+A session without a transcript file never wins by default, though it can still appear in the candidate list.
 The script never guesses a session.
 
 ## How a main session id maps to its runs
@@ -52,17 +60,25 @@ An empty section holds the line `none`.
 6. **Acknowledged workers**: one line per worker with id, label, status, and branch, up to the 10 newest.
 7. **Promoted facts**: all promoted facts for the session, in full.
 8. **Channel notes**: the 10 newest channel notes for each running worker.
-9. **Recent user messages**: the last 5 user messages from the main transcript, each cut to 2000 characters, with a warning that the text is not filtered for secrets. If the main transcript is missing, this section says `transcript not found`.
+9. **Recent user messages**: the last 5 user messages that the user typed, each cut to 2000 characters, with a warning that the text is not filtered for secrets. If the main transcript is missing, this section says `transcript not found`.
+
+### Automatic message filter in section 9
+
+The script omits user messages that start with `Async worker ` or `<system-notice>`.
+When one or more automatic messages fall after the oldest shown typed message, the script prints `<N> automatic worker messages are omitted.` before the list.
+When `N` is 0, the script omits that line.
+This filter reads the start of the text and is a heuristic, because the transcript has no field that separates automatic messages from typed messages.
 
 ## Fixed limits
 
 These limits are constants in code and are not configuration keys:
 
+- Session recency gap: 600 seconds.
 - Result text in section 5: 4000 characters.
 - Each user message in section 9: 2000 characters.
 - Acknowledged workers in section 6: 10 newest.
 - Channel notes per running worker in section 8: 10 newest.
-- Recent user messages in section 9: 5 newest.
+- Recent user messages in section 9: 5 newest typed messages.
 
 ## Backends
 

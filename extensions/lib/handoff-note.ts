@@ -133,15 +133,32 @@ function renderChannelNotes(entries: HandoffChannelEntry[]): string {
 		.join("\n\n");
 }
 
+export function isAutomaticMessage(text: string): boolean {
+	return text.startsWith("Async worker ") || text.startsWith("<system-notice>");
+}
+
 function renderUserMessages(messages: string[] | null): string {
 	if (messages === null) return "transcript not found";
 	if (messages.length === 0) return "none";
-	const recent = messages.slice(-MAX_USER_MESSAGES);
-	const blocks = recent.map((msg, index) => {
-		const cut = msg.slice(0, MAX_USER_MESSAGE_CHARS);
-		return `### Message ${index + 1}\n${cut}`;
-	});
-	return `This text is not filtered for secrets.\n\n${blocks.join("\n\n")}`;
+	const typed = messages
+		.map((text, index) => ({ text, index }))
+		.filter((entry) => !isAutomaticMessage(entry.text));
+	const shown = typed.slice(-MAX_USER_MESSAGES);
+	const omitted =
+		shown.length > 0
+			? messages.filter((text, index) => index > shown[0].index && isAutomaticMessage(text)).length
+			: messages.filter((text) => isAutomaticMessage(text)).length;
+
+	const parts = ["This text is not filtered for secrets."];
+	if (omitted > 0) parts.push(`${omitted} automatic worker messages are omitted.`);
+	if (shown.length === 0) {
+		parts.push("none");
+	} else {
+		for (let i = 0; i < shown.length; i += 1) {
+			parts.push(`### Message ${i + 1}\n${shown[i].text.slice(0, MAX_USER_MESSAGE_CHARS)}`);
+		}
+	}
+	return parts.join("\n\n");
 }
 
 export function renderHandoffNote(data: HandoffData, now: number): string {
