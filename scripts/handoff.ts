@@ -17,6 +17,7 @@ export interface HandoffCliArgs {
 	sessionId?: string;
 	sessionsDir?: string;
 	stateDir?: string;
+	cwd?: string;
 }
 
 export interface HandoffCliIo {
@@ -30,7 +31,7 @@ export function parseHandoffArgs(argv: string[]): HandoffCliArgs {
 	const parsed: HandoffCliArgs = {};
 	for (let i = 0; i < argv.length; i += 1) {
 		const arg = argv[i];
-		if (arg === "--session" || arg === "--sessions-dir" || arg === "--state-dir") {
+		if (arg === "--session" || arg === "--sessions-dir" || arg === "--state-dir" || arg === "--cwd") {
 			const value = argv[i + 1];
 			if (!value || value.startsWith("--")) {
 				throw new Error(`Missing value for ${arg}.`);
@@ -38,6 +39,7 @@ export function parseHandoffArgs(argv: string[]): HandoffCliArgs {
 			if (arg === "--session") parsed.sessionId = value;
 			if (arg === "--sessions-dir") parsed.sessionsDir = value;
 			if (arg === "--state-dir") parsed.stateDir = value;
+			if (arg === "--cwd") parsed.cwd = value;
 			i += 1;
 		} else {
 			throw new Error(`Unknown argument: ${arg}`);
@@ -57,6 +59,7 @@ export function runHandoff(argv: string[], io: HandoffCliIo = {}): number {
 			stateDir,
 			sessionsDir: args.sessionsDir,
 			sessionId: args.sessionId,
+			cwd: args.cwd,
 			rulesFile: io.rulesFile,
 			now,
 		});
