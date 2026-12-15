@@ -24,6 +24,27 @@ The script opens `lifecycle.db` in read-only mode.
 It uses no model, opens no pane, and calls no `herdr` command.
 It prints the note to stdout, writes `<stateDir>/handoff/<sessionId>.md`, and prints two commands for `agy` and `claude`.
 
+## Read permission of the note
+
+In print mode (`-p`), `agy` runs without a user and cannot ask for permission.
+Print mode then refuses to read the note.
+It prints this error: `a tool needed the "read_file" permission that headless mode cannot prompt for`.
+
+In an interactive session, a user runs the printed command and answers the permission box in the pane.
+No one ran the printed interactive command in a terminal yet.
+
+For print mode, pass the `--settings` flag with this JSON:
+
+```json
+{"permissions":{"allow":["read_file(<path of the note>)"]}}
+```
+
+This rule covers only that one file.
+The `--dangerously-skip-permissions` flag also works, because it approves every tool call.
+Do not use `--dangerously-skip-permissions`.
+
+On 2026-12-15, a print-mode run of `agy` read the note and answered four questions about it.
+
 ## Session choice
 
 When you pass `--session <id>`, the script uses that session id.
