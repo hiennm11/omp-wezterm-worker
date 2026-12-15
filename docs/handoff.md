@@ -28,7 +28,7 @@ It prints the note to stdout, writes `<stateDir>/handoff/<sessionId>.md`, and pr
 
 In print mode (`-p`), `agy` runs without a user and cannot ask for permission.
 Print mode then refuses to read the note.
-It prints this error: `a tool needed the "read_file" permission that headless mode cannot prompt for`.
+It prints this error: `a tool required the "read_file" permission that headless mode cannot prompt for`.
 
 In an interactive session, a user runs the printed command and answers the permission box in the pane.
 No one ran the printed interactive command in a terminal yet.
