@@ -49,7 +49,11 @@ function fakeHerdr(paneIds: readonly string[], onCall?: () => void): WorkerRunti
 }
 
 /** A runtime bound to one state directory and one active-worker limit. */
-function runtimeIn(stateDir: string, maxActiveWorkers: number, sessionId: string | null = null): WorkerRuntime {
+function runtimeIn(
+	stateDir: string,
+	maxActiveWorkers: number,
+	sessionId: string | null = null,
+): WorkerRuntime {
 	const rt = createRuntime();
 	rt.config = { ...rt.config, stateDir, maxActiveWorkers, maxLaunchesPerRequest: 0 };
 	rt.sessionId = sessionId;
