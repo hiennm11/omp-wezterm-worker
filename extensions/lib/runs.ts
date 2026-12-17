@@ -159,6 +159,61 @@ export function loadRuns(db: LifecycleDb, snapshots?: RunSnapshots): RunRows {
 }
 
 /**
+ * Read only the active runs of the database.
+ *
+ * Uses a status filter so callers that count active workers do not scan
+ * finished history. Applies the same pane and backend filters as `loadRuns`.
+ */
+export function loadActiveRuns(db: LifecycleDb): Job[] {
+	const rows = db.handle
+		.prepare("SELECT id, status, payload FROM runs WHERE status IN ('running', 'queued') ORDER BY created_at")
+		.all() as Array<{
+		id: string;
+		status: string;
+		payload: string | null;
+	}>;
+	const alive: Job[] = [];
+	for (const row of rows) {
+		const job = jobOf(row);
+		if (!job) continue;
+		job.status = removedRunStatus(job);
+		job.status = unimplementedRunStatus(job);
+		const active = job.status === "running" || job.status === "queued";
+		if (active && job.paneId !== null && !isRemovedBackend(job) && !isUnimplementedBackend(job)) {
+			alive.push(job);
+		}
+	}
+	return alive;
+}
+
+/**
+ * Read specific runs by id from the database.
+ *
+ * Used to verify whether a locally cached active job has already transitioned
+ * to a finished status in the database without scanning the whole table.
+ */
+export function loadRunsByIds(db: LifecycleDb, ids: readonly string[]): Job[] {
+	if (ids.length === 0) return [];
+	const placeholders = ids.map(() => "?").join(", ");
+	const rows = db.handle
+		.prepare(`SELECT id, status, payload FROM runs WHERE id IN (${placeholders})`)
+		.all(...ids) as Array<{
+		id: string;
+		status: string;
+		payload: string | null;
+	}>;
+	const found: Job[] = [];
+	for (const row of rows) {
+		const job = jobOf(row);
+		if (!job) continue;
+		job.status = removedRunStatus(job);
+		job.status = unimplementedRunStatus(job);
+		found.push(job);
+	}
+	return found;
+}
+
+/**
  * The resource group of a run.
  *
  * The group id names the shared resources of the task. A run that has no

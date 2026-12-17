@@ -106,7 +106,7 @@ export function registerResumeTool({ pi, rt, deliver }: ToolDeps): void {
 				if (intentRefusal) {
 					return reply(intentRefusal, { workerId: job.id, stopIntent: "pending" }, true);
 				}
-				const admitted = admitLaunch(rt, ctx.sessionManager?.getSessionFile?.());
+				const admitted = await admitLaunch(rt, ctx.sessionManager?.getSessionFile?.());
 				if ("refusal" in admitted) return refusalReply(admitted.refusal);
 				if (!isSubagent(ctx)) bindSession(rt, ctx.sessionManager);
 				const acquisition = await acquireTask(rt, admitted.jobId);

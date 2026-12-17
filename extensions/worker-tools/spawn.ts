@@ -245,7 +245,7 @@ export function registerSpawnTool({ pi, rt, deliver }: ToolDeps): void {
 			if (read && "error" in read) {
 				return reply(read.error, { refused: "facts", facts: keys }, true);
 			}
-			const admitted = admitLaunch(rt, ctx.sessionManager?.getSessionFile?.());
+			const admitted = await admitLaunch(rt, ctx.sessionManager?.getSessionFile?.());
 			if ("refusal" in admitted) return refusalReply(admitted.refusal);
 			const acquisition = await acquireTask(rt, admitted.jobId);
 			if (!maySupervise(acquisition)) {

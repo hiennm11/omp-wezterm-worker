@@ -543,12 +543,16 @@ unreadable list means unknown, never gone. An unconfirmed stop leaves the job
 `running`. Call `wezterm_worker_cancel` again to retry.
 
 **The code enforces the limits.** Three workers are active at most by default
-(`maxActiveWorkers`). The count does not include the main session. One request
-launches at
-most three workers (`maxLaunchesPerRequest`). A worker cannot launch a worker.
+(`maxActiveWorkers`). The count reads the database and the pane list across
+every tab and every session that uses the same state directory (ADR 0054). A
+worker whose pane is gone does not count, and an unreadable pane list keeps the
+worker in the count. The count does not include the main session. One request
+launches at most three workers (`maxLaunchesPerRequest`). A worker cannot
+launch a worker.
 
-A refused launch returns an error that names the rule. Set the limits in the
-config file when you need more. A user prompt starts a new request.
+A refused launch returns an error that names the rule and the active worker
+ids. Set the limits in the config file when you need more. A user prompt starts
+a new request.
 
 **The tool measures the tokens.** `wezterm_worker_status` shows the
 tokens of each worker and of the request, read from the transcripts. The value

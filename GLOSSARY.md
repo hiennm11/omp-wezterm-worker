@@ -183,6 +183,14 @@ The state of a worker whose pane the pane list confirms is gone. A close
 request that the pane runtime accepted is not enough.
 _Avoid_: Killed, terminated, closed
 
+**Active worker count**:
+The list of worker ids that count toward `maxActiveWorkers` at a launch. The
+extension computes it from the local jobs, the lifecycle database, and the pane
+list across every tab and every session that uses the same state directory. A
+worker whose pane is gone drops from the count. An unreadable pane list keeps
+the worker in the count. See ADR 0054.
+_Avoid_: Running count, local active count
+
 **Owner attestation**:
 The note in `evidenceNote` that the owner passes to `wezterm_worker_cancel` for
 a run without a pane runtime. The note states how the owner checked that the
