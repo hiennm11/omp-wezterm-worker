@@ -64,10 +64,14 @@ The keys of the config file:
 - `closePaneOnFinish` — close the worker's pane when it finishes. `true` by
   default, so a finished worker does not leave a pane behind. Set `false` to
   keep the pane open so the user can read the worker's screen.
-- `maxActiveWorkers` — refuse a spawn or a resume while this many workers are
-  active. The default is `3`. `0` disables the limit. The rule does not count
-  the main session. A worker whose stop the extension did not confirm counts
-  as active.
+- `maxActiveWorkers` - refuse a spawn or a resume while this many workers are
+  active across every tab and every session that uses the same state directory.
+  The default is `3`, and `0` disables the limit and skips the database and
+  pane checks. The count reads the lifecycle database and the pane list, drops
+  a worker whose pane is gone, and keeps a worker when the pane list is
+  unreadable. The rule does not count the main session, and a worker whose stop
+  the extension did not confirm counts as active. The refusal names the ids of
+  the counted workers (ADR 0054).
 - `maxLaunchesPerRequest` — refuse a launch after this many launches since the
   last user prompt. The default is `3`. `0` disables the limit.
 - `commsStandard` — the settings of the communication check. The section

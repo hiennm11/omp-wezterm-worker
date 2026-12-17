@@ -264,6 +264,7 @@ omp-wezterm-worker/
 │   ├── stop-reconcile.test.ts   the reconciliation of the pending stop intents
 │   ├── stop-intent-gate.test.ts the gate of a pending stop intent
 │   ├── limits.test.ts           the launch limits
+│   ├── active-count.test.ts     counting active workers from the database and the pane list
 │   ├── usage.test.ts            the measured token usage
 │   ├── monitor.test.ts          the timeout, the idle limit and the result rule
 │   ├── monitor-authority.test.ts the authority of a monitor to end a worker
