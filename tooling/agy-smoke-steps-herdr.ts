@@ -122,7 +122,12 @@ export async function stepChannelTools(state: SmokeState): Promise<void> {
 	}
 	const notes = readChannelNotes(sessionDir, "worker");
 	if (notes.length === 0) {
-		report(state, "fail", STEP_NAMES.channelTools, "the client of the program called no wezterm_worker_note_to_main");
+		report(
+			state,
+			"fail",
+			STEP_NAMES.channelTools,
+			"the client of the program called no wezterm_worker_note_to_main",
+		);
 		return;
 	}
 	report(

@@ -34,10 +34,7 @@ import { mainToolOf, seedOwner } from "./worker-channel-helpers.ts";
 const AGY_REPORT_TOOL = "mcp_weztermworker_wezterm_worker_report";
 
 /** The names of the two lazy tools of the channel. */
-const AGY_LAZY_TOOLS = [
-	"wezterm_worker_note_to_main",
-	"wezterm_worker_notes_from_main",
-];
+const AGY_LAZY_TOOLS = ["wezterm_worker_note_to_main", "wezterm_worker_notes_from_main"];
 
 /** The bytes of the contract of the Claude Code backend and of the OMP backend. */
 const CONTRACT_SHA256 = "7fa3215cfbba0f20a2424410e81c39cefa96c9fa4968f4e107b2927388da5e0e";

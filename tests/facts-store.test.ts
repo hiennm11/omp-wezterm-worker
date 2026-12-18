@@ -36,8 +36,18 @@ function lines(file: string): string[] {
 test("a new fact with an existing key replaces the old fact and the old line stays", () => {
 	const dir = tempDir();
 	try {
-		appendPromotedFact(dir, "session-1", { key: "build", text: "the old text", writer: "session-1", at: 100 });
-		appendPromotedFact(dir, "session-1", { key: "build", text: "the new text", writer: "session-1", at: 200 });
+		appendPromotedFact(dir, "session-1", {
+			key: "build",
+			text: "the old text",
+			writer: "session-1",
+			at: 100,
+		});
+		appendPromotedFact(dir, "session-1", {
+			key: "build",
+			text: "the new text",
+			writer: "session-1",
+			at: 200,
+		});
 		assert.equal(lines(promotedFactsFile(dir, "session-1")).length, 2, "the old line left the file");
 		const facts = readPromotedFacts(dir, "session-1");
 		assert.equal(facts.length, 1);
@@ -50,7 +60,12 @@ test("a new fact with an existing key replaces the old fact and the old line sta
 test("a partial line is skipped", () => {
 	const dir = tempDir();
 	try {
-		appendPromotedFact(dir, "session-1", { key: "build", text: "a whole fact", writer: "session-1", at: 100 });
+		appendPromotedFact(dir, "session-1", {
+			key: "build",
+			text: "a whole fact",
+			writer: "session-1",
+			at: 100,
+		});
 		appendFileSync(promotedFactsFile(dir, "session-1"), '{"key":"partial","tex', "utf8");
 		const facts = readPromotedFacts(dir, "session-1");
 		assert.equal(facts.length, 1);
