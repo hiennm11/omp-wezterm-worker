@@ -32,6 +32,14 @@ export async function answerStartupPrompts(paneId: string): Promise<void> {
 			await delay(3000);
 			continue;
 		}
+		/* The flag --add-dir of the launch makes Claude Code ask for the
+		   session folder of the worker. The tests answer the same dialog
+		   in tests/claude-trust-helpers.ts. */
+		if (text.includes("Adding a new directory") && text.includes("Yes, add it")) {
+			await selectRow(paneId, text, "Yes, add it");
+			await delay(3000);
+			continue;
+		}
 		if (text.includes("new MCP servers found")) {
 			await selectRow(paneId, text, "Enable selected");
 			await delay(3000);
