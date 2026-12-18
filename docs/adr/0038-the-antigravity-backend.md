@@ -1,6 +1,6 @@
 # The Antigravity backend
 
-Status: accepted design. The owner delegated the decision to the orchestrator on 2026-11-30.
+Status: accepted design. The owner delegated the decision to the orchestrator on 2026-11-30. Partly superseded by ADR 0055: the tool `wezterm_worker_propose_fact` no longer exists.
 
 ## Context
 

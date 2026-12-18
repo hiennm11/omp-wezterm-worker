@@ -645,8 +645,8 @@ older fact, and the replaced line stays in the file.
 _Avoid_: Note, board, message
 
 **Promoted fact**:
-A fact that the main session accepted. It lives in the facts folder of the
-state directory. Only a promoted fact reaches another worker. The main
+A fact that the main session stored with `wezterm_worker_facts`. It lives in the facts folder of the
+state directory. Only a promoted fact reaches a worker through a snapshot. The main
 session can retract it, and a retraction is a new line in the same file.
 _Avoid_: Fact, note
 

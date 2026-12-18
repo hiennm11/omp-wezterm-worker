@@ -1,6 +1,6 @@
 # The worker no longer proposes facts
 
-Status: proposed design for issue 318. The owner approves this plan before phase two starts.
+Status: accepted and implemented for issue 318. The owner approved the plan on 2026-12-18.
 
 ## The problem
 
