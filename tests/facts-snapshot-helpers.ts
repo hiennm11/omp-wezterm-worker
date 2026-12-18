@@ -124,7 +124,7 @@ export function openedPane(calls: string[][]): boolean {
 	);
 }
 
-/** Promote a fact of the main session. */
-export function promote(dir: string, key: string, text: string): void {
+/** Store a promoted fact of the main session. */
+export function setPromoted(dir: string, key: string, text: string): void {
 	appendPromotedFact(dir, SESSION, { key, text, writer: SESSION, at: 100 });
 }

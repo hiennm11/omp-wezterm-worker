@@ -14,14 +14,11 @@ import { test } from "node:test";
 
 import {
 	appendPromotedFact,
-	appendProposedFact,
 	appendRetraction,
 	factsByKeys,
 	promotedFactsFile,
-	proposedFactsFile,
 	readFacts,
 	readPromotedFacts,
-	readProposedFacts,
 } from "../extensions/lib/facts-store.ts";
 
 /** A temporary directory for one test. */
@@ -36,35 +33,13 @@ function lines(file: string): string[] {
 		.filter((line) => line.trim().length > 0);
 }
 
-test("a proposed fact reaches the file of the session directory", () => {
-	const dir = tempDir();
-	try {
-		const fact = appendProposedFact(dir, {
-			key: "build",
-			text: "The build fails on Windows.",
-			writer: "wz-1",
-			at: 100,
-		});
-		assert.equal(fact.key, "build");
-		assert.equal(fact.state, "proposed");
-		const file = proposedFactsFile(dir);
-		assert.equal(lines(file).length, 1);
-		const facts = readProposedFacts(dir);
-		assert.equal(facts.length, 1);
-		assert.equal(facts[0]?.text, "The build fails on Windows.");
-		assert.equal(facts[0]?.writer, "wz-1");
-	} finally {
-		rmSync(dir, { recursive: true, force: true });
-	}
-});
-
 test("a new fact with an existing key replaces the old fact and the old line stays", () => {
 	const dir = tempDir();
 	try {
-		appendProposedFact(dir, { key: "build", text: "the old text", writer: "wz-1", at: 100 });
-		appendProposedFact(dir, { key: "build", text: "the new text", writer: "wz-2", at: 200 });
-		assert.equal(lines(proposedFactsFile(dir)).length, 2, "the old line left the file");
-		const facts = readProposedFacts(dir);
+		appendPromotedFact(dir, "session-1", { key: "build", text: "the old text", writer: "session-1", at: 100 });
+		appendPromotedFact(dir, "session-1", { key: "build", text: "the new text", writer: "session-1", at: 200 });
+		assert.equal(lines(promotedFactsFile(dir, "session-1")).length, 2, "the old line left the file");
+		const facts = readPromotedFacts(dir, "session-1");
 		assert.equal(facts.length, 1);
 		assert.equal(facts[0]?.text, "the new text");
 	} finally {
@@ -75,9 +50,9 @@ test("a new fact with an existing key replaces the old fact and the old line sta
 test("a partial line is skipped", () => {
 	const dir = tempDir();
 	try {
-		appendProposedFact(dir, { key: "build", text: "a whole fact", writer: "wz-1", at: 100 });
-		appendFileSync(proposedFactsFile(dir), '{"key":"partial","tex', "utf8");
-		const facts = readProposedFacts(dir);
+		appendPromotedFact(dir, "session-1", { key: "build", text: "a whole fact", writer: "session-1", at: 100 });
+		appendFileSync(promotedFactsFile(dir, "session-1"), '{"key":"partial","tex', "utf8");
+		const facts = readPromotedFacts(dir, "session-1");
 		assert.equal(facts.length, 1);
 		assert.equal(facts[0]?.key, "build");
 	} finally {

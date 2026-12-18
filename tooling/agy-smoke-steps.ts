@@ -9,7 +9,7 @@
 export const STEP_NAMES = {
 	spawnAndReport:
 		"an Antigravity spawn starts a worker, and the worker calls the report tool and reports SMOKE-OK",
-	channelTools: "the client of the program calls the channel tools and the fact tool",
+	channelTools: "the client of the program calls the channel tools",
 	reportReachesOwner: "the report of the worker reaches the owner through the report file of the run",
 	steer: "a steering instruction reaches the worker, and the worker reports STEER-OK",
 	note: "a note of the main session reaches the worker, and the worker reads it",
@@ -56,12 +56,10 @@ export function spawnTask(file: string, result: string): string {
 		"Call the tool whose name ends with wezterm_worker_report.",
 		"Call the tool whose name ends with wezterm_worker_note_to_main.",
 		"Call the tool whose name ends with wezterm_worker_notes_from_main.",
-		"Call the tool whose name ends with wezterm_worker_propose_fact.",
 		"# Acceptance",
 		`Call the tool wezterm_worker_report with the state completed and the result ${result}.`,
 		"Call the tool wezterm_worker_note_to_main with a short text about the task.",
 		"Call the tool wezterm_worker_notes_from_main with the number 0.",
-		"Call the tool wezterm_worker_propose_fact with a key and a short text.",
 	].join("\n");
 }
 
@@ -96,8 +94,8 @@ export function steerInstruction(file: string, result: string): string {
  * The instruction of the note step.
  *
  * The instruction asks the worker to read the notes of the main session, to
- * write a note of its own that repeats the text of that note, to propose a
- * fact and to report the result.
+ * write a note of its own that repeats the text of that note, and to report
+ * the result.
  *
  * The note of the worker repeats the marker, so the file of the channel
  * proves that the worker read the channel of the main session.
@@ -109,8 +107,6 @@ export function noteInstruction(file: string, result: string, marker: string): s
 		"Call the tool wezterm_worker_notes_from_main with the number 0.",
 		"Call the tool whose name ends with wezterm_worker_note_to_main.",
 		`Call the tool wezterm_worker_note_to_main with the text ${marker}.`,
-		"Call the tool whose name ends with wezterm_worker_propose_fact.",
-		"Call the tool wezterm_worker_propose_fact with the key agy-smoke and a short text.",
 		"Call the tool whose name ends with wezterm_worker_report.",
 		`Call the tool wezterm_worker_report with the state completed and the result ${result}.`,
 	].join("\n");

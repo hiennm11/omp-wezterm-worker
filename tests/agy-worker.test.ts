@@ -18,11 +18,9 @@ import { monitorAgyJob } from "../extensions/lib/agy-monitor.ts";
 import { agyBoundReport } from "../extensions/lib/agy-report.ts";
 import { readChannelNotes } from "../extensions/lib/channel-store.ts";
 import { CYCLE_SETTLE_MS } from "../extensions/lib/cycle-state.ts";
-import { readProposedFacts } from "../extensions/lib/facts-store.ts";
 import { readReports } from "../extensions/lib/report-store.ts";
 import { spawnAgyWorker } from "../extensions/lib/spawn-agy.ts";
 import { agySteerProven, steerAgyWorker } from "../extensions/lib/steer-agy.ts";
-import { registerFactsTool } from "../extensions/worker-tools/facts.ts";
 import { registerNoteToWorkerTool } from "../extensions/worker-tools/note-to-worker.ts";
 import { agyFixture, fakeClock, flush, TASK, toolText } from "./agy-helpers.ts";
 import { mainToolOf, seedOwner } from "./worker-channel-helpers.ts";
@@ -202,50 +200,6 @@ test("a report that arrives while a call waits for the person does not finish th
 		fixture.tick();
 		await flush();
 		assert.equal(job.status, "running", "the report finished the task while a call waited for the person");
-	} finally {
-		await fixture.cleanup();
-	}
-});
-
-test("a fact that the worker proposes reaches the fact store of the owner", async () => {
-	const fixture = agyFixture();
-	try {
-		const job = await spawnAgyWorker(fixture.rt, { jobId: "wz-agy-fact", task: TASK, cwd: fixture.dir });
-		assert.equal(job.status, "running", job.error ?? "the spawn was refused");
-		const fake = fixture.program();
-		assert.ok(fake, "the program did not start");
-		fixture.rt.jobs.set(job.id, job);
-		fixture.rt.sessionId = "session-main";
-		seedOwner(fixture.rt, job.id, "session-main");
-
-		/* The worker proposes a fact with its own tool of the MCP server of
-		   the session. The server forwards the call to the bridge of the
-		   owner, and the bridge writes the file of the proposed facts. */
-		const answer = await fake.tool("wezterm_worker_propose_fact", {
-			key: "build",
-			text: "The build fails on Windows.",
-		});
-		assert.match(toolText(answer), /proposed/);
-
-		const facts = readProposedFacts(job.sessionDir);
-		assert.equal(facts.length, 1, "the fact did not reach the store");
-		assert.equal(facts[0]?.key, "build");
-		assert.equal(facts[0]?.text, "The build fails on Windows.");
-		assert.equal(facts[0]?.writer, job.id);
-
-		/* The main session promotes the fact with its own tool. The reply
-		   names the worker that proposed the fact. */
-		const promoted = await mainToolOf(fixture.rt, registerFactsTool, "wezterm_worker_facts").execute("t2", {
-			action: "promote",
-			workerId: job.id,
-			key: "build",
-		});
-		assert.equal(promoted.isError, undefined);
-		assert.match(promoted.content[0]?.text ?? "", /fact 'build' of worker wz-agy-fact is promoted/);
-		const listed = await mainToolOf(fixture.rt, registerFactsTool, "wezterm_worker_facts").execute("t3", {
-			action: "list",
-		});
-		assert.match(listed.content[0]?.text ?? "", /build \[promoted\]/);
 	} finally {
 		await fixture.cleanup();
 	}

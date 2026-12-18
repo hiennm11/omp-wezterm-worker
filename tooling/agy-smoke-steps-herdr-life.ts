@@ -13,7 +13,6 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { readChannelNotes } from "../extensions/lib/channel-store.ts";
-import { readProposedFacts } from "../extensions/lib/facts-store.ts";
 import { TRUSTED_CWD } from "./agy-smoke-rules.ts";
 
 import {
@@ -100,8 +99,7 @@ export async function stepSteer(state: SmokeState): Promise<void> {
  * The main session writes a note that holds a marker. The worker reads the
  * notes of the main session and writes a note that repeats the marker. The
  * file of the channel holds the note of the worker, so the round trip is
- * proved. The worker proposes a fact too, and the file of the facts holds
- * it.
+ * proved.
  */
 export async function stepNote(state: SmokeState): Promise<void> {
 	const spawned = await state.host.call("wezterm_spawn_worker", {
@@ -149,7 +147,6 @@ export async function stepNote(state: SmokeState): Promise<void> {
 	}
 	const sessionDir = sessionDirOf(state, ids.workerId);
 	const notes = readChannelNotes(sessionDir, "worker");
-	const facts = readProposedFacts(sessionDir);
 	const echoed = notes.find((note) => note.text.includes(marker));
 	if (!echoed) {
 		report(
@@ -160,15 +157,11 @@ export async function stepNote(state: SmokeState): Promise<void> {
 		);
 		return;
 	}
-	if (facts.length === 0) {
-		report(state, "fail", STEP_NAMES.note, "the worker proposed no fact");
-		return;
-	}
 	report(
 		state,
 		"pass",
 		STEP_NAMES.note,
-		`the worker ${ids.workerId} reported ${NOTE_RESULT}; its note holds the marker ${marker}; it proposed the fact ${facts[0].key}`,
+		`the worker ${ids.workerId} reported ${NOTE_RESULT}; its note holds the marker ${marker}`,
 	);
 }
 

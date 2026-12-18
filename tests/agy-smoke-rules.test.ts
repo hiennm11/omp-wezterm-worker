@@ -216,10 +216,10 @@ test("the observations name the tools that the client of the program called", ()
 	];
 	assert.deepEqual(toolCallsOf(observations, "wezterm_worker_report"), ["c1"]);
 	assert.deepEqual(toolCallsOf(observations, "wezterm_worker_note_to_main"), ["c2"]);
-	assert.deepEqual(toolCallsOf(observations, "wezterm_worker_propose_fact"), []);
+	assert.deepEqual(toolCallsOf(observations, "wezterm_worker_notes_from_main"), []);
 });
 
-test("the channel tools and the fact tool appear in the calls of the client", () => {
+test("the channel tools appear in the calls of the client", () => {
 	const observations = [
 		{
 			source: "agy.pretooluse",
@@ -229,15 +229,10 @@ test("the channel tools and the fact tool appear in the calls of the client", ()
 			source: "agy.pretooluse",
 			payload: { toolCall: { id: "c2", name: "mcp_weztermworker_wezterm_worker_notes_from_main" } },
 		},
-		{
-			source: "agy.pretooluse",
-			payload: { toolCall: { id: "c3", name: "mcp_weztermworker_wezterm_worker_propose_fact" } },
-		},
 	];
 	const called = channelToolCalls(observations);
 	assert.equal(called.includes("wezterm_worker_note_to_main"), true);
 	assert.equal(called.includes("wezterm_worker_notes_from_main"), true);
-	assert.equal(called.includes("wezterm_worker_propose_fact"), true);
 });
 
 test("a tool that the client never called stays out of the list", () => {
@@ -249,7 +244,6 @@ test("a tool that the client never called stays out of the list", () => {
 	];
 	const called = channelToolCalls(observations);
 	assert.deepEqual(called, ["wezterm_worker_note_to_main"]);
-	assert.equal(called.includes("wezterm_worker_propose_fact"), false);
 	assert.equal(called.includes("wezterm_worker_notes_from_main"), false);
 });
 

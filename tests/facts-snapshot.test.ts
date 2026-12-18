@@ -22,15 +22,15 @@ import {
 	CONTEXT,
 	fakeRuntime,
 	openedPane,
-	promote,
 	sessionDirOf,
+	setPromoted,
 	spawnToolOf,
 } from "./facts-snapshot-helpers.ts";
 
 test("a spawn with facts writes the snapshot of the promoted facts into the session directory", async () => {
 	const { rt, dir } = fakeRuntime();
 	try {
-		promote(dir, "build", "The build fails on Windows.");
+		setPromoted(dir, "build", "The build fails on Windows.");
 		const tool = spawnToolOf(rt);
 		const result = await tool.execute(
 			"t1",
@@ -57,7 +57,7 @@ test("a spawn with facts writes the snapshot of the promoted facts into the sess
 test("a spawn with facts writes the snapshot for a Claude worker", async () => {
 	const { rt, dir } = fakeRuntime();
 	try {
-		promote(dir, "build", "The build fails on Windows.");
+		setPromoted(dir, "build", "The build fails on Windows.");
 		const tool = spawnToolOf(rt);
 		const result = await tool.execute(
 			"t1",
@@ -103,7 +103,7 @@ test("a spawn without facts writes no snapshot and gives the same prompt as befo
 test("a spawn with a key that does not exist refuses before any pane opens", async () => {
 	const { rt, dir, calls } = fakeRuntime();
 	try {
-		promote(dir, "build", "The build fails on Windows.");
+		setPromoted(dir, "build", "The build fails on Windows.");
 		const tool = spawnToolOf(rt);
 		const result = await tool.execute(
 			"t1",
@@ -125,7 +125,7 @@ test("a spawn with a key that does not exist refuses before any pane opens", asy
 test("a spawn with a retracted key refuses before any pane opens", async () => {
 	const { rt, dir, calls } = fakeRuntime();
 	try {
-		promote(dir, "build", "The build fails on Windows.");
+		setPromoted(dir, "build", "The build fails on Windows.");
 		appendRetraction(dir, "session-1", { key: "build", writer: "session-1", at: 200 });
 		const tool = spawnToolOf(rt);
 		const result = await tool.execute(
@@ -148,8 +148,8 @@ test("a spawn with a retracted key refuses before any pane opens", async () => {
 test("a spawn with texts that hold more than 16000 characters refuses before any pane opens", async () => {
 	const { rt, dir, calls } = fakeRuntime();
 	try {
-		promote(dir, "first", "x".repeat(9000));
-		promote(dir, "second", "y".repeat(9000));
+		setPromoted(dir, "first", "x".repeat(9000));
+		setPromoted(dir, "second", "y".repeat(9000));
 		const tool = spawnToolOf(rt);
 		const result = await tool.execute(
 			"t1",
@@ -171,7 +171,7 @@ test("a spawn with texts that hold more than 16000 characters refuses before any
 test("a spawn with facts and a session without an identity refuses before any pane opens", async () => {
 	const { rt, dir, calls } = fakeRuntime();
 	try {
-		promote(dir, "build", "The build fails on Windows.");
+		setPromoted(dir, "build", "The build fails on Windows.");
 		rt.sessionId = null;
 		const tool = spawnToolOf(rt);
 		const result = await tool.execute(

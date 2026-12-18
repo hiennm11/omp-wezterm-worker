@@ -3,8 +3,8 @@
  *
  * The client of the Antigravity CLI prefixes the tools of the MCP server
  * with the name of the server. The report tool therefore carries the name
- * `mcp_weztermworker_wezterm_worker_report`, and the three lazy tools of the
- * channel and of the facts travel through the built-in tool `call_mcp_tool`.
+ * `mcp_weztermworker_wezterm_worker_report`, and the two lazy tools of the
+ * channel travel through the built-in tool `call_mcp_tool`.
  *
  * The tests read the real file that the real functions write. The contract
  * of the Claude Code backend and the contract of the OMP backend keep their
@@ -33,15 +33,14 @@ import { mainToolOf, seedOwner } from "./worker-channel-helpers.ts";
 /** The name of the report tool as the client of the Antigravity CLI calls it. */
 const AGY_REPORT_TOOL = "mcp_weztermworker_wezterm_worker_report";
 
-/** The names of the three lazy tools of the channel and of the facts. */
+/** The names of the two lazy tools of the channel. */
 const AGY_LAZY_TOOLS = [
 	"wezterm_worker_note_to_main",
 	"wezterm_worker_notes_from_main",
-	"wezterm_worker_propose_fact",
 ];
 
 /** The bytes of the contract of the Claude Code backend and of the OMP backend. */
-const CONTRACT_SHA256 = "edd1dafb5268b5b4d223bc064cf1e7abd6309d7a09b323eaf93893ab0f8b2bbb";
+const CONTRACT_SHA256 = "7fa3215cfbba0f20a2424410e81c39cefa96c9fa4968f4e107b2927388da5e0e";
 
 /** The session that calls the tool of a resume. */
 const OWN = "session-main";

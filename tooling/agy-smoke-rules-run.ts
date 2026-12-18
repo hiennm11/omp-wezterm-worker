@@ -28,9 +28,6 @@ export const CHANNEL_TOOLS = [
 	"wezterm_worker_note_to_worker",
 ] as const;
 
-/** The name of the tool of the facts of the worker. */
-export const FACT_TOOL = "wezterm_worker_propose_fact";
-
 /** The report of one run, read from the text of the report file. */
 export interface ReportLine {
 	/** The id of the run that sent the report. */
@@ -123,15 +120,14 @@ export function toolCallsOf(observations: readonly AgyObservation[], toolName: s
 }
 
 /**
- * The names of the channel tools and of the fact tool that the client called.
+ * The names of the channel tools that the client called.
  *
  * The list holds only the tools that a call names. A tool that the client
  * never called stays out of the list, so the smoke test can report it.
  */
 export function channelToolCalls(observations: readonly AgyObservation[]): string[] {
-	const wanted = [...CHANNEL_TOOLS, FACT_TOOL];
 	const called: string[] = [];
-	for (const name of wanted) {
+	for (const name of CHANNEL_TOOLS) {
 		if (toolCallsOf(observations, name).length > 0) called.push(name);
 	}
 	return called;

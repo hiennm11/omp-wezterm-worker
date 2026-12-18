@@ -13,7 +13,6 @@
 import { join } from "node:path";
 
 import { readChannelNotes } from "../extensions/lib/channel-store.ts";
-import { readProposedFacts } from "../extensions/lib/facts-store.ts";
 import { TRUSTED_CWD } from "./agy-smoke-rules.ts";
 import { MCP_BUILTIN, REPORT_TOOL, reportOf, toolCallsOf } from "./agy-smoke-rules-run.ts";
 import { spawnIds, waitForConversation, waitForPaneResult, waitForStatus } from "./agy-smoke-runtime.ts";
@@ -91,8 +90,7 @@ export async function stepSpawnAndReport(state: SmokeState): Promise<void> {
 }
 
 /**
- * Step 2: the client of the program calls the channel tools and the fact
- * tool.
+ * Step 2: the client of the program calls the channel tools.
  *
  * The client of the Antigravity CLI calls a tool of the MCP server under
  * the name of the server. The step reads the observations of the run and
@@ -123,17 +121,8 @@ export async function stepChannelTools(state: SmokeState): Promise<void> {
 		return;
 	}
 	const notes = readChannelNotes(sessionDir, "worker");
-	const facts = readProposedFacts(sessionDir);
-	const missing: string[] = [];
-	if (notes.length === 0) missing.push("wezterm_worker_note_to_main");
-	if (facts.length === 0) missing.push("wezterm_worker_propose_fact");
-	if (missing.length > 0) {
-		report(
-			state,
-			"fail",
-			STEP_NAMES.channelTools,
-			`the client of the program called no ${missing.join(", ")}`,
-		);
+	if (notes.length === 0) {
+		report(state, "fail", STEP_NAMES.channelTools, "the client of the program called no wezterm_worker_note_to_main");
 		return;
 	}
 	report(
@@ -141,7 +130,7 @@ export async function stepChannelTools(state: SmokeState): Promise<void> {
 		"pass",
 		STEP_NAMES.channelTools,
 		`the client of the program called the report tool ${reportCalls.length} time(s) and the built-in tool of the server ${builtinCalls.length} time(s); ` +
-			`the channel holds ${notes.length} note(s) and the facts hold ${facts.length} fact(s)`,
+			`the channel holds ${notes.length} note(s)`,
 	);
 }
 
