@@ -31,3 +31,4 @@ Do not run <the slow check that the worker must skip>.
 - Omit the section Change for a read-only task. State in Acceptance what the worker reports.
 - Do not set `timeoutMs` on the spawn call. The configured value applies.
 - Write the text in English, with 20 words or fewer in each sentence.
+- Do not copy a context block that two workers share. Write one fact and pass `facts`. See `SKILL.md`.

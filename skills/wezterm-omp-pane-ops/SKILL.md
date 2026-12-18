@@ -730,6 +730,12 @@ not reach a worker that already started. A resume finds the snapshot file in
 the session directory of its source run, so a resume keeps it. A spawn
 without the parameter behaves as before. See ADR 0037.
 
+When two or more workers share a context block, the main session must write
+one fact. Use `wezterm_worker_facts` with the action `set`. Pass the key in
+the `facts` parameter of each spawn. Do not copy the block into each task.
+The snapshot never changes after the spawn. A worker that already started
+keeps its old facts.
+
 ## The domain vocabulary
 
 The repository holds a glossary at `GLOSSARY.md`. It names the terms of
