@@ -1,9 +1,8 @@
 /**
  * The tools of the MCP server of an Antigravity CLI session.
  *
- * The server exposes the report tool of the worker, the four channel tools
- * of ADR 0024 and the fact tool of ADR 0037. The client of the program calls
- * them by name.
+ * The server exposes the report tool of the worker and the two channel tools
+ * of ADR 0024. The client of the program calls them by name.
  *
  * The module holds no state. The server script runs through the command
  * processor of Windows, so it is a CommonJS script.
@@ -63,21 +62,6 @@ function tools() {
 						description: "The number of the last note that you read. The default is 0, which gives every note.",
 					},
 				},
-			},
-		},
-		{
-			name: "wezterm_worker_propose_fact",
-			description:
-				"Propose a fact to the main session. " +
-				"The fact waits in your session directory until the main session promotes it. " +
-				"A proposed fact changes nothing for another worker.",
-			inputSchema: {
-				type: "object",
-				properties: {
-					key: { type: "string", description: "The key of the fact. A short name that is unique in the store." },
-					text: { type: "string", description: "The text of the fact. At most 4000 characters." },
-				},
-				required: ["key", "text"],
 			},
 		},
 	];

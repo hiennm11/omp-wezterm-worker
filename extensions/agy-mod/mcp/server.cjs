@@ -1,9 +1,9 @@
 /**
  * The MCP server of an Antigravity CLI session.
  *
- * The server exposes the report tool of the worker, the four channel tools
- * of ADR 0024 and the fact tool of ADR 0037. Every call goes to the
- * loopback bridge of the owner, so the bridge owns the state of the run.
+ * The server exposes the report tool of the worker and the two channel tools
+ * of ADR 0024. Every call goes to the loopback bridge of the owner, so the
+ * bridge owns the state of the run.
  *
  * The report is the only evidence that the owner accepts. The server writes
  * the report into the report file of the run, so a later reader finds it in
@@ -217,25 +217,12 @@ async function runNotesFromMain(args) {
 }
 
 /**
- * Propose a fact of the worker.
- */
-async function runProposeFact(args) {
-	const body = await call("/facts/propose", {
-		method: "POST",
-		body: JSON.stringify({ runId: runId(), key: args.key ?? "", text: args.text ?? "" }),
-	});
-	if (!body) return { isError: true, text: "the fact was not proposed" };
-	return { text: String(body.text ?? "The fact is proposed. The main session promotes it.") };
-}
-
-/**
  * Run the tool that the client named.
  */
 async function runTool(name, args) {
 	if (name === REPORT_TOOL) return runReport(args);
 	if (name === "wezterm_worker_note_to_main") return runNoteToMain(args);
 	if (name === "wezterm_worker_notes_from_main") return runNotesFromMain(args);
-	if (name === "wezterm_worker_propose_fact") return runProposeFact(args);
 	return { isError: true, text: `the tool ${name} does not exist` };
 }
 
