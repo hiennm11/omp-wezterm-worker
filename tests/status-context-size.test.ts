@@ -144,6 +144,33 @@ test("finished worker with facts snapshot reports the count of facts", async () 
 	}
 });
 
+test("fact text containing a ## heading line does not inflate factsCount", async () => {
+	const { dir, sessionDir } = makeDirs();
+	const { rt } = fakeRuntime(dir, ["w1:p7"]);
+	try {
+		writeFactsSnapshot(
+			sessionDir,
+			new Map([
+				["fact-one", "First line\n## fake heading\nSecond line"],
+				["fact-two", "Plain fact text."],
+			]),
+		);
+		const job = nativeJob(sessionDir, {
+			backend: "omp",
+			status: "completed",
+			finishedAt: 2_000,
+			result: "done",
+		});
+		rt.jobs.set(job.id, job);
+
+		const { text, rows } = await readStatus(rt);
+		assert.equal(rows[0].factsCount, 2);
+		assert.match(text, /facts\s+: 2\b/);
+	} finally {
+		await cleanup(rt, dir);
+	}
+});
+
 test("running worker has null resultSize and omits resultSize line", async () => {
 	const { dir, sessionDir } = makeDirs();
 	const { rt } = fakeRuntime(dir, ["w1:p7"]);

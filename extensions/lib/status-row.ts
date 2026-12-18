@@ -20,7 +20,7 @@ import {
 } from "./backend.ts";
 import { readCallLedger } from "./calls.ts";
 import { readChannelNotes } from "./channel-store.ts";
-import { readFactsSnapshot } from "./facts-snapshot.ts";
+import { factsSnapshotCount } from "./facts-snapshot.ts";
 import { MAX_RESULT_CHARS } from "./handoff-note.ts";
 import { isActive, type Job, type JobStatus } from "./job.ts";
 import { completionBlockerOf, transcriptOf } from "./ledger-sync.ts";
@@ -173,7 +173,7 @@ export function statusRow(
 		error: removed ? REMOVED_BACKEND_REFUSAL : unimplemented ? unimplementedRunRefusal(j) : j.error,
 		result: j.result,
 		resultSize: resultSizeOf(status, j.result),
-		factsCount: snapshotFactsCount(j.sessionDir),
+		factsCount: factsSnapshotCount(j.sessionDir),
 		native: removed ? null : nativeSummary(rt, j),
 		permission: removed ? null : permissionStateOf(rt.agyStates.get(j.id)),
 		blocked: removed ? null : completionBlocker(rt, j),
@@ -203,16 +203,6 @@ function resultSizeOf(status: JobStatus, result: string | null): ResultSize | nu
 		originalLength,
 		cut,
 	};
-}
-
-function snapshotFactsCount(sessionDir: string): number {
-	const snapshot = readFactsSnapshot(sessionDir);
-	if (snapshot === null) return 0;
-	let count = 0;
-	for (const line of snapshot.split(/\r?\n/)) {
-		if (line.startsWith("## ")) count += 1;
-	}
-	return count;
 }
 
 /**

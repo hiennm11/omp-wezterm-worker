@@ -19,9 +19,16 @@ import { factsByKeys, promotedFactsFile } from "./facts-store.ts";
 /** The name of the file of the snapshot in a session directory. */
 export const FACTS_SNAPSHOT_FILE = ".wezterm-worker-facts-snapshot.md";
 
+/** The name of the file that holds the keys of the snapshot in a session directory. */
+export const FACTS_SNAPSHOT_KEYS_FILE = ".wezterm-worker-facts-snapshot.json";
+
 /** The file of the snapshot in a session directory. */
 export function factsSnapshotFile(sessionDir: string): string {
 	return join(sessionDir, FACTS_SNAPSHOT_FILE);
+}
+
+function factsSnapshotKeysFile(sessionDir: string): string {
+	return join(sessionDir, FACTS_SNAPSHOT_KEYS_FILE);
 }
 
 /**
@@ -62,7 +69,24 @@ export function writeFactsSnapshot(
 		lines.push(`## ${key}`, "", text, "");
 	}
 	writeFileSync(file, lines.join("\n"), "utf8");
+	writeFileSync(factsSnapshotKeysFile(sessionDir), JSON.stringify([...texts.keys()]), "utf8");
 	return file;
+}
+
+/**
+ * The count of fact keys in the snapshot of a session directory.
+ *
+ * The function reads the key list written beside the snapshot, so headings
+ * inside fact text never change the count. It returns 0 when no snapshot
+ * exists.
+ */
+export function factsSnapshotCount(sessionDir: string): number {
+	try {
+		const parsed: unknown = JSON.parse(readFileSync(factsSnapshotKeysFile(sessionDir), "utf8"));
+		return Array.isArray(parsed) ? parsed.length : 0;
+	} catch {
+		return 0;
+	}
 }
 
 /**
