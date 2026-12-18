@@ -21,7 +21,7 @@ import {
 	type SmokeState,
 	textOf,
 } from "./claude-smoke-shared.ts";
-import { commandLineNamesNoModel, STEP_NAMES } from "./claude-smoke-steps.ts";
+import { commandLineNamesNoModel, REFUSAL_TASK, STEP_NAMES, WAIT_TASK } from "./claude-smoke-steps.ts";
 import { spawnIds } from "./claude-smoke-steps-one.ts";
 
 /**
@@ -33,7 +33,7 @@ import { spawnIds } from "./claude-smoke-steps-one.ts";
 export async function stepToolsRefused(state: SmokeState): Promise<void> {
 	const rowsBefore = await currentClaudeRows();
 	const refused = await state.host.call("wezterm_spawn_worker", {
-		task: "Read baseline.txt.",
+		task: REFUSAL_TASK,
 		cwd: state.repo,
 		backend: "claude",
 		tools: ["read", "grep"],
@@ -75,7 +75,7 @@ export async function stepToolsRefused(state: SmokeState): Promise<void> {
 export async function stepUnknownBackend(state: SmokeState): Promise<void> {
 	const rowsBefore = await currentClaudeRows();
 	const refused = await state.host.call("wezterm_spawn_worker", {
-		task: "Read baseline.txt.",
+		task: REFUSAL_TASK,
 		cwd: state.repo,
 		backend: "not-a-backend",
 	});
@@ -117,7 +117,7 @@ export async function stepUnknownBackend(state: SmokeState): Promise<void> {
  */
 export async function stepDefaultModel(state: SmokeState): Promise<void> {
 	const spawned = await state.host.call("wezterm_spawn_worker", {
-		task: "Wait for 600 seconds. Do not report anything yet.",
+		task: WAIT_TASK,
 		cwd: state.repo,
 		label: "claude-smoke-model",
 		backend: "claude",

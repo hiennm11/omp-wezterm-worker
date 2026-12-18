@@ -1,15 +1,23 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { missingSections } from "../extensions/lib/task-shape.ts";
 import {
 	commandLineNamesNoModel,
 	descendantsOf,
 	homeDifference,
 	lastTurnIdOf,
+	REFUSAL_TASK,
+	REPORT_INSTRUCTION,
+	RESUME_INSTRUCTION,
 	reportBindsToCycle,
 	reportOf,
 	runVerdict,
+	STEER_INSTRUCTION,
+	STEER_WAIT_TASK,
+	WAIT_TASK,
 } from "../tooling/claude-smoke-steps.ts";
+import { spawnIds } from "../tooling/claude-smoke-steps-one.ts";
 
 test("the report of a run is read from the lines of its report file", () => {
 	const text = [
@@ -103,4 +111,26 @@ test("the descendants of a process leave the process itself out", () => {
 		{ processId: 2, parentProcessId: 1 },
 	];
 	assert.deepEqual(descendantsOf(rows, [2]), []);
+});
+
+test("spawnIds reads a string pane id from a spawn result", () => {
+	assert.deepEqual(spawnIds({ details: { workerId: "wz-x-1", paneId: "w5:pZK" } }), {
+		workerId: "wz-x-1",
+		paneId: "w5:pZK",
+	});
+});
+
+test("every Claude smoke task text carries Target and Acceptance headings", () => {
+	for (const task of [
+		REPORT_INSTRUCTION,
+		REFUSAL_TASK,
+		WAIT_TASK,
+		STEER_WAIT_TASK,
+		STEER_INSTRUCTION,
+		RESUME_INSTRUCTION,
+	]) {
+		assert.deepEqual(missingSections(task), []);
+	}
+	assert.match(REPORT_INSTRUCTION, /baseline\.txt/);
+	assert.match(REPORT_INSTRUCTION, /SMOKE-OK/);
 });

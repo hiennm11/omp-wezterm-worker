@@ -26,7 +26,7 @@ import {
 	settingsHash,
 	textOf,
 } from "./claude-smoke-shared.ts";
-import { homeDifference, STEP_NAMES } from "./claude-smoke-steps.ts";
+import { homeDifference, STEP_NAMES, WAIT_TASK } from "./claude-smoke-steps.ts";
 import { spawnIds } from "./claude-smoke-steps-one.ts";
 
 /**
@@ -38,7 +38,7 @@ import { spawnIds } from "./claude-smoke-steps-one.ts";
  */
 export async function stepCancel(state: SmokeState): Promise<void> {
 	const keeper = await state.host.call("wezterm_spawn_worker", {
-		task: "Wait for 600 seconds. Do not report anything yet.",
+		task: WAIT_TASK,
 		cwd: state.repo,
 		label: "claude-smoke-keeper",
 		backend: "claude",
@@ -57,7 +57,7 @@ export async function stepCancel(state: SmokeState): Promise<void> {
 	await recordWorkerProcess(state, keeperIds.workerId);
 
 	const doomed = await state.host.call("wezterm_spawn_worker", {
-		task: "Wait for 600 seconds. Do not report anything yet.",
+		task: WAIT_TASK,
 		cwd: state.repo,
 		label: "claude-smoke-cancel",
 		backend: "claude",

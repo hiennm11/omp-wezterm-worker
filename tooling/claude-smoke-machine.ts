@@ -54,18 +54,46 @@ export function runProgram(
 	return promise;
 }
 
+/** True when the process runs inside a Herdr session. */
+function isHerdrSession(): boolean {
+	return process.env.HERDR_ENV === "1";
+}
+
+/** Map a key sequence used by startup prompts to its Herdr key name. */
+function herdrKeyName(key: string): string {
+	if (key === "\u000d") return "enter";
+	if (key === "\u001b[B") return "down";
+	return key;
+}
+
 /**
- * The pane ids that the WezTerm CLI lists now.
+ * The pane ids that the active pane runtime lists now.
  *
  * The function gives null when the list cannot be read. An unreadable list
  * means unknown, and unknown is never a closed pane.
  */
-export async function listPaneIds(): Promise<number[] | null> {
+export async function listPaneIds(): Promise<string[] | null> {
+	if (isHerdrSession()) {
+		const result = await runProgram("herdr", ["pane", "list"]);
+		if (result.code !== 0) return null;
+		try {
+			const reply = JSON.parse(result.stdout) as {
+				result?: { panes?: Array<{ pane_id?: unknown }> };
+			};
+			const panes = reply.result?.panes ?? [];
+			return panes.map((pane) => pane.pane_id).filter((id): id is string => typeof id === "string");
+		} catch {
+			return null;
+		}
+	}
 	const result = await runProgram("wezterm", ["cli", "list", "--format", "json"]);
 	if (result.code !== 0) return null;
 	try {
 		const panes = JSON.parse(result.stdout) as Array<{ pane_id?: unknown }>;
-		return panes.map((pane) => pane.pane_id).filter((id): id is number => typeof id === "number");
+		return panes
+			.map((pane) => pane.pane_id)
+			.filter((id): id is number | string => typeof id === "number" || typeof id === "string")
+			.map((id) => String(id));
 	} catch {
 		return null;
 	}
@@ -76,17 +104,19 @@ export async function listPaneIds(): Promise<number[] | null> {
  *
  * A pane that the list names is present. A pane that the list does not name
  * is gone. A list that cannot be read gives unknown, because a broken
- * WezTerm must not look like a closed pane.
+ * runtime must not look like a closed pane.
  */
-export async function paneState(paneId: number): Promise<"present" | "gone" | "unknown"> {
+export async function paneState(paneId: string): Promise<"present" | "gone" | "unknown"> {
 	const panes = await listPaneIds();
 	if (panes === null) return "unknown";
 	return panes.includes(paneId) ? "present" : "gone";
 }
 
 /** The visible text of a pane, or an empty text when the pane is gone. */
-export async function paneText(paneId: number): Promise<string> {
-	const result = await runProgram("wezterm", ["cli", "get-text", "--pane-id", String(paneId)]);
+export async function paneText(paneId: string): Promise<string> {
+	const result = isHerdrSession()
+		? await runProgram("herdr", ["pane", "read", paneId, "--lines", "60"])
+		: await runProgram("wezterm", ["cli", "get-text", "--pane-id", paneId]);
 	return result.code === 0 ? result.stdout : "";
 }
 
@@ -96,34 +126,26 @@ export async function paneText(paneId: number): Promise<string> {
  * The flag `--no-paste` sends the bytes as key events. A pasted block never
  * submits in the interface of Claude Code.
  */
-export async function sendTextToPane(paneId: number, text: string): Promise<boolean> {
-	const result = await runProgram("wezterm", [
-		"cli",
-		"send-text",
-		"--no-paste",
-		"--pane-id",
-		String(paneId),
-		`${text}\r`,
-	]);
+export async function sendTextToPane(paneId: string, text: string): Promise<boolean> {
+	const result = isHerdrSession()
+		? await runProgram("herdr", ["agent", "prompt", paneId, text])
+		: await runProgram("wezterm", ["cli", "send-text", "--no-paste", "--pane-id", paneId, `${text}\r`]);
 	return result.code === 0;
 }
 
 /** Send one key into a pane. */
-export async function sendKeyToPane(paneId: number, key: string): Promise<boolean> {
-	const result = await runProgram("wezterm", [
-		"cli",
-		"send-text",
-		"--no-paste",
-		"--pane-id",
-		String(paneId),
-		key,
-	]);
+export async function sendKeyToPane(paneId: string, key: string): Promise<boolean> {
+	const result = isHerdrSession()
+		? await runProgram("herdr", ["pane", "send-keys", paneId, herdrKeyName(key)])
+		: await runProgram("wezterm", ["cli", "send-text", "--no-paste", "--pane-id", paneId, key]);
 	return result.code === 0;
 }
 
 /** Close one pane. A pane that is already gone is not an error. */
-export async function closePane(paneId: number): Promise<boolean> {
-	const result = await runProgram("wezterm", ["cli", "kill-pane", "--pane-id", String(paneId)]);
+export async function closePane(paneId: string): Promise<boolean> {
+	const result = isHerdrSession()
+		? await runProgram("herdr", ["pane", "close", paneId])
+		: await runProgram("wezterm", ["cli", "kill-pane", "--pane-id", paneId]);
 	return result.code === 0;
 }
 

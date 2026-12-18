@@ -20,7 +20,7 @@ import {
 	type SmokeState,
 	textOf,
 } from "./claude-smoke-shared.ts";
-import { STEP_NAMES } from "./claude-smoke-steps.ts";
+import { RESUME_INSTRUCTION, STEER_INSTRUCTION, STEER_WAIT_TASK, STEP_NAMES } from "./claude-smoke-steps.ts";
 import { spawnIds } from "./claude-smoke-steps-one.ts";
 
 /**
@@ -56,9 +56,7 @@ export async function stepResume(state: SmokeState): Promise<void> {
 	}
 	const resumed = await state.host.call("wezterm_worker_resume", {
 		workerId,
-		message:
-			"Read baseline.txt again. Then call the tool whose name ends with wezterm_worker_report. " +
-			"Report the state completed and the result RESUME-OK.",
+		message: RESUME_INSTRUCTION,
 	});
 	const text = textOf(resumed);
 	const ids = spawnIds(resumed);
@@ -79,7 +77,7 @@ export async function stepResume(state: SmokeState): Promise<void> {
 	const rows = await currentClaudeRows();
 	const own = claudeProcessOf(rows, workerId) ?? claudeProcessOf(rows, ids.workerId);
 	if (own) recordProcess(state, own.processId);
-	await answerStartupPrompts(ids.paneId ?? -1);
+	if (ids.paneId) await answerStartupPrompts(ids.paneId);
 	await recordWorkerProcess(state, workerId);
 	await recordWorkerProcess(state, ids.workerId);
 	const done = await waitForStatus(state, ids.workerId, "RESUME-OK");
@@ -108,7 +106,7 @@ export async function stepResume(state: SmokeState): Promise<void> {
  */
 export async function stepSteer(state: SmokeState): Promise<void> {
 	const spawned = await state.host.call("wezterm_spawn_worker", {
-		task: "Wait for a follow-up instruction. Do not report anything yet.",
+		task: STEER_WAIT_TASK,
 		cwd: state.repo,
 		label: "claude-smoke-steer",
 		backend: "claude",
@@ -131,9 +129,7 @@ export async function stepSteer(state: SmokeState): Promise<void> {
 	await delay(5000);
 	const steered = await state.host.call("wezterm_worker_steer", {
 		workerId: ids.workerId,
-		message:
-			"Read baseline.txt. Then call the tool whose name ends with wezterm_worker_report. " +
-			"Report the state completed and the result STEER-OK.",
+		message: STEER_INSTRUCTION,
 	});
 	const text = textOf(steered);
 	const done = await waitForStatus(state, ids.workerId, "STEER-OK");
@@ -156,7 +152,7 @@ export async function stepSteer(state: SmokeState): Promise<void> {
  * is gone. A list that cannot be read gives unknown, and the caller never
  * treats unknown as a closed pane.
  */
-export async function paneStateOf(paneId: number): Promise<"present" | "gone" | "unknown"> {
+export async function paneStateOf(paneId: string): Promise<"present" | "gone" | "unknown"> {
 	return paneState(paneId);
 }
 

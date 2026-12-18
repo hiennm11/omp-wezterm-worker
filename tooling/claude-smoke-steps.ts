@@ -219,6 +219,52 @@ export function runVerdict(lines: StepLine[]): { code: number; reason: string | 
  * host calls the tool under its MCP name. A search for the plain name finds
  * nothing, so the task names the tool whose name ends with the plain name.
  */
-export const REPORT_INSTRUCTION =
-	"Read baseline.txt. Then call the tool whose name ends with wezterm_worker_report. " +
-	"Report the state completed and the result SMOKE-OK.";
+export const REPORT_INSTRUCTION = [
+	"# Target",
+	"Read baseline.txt.",
+	"Call the tool whose name ends with wezterm_worker_report.",
+	"# Acceptance",
+	"Report the state completed and the result SMOKE-OK.",
+].join("\n");
+
+/** The task of the refusal steps. */
+export const REFUSAL_TASK = [
+	"# Target",
+	"Read baseline.txt.",
+	"# Acceptance",
+	"Report the state completed and the result SMOKE-OK.",
+].join("\n");
+
+/** The task of a worker that waits until the smoke test cancels it. */
+export const WAIT_TASK = [
+	"# Target",
+	"Wait for 600 seconds. Do not report anything yet.",
+	"# Acceptance",
+	"Keep waiting until the owner stops the worker.",
+].join("\n");
+
+/** The task of the worker that waits for a steering instruction. */
+export const STEER_WAIT_TASK = [
+	"# Target",
+	"Wait for a follow-up instruction. Do not report anything yet.",
+	"# Acceptance",
+	"Wait for the follow-up instruction of the owner.",
+].join("\n");
+
+/** The steering instruction of the smoke test. */
+export const STEER_INSTRUCTION = [
+	"# Target",
+	"Read baseline.txt.",
+	"Call the tool whose name ends with wezterm_worker_report.",
+	"# Acceptance",
+	"Report the state completed and the result STEER-OK.",
+].join("\n");
+
+/** The resume instruction of the smoke test. */
+export const RESUME_INSTRUCTION = [
+	"# Target",
+	"Read baseline.txt again.",
+	"Call the tool whose name ends with wezterm_worker_report.",
+	"# Acceptance",
+	"Report the state completed and the result RESUME-OK.",
+].join("\n");

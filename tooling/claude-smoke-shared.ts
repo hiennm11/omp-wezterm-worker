@@ -61,7 +61,7 @@ export interface SmokeState {
 	/** The folder under the temporary folder that holds the repository. */
 	fixtureParent: string;
 	/** The panes that the smoke test created. A tool returned them. */
-	ownPanes: Set<number>;
+	ownPanes: Set<string>;
 	/** The process ids that the smoke test recorded. */
 	ownProcesses: Set<number>;
 	/** The process ids that descend from a worker of the smoke test. */
@@ -73,7 +73,7 @@ export interface SmokeState {
 	/** The lines of the report of the smoke test. */
 	lines: StepLine[];
 	/** The pane ids of the user before the run. */
-	userPanesBefore: number[];
+	userPanesBefore: string[];
 	/** The hash of the settings of Claude Code before the run. */
 	settingsHashBefore: string;
 	/** The entries of the folder of the sessions before the run. */
@@ -134,7 +134,7 @@ export function textOf(result: ToolResult): string {
 }
 
 /** The pane ids of the machine now, or null when the list cannot be read. */
-export function currentPanes(): Promise<number[] | null> {
+export function currentPanes(): Promise<string[] | null> {
 	return listPaneIds();
 }
 
@@ -150,8 +150,8 @@ export function currentClaudeRows(): Promise<ProcessRow[]> {
  * A pane that the smoke test did not create never reaches this list, so the
  * cleanup can never close it.
  */
-export function recordPane(state: SmokeState, paneId: number | null | undefined): void {
-	if (typeof paneId !== "number") return;
+export function recordPane(state: SmokeState, paneId: string | null | undefined): void {
+	if (typeof paneId !== "string" || paneId.length === 0) return;
 	state.ownPanes.add(paneId);
 }
 

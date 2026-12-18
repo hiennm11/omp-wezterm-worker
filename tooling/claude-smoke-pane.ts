@@ -24,7 +24,7 @@ const PANE_POLL_MS = 1000;
  * The function waits for a prompt to appear. A prompt that never appears is
  * not a failure, because a session that was trusted before asks nothing.
  */
-export async function answerStartupPrompts(paneId: number): Promise<void> {
+export async function answerStartupPrompts(paneId: string): Promise<void> {
 	for (let attempt = 0; attempt < STARTUP_ATTEMPTS; attempt += 1) {
 		const text = await paneText(paneId);
 		if (text.includes("Yes, I trust this folder")) {
@@ -50,7 +50,7 @@ export async function answerStartupPrompts(paneId: number): Promise<void> {
  * The cursor wraps around in a short list, so the function reads the pane
  * after every move.
  */
-export async function selectRow(paneId: number, text: string, target: string): Promise<void> {
+export async function selectRow(paneId: string, text: string, target: string): Promise<void> {
 	for (let step = 0; step < 12; step += 1) {
 		const marked = text.split("\n").find((row) => row.includes("❯"));
 		if (marked?.includes(target)) {
