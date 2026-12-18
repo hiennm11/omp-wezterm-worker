@@ -1,6 +1,7 @@
 # The main session promotes facts and the spawn injects them
 
 Status: accepted design. The runtime follows this contract.
+Status: partly superseded by ADR 0055. The worker-to-main path is removed.
 
 ## The problem
 
