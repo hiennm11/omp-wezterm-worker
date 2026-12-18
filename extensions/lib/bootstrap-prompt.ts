@@ -136,21 +136,17 @@ const NATIVE_CHANNEL_TOOLS = [
 	"Write a note to the main session with the tool `wezterm_worker_note_to_main`.",
 	"Use it for a fact that the main session needs and that no report carries.",
 	"",
-	"Propose a fact with the tool `wezterm_worker_propose_fact`. The main",
-	"session promotes it, and only a promoted fact reaches another worker.",
-	"",
 ];
 
 /**
  * The tools of the channel of a worker of the Antigravity CLI backend.
  *
- * The client of the program loads these three tools as lazy tools. The model
+ * The client of the program loads these two tools as lazy tools. The model
  * calls them through the built-in tool `call_mcp_tool`.
  */
 const AGY_CHANNEL_TOOLS = [
-	"The channel tools and the fact tool are lazy tools of the server",
-	"`weztermworker`. The client of the program calls them through the built-in",
-	"tool `call_mcp_tool`.",
+	"The channel tools are lazy tools of the server `weztermworker`. The client",
+	"of the program calls them through the built-in tool `call_mcp_tool`.",
 	"",
 	"Read the channel with `wezterm_worker_notes_from_main` at the start of each",
 	"instruction cycle, and before you report `completed`.",
@@ -158,9 +154,6 @@ const AGY_CHANNEL_TOOLS = [
 	"",
 	"Write a note to the main session with `wezterm_worker_note_to_main`.",
 	"Use it for a fact that the main session needs and that no report carries.",
-	"",
-	"Propose a fact with `wezterm_worker_propose_fact`. The main session promotes",
-	"it, and only a promoted fact reaches another worker.",
 	"",
 ];
 

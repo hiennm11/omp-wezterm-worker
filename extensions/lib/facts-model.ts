@@ -1,18 +1,17 @@
 /**
- * The fact that the main session promotes.
+ * The fact that the main session stores.
  *
  * A fact has a key, a text, a writer, a time and a state. The key names the
  * fact in the store. The text holds 4000 characters at most. The writer
- * names the session or the worker that wrote the text. The state says what
- * the store does with the fact.
+ * names the session that wrote the text. The state says what the store does
+ * with the fact.
  *
- * A proposed fact waits for the main session. A promoted fact can reach
- * another worker. A retracted fact stays in the file, but a reader ignores
- * it.
+ * A promoted fact can reach a worker through a snapshot. A retracted fact
+ * stays in the file, but a reader ignores it.
  */
 
 /** The state that a fact holds in the store. */
-export type FactState = "proposed" | "promoted" | "retracted";
+export type FactState = "promoted" | "retracted";
 
 /** One fact of the store. */
 export interface Fact {
@@ -66,7 +65,7 @@ export const RETRACTION_NOTICE =
  * The refusal that a session without an identity gets.
  *
  * A session without an identity has no store of facts, so it can neither
- * promote a fact nor read one into a worker.
+ * write a fact nor read one into a worker.
  */
 export const NO_SESSION_IDENTITY = "This session has no identity. It has no store of facts.";
 

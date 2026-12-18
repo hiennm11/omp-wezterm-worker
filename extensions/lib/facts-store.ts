@@ -1,11 +1,10 @@
 /**
  * The store of the facts.
  *
- * The store holds two files, and each file has one writer. The worker writes
- * the proposed file in its own session directory. The main session writes the
- * promoted file in the facts folder of the state directory.
+ * Only the main session writes the promoted file in the facts folder of the
+ * state directory.
  *
- * The files follow the rule of the report store: one append per fact, and a
+ * The file follows the rule of the report store: one append per fact, and a
  * partial line is skipped while the file is written. A new fact with an
  * existing key replaces the older fact, and the replaced line stays in the
  * file.
@@ -16,21 +15,8 @@ import { dirname, join } from "node:path";
 
 import { type Fact, MAX_SNAPSHOT_LENGTH } from "./facts-model.ts";
 
-/** The name of the file of the proposed facts. */
-export const PROPOSED_FACTS_FILE = ".wezterm-worker-facts-proposed.jsonl";
-
 /** The name of the folder of the promoted facts inside the state directory. */
 export const FACTS_DIR = "facts";
-
-/**
- * The file of the proposed facts of a session directory.
- *
- * Only the worker writes this file. The cleanup of the worker removes the
- * session directory, so it removes the file too.
- */
-export function proposedFactsFile(sessionDir: string): string {
-	return join(sessionDir, PROPOSED_FACTS_FILE);
-}
 
 /**
  * The file of the promoted facts of a session.
@@ -46,20 +32,6 @@ export function promotedFactsFile(stateDir: string, sessionId: string): string {
 function appendFactLine(file: string, fact: Fact): void {
 	mkdirSync(dirname(file), { recursive: true });
 	appendFileSync(file, `${JSON.stringify(fact)}\n`, "utf8");
-}
-
-/**
- * Append a proposed fact to the file of a session directory.
- *
- * The function returns the fact with its state.
- */
-export function appendProposedFact(
-	sessionDir: string,
-	fact: { key: string; text: string; writer: string; at: number },
-): Fact {
-	const full: Fact = { ...fact, state: "proposed" };
-	appendFactLine(proposedFactsFile(sessionDir), full);
-	return full;
 }
 
 /**
@@ -122,8 +94,7 @@ export function readFacts(file: string): Fact[] {
 				text: parsed.text,
 				writer: typeof parsed.writer === "string" ? parsed.writer : "",
 				at: typeof parsed.at === "number" ? parsed.at : 0,
-				state:
-					parsed.state === "retracted" ? "retracted" : parsed.state === "proposed" ? "proposed" : "promoted",
+				state: parsed.state === "retracted" ? "retracted" : "promoted",
 			});
 		} catch {
 			/* a partial line is normal while the file is written */
@@ -142,11 +113,6 @@ export function effectiveFacts(facts: Fact[]): Fact[] {
 	const byKey = new Map<string, Fact>();
 	for (const fact of facts) byKey.set(fact.key, fact);
 	return [...byKey.values()];
-}
-
-/** The facts of the proposed file of a session directory. */
-export function readProposedFacts(sessionDir: string): Fact[] {
-	return effectiveFacts(readFacts(proposedFactsFile(sessionDir)));
 }
 
 /** The facts of the promoted file of a session. */
