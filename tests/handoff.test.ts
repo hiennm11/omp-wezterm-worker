@@ -225,7 +225,7 @@ test("fails with a clear message when docs/successor-rules.md is missing", () =>
 	);
 });
 
-test("cuts a 5000-character result to exactly 4000 characters", () => {
+test("cuts a 10000-character result to exactly 8000 characters", () => {
 	let transcriptFile = "";
 	const { stateDir, sessionsDir } = makeFixture("handoff-cut-", (db, dir) => {
 		acquireOwnership(db, taskKey("w-long"), "sess-1", 100, "t1", NOW - 2000);
@@ -235,7 +235,7 @@ test("cuts a 5000-character result to exactly 4000 characters", () => {
 			makeJob(dir, "w-long", {
 				status: "completed",
 				finishedAt: NOW - 1000,
-				result: "A".repeat(5000),
+				result: "A".repeat(10000),
 				sessionFile: transcriptFile,
 			}),
 		]);

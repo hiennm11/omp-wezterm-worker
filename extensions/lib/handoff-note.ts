@@ -8,7 +8,7 @@
 import type { WorkerEvent } from "./events.ts";
 import type { Fact } from "./facts-model.ts";
 
-export const MAX_RESULT_CHARS = 4000;
+export const MAX_RESULT_CHARS = 8000;
 export const MAX_USER_MESSAGE_CHARS = 2000;
 export const MAX_ACKNOWLEDGED_WORKERS = 10;
 export const MAX_CHANNEL_NOTES = 10;

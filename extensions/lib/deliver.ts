@@ -13,6 +13,7 @@ import type { ChannelNote } from "./channel-model.ts";
 import { readChannelNotes } from "./channel-store.ts";
 import { beginDelivery, markSent, markUncertain } from "./delivery.ts";
 import { findEventByKey, recordResultEvent, resultEventKey } from "./events.ts";
+import { MAX_RESULT_CHARS } from "./handoff-note.ts";
 import type { Job } from "./job.ts";
 import { nativeRunCycles } from "./native-run.ts";
 import { nativeJobUsageReport, requestUsageOf } from "./native-usage-report.ts";
@@ -22,6 +23,17 @@ import type { WorkerRuntime } from "./runtime.ts";
 import type { UsageReport } from "./usage.ts";
 import { formatUsage, jobUsage } from "./usage-report.ts";
 import { writeUnderAuthority } from "./write-authority.ts";
+
+const DELIVERY_HEAD_CHARS = 5000;
+const DELIVERY_TAIL_CHARS = MAX_RESULT_CHARS - DELIVERY_HEAD_CHARS;
+
+function cutDeliveryResult(result: string, jobId: string): string {
+	if (result.length <= MAX_RESULT_CHARS) return result;
+	const head = result.slice(0, DELIVERY_HEAD_CHARS);
+	const tail = result.slice(-DELIVERY_TAIL_CHARS);
+	const marker = `\n\n[Result cut: ${result.length} characters total. Call wezterm_worker_result ${jobId} for the full text.]\n\n`;
+	return `${head}${marker}${tail}`;
+}
 
 /** The usage of the worker and of the request the worker belongs to. */
 export interface DeliveryUsage {
@@ -50,7 +62,7 @@ export function formatDelivery(
 		pending !== null
 			? `${pending.error}. The stop is not confirmed: ${pending.failure ?? "unknown reason"}. The worker may still run. Call wezterm_worker_cancel to retry.`
 			: job.status === "completed"
-				? (job.result ?? "")
+				? cutDeliveryResult(job.result ?? "", job.id)
 				: (job.error ?? job.status);
 	const meta = [
 		`cwd: ${job.cwd}`,
