@@ -8,8 +8,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { createDeliver } from "../extensions/lib/deliver.ts";
 import { writeFactsSnapshot } from "../extensions/lib/facts-snapshot.ts";
 import { MAX_RESULT_CHARS } from "../extensions/lib/handoff-note.ts";
+import { taskKey } from "../extensions/lib/owner.ts";
+import { acquireOwnership } from "../extensions/lib/ownership.ts";
 import type { WorkerRuntime } from "../extensions/lib/runtime.ts";
 import type { StatusRow } from "../extensions/lib/status-row.ts";
 import { registerStatusTool } from "../extensions/worker-tools/status.ts";
@@ -93,25 +96,44 @@ test("finished worker with result at MAX_RESULT_CHARS is not marked cut", async 
 	}
 });
 
-test("finished worker with result above MAX_RESULT_CHARS reports cut delivery and original length", async () => {
+test("finished worker with result above MAX_RESULT_CHARS reports real delivered length from createDeliver", async () => {
 	const { dir, sessionDir } = makeDirs();
 	const { rt } = fakeRuntime(dir, ["w1:p7"]);
 	try {
+		const head = "H".repeat(5000);
+		const middle = "M".repeat(12_000);
+		const tail = "T".repeat(3000);
+		const full = `${head}${middle}${tail}`;
 		const job = nativeJob(sessionDir, {
 			backend: "omp",
 			status: "completed",
 			finishedAt: 2_000,
-			result: "L".repeat(20_000),
+			result: full,
 		});
 		rt.jobs.set(job.id, job);
+		rt.sessionId = "session-status-deliver";
+		acquireOwnership(rt.openDb(), taskKey(job.id), rt.sessionId, 500, "2026-12-18T00:00:00.000Z", 1_000);
+		const sent: string[] = [];
+		rt.sendToMainSession = (msg) => {
+			sent.push(msg);
+			return "sendUserMessage";
+		};
+		createDeliver(rt)(job);
+		assert.equal(sent.length, 1, "createDeliver sent one message");
+
+		const start = sent[0].indexOf(head);
+		const end = sent[0].indexOf(tail) + tail.length;
+		assert.ok(start !== -1 && end > start, "delivered message holds head and tail");
+		const deliveredBody = sent[0].slice(start, end);
+		assert.ok(deliveredBody.length > MAX_RESULT_CHARS, "delivered cut result includes the marker");
 
 		const { text, rows } = await readStatus(rt);
 		assert.deepEqual(rows[0].resultSize, {
-			deliveredLength: MAX_RESULT_CHARS,
+			deliveredLength: deliveredBody.length,
 			originalLength: 20_000,
 			cut: true,
 		});
-		assert.match(text, new RegExp(`resultSize: ${MAX_RESULT_CHARS} chars \\(cut from 20000\\)`));
+		assert.match(text, new RegExp(`resultSize: ${deliveredBody.length} chars \\(cut from 20000\\)`));
 	} finally {
 		await cleanup(rt, dir);
 	}

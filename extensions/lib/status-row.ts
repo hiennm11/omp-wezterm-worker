@@ -20,6 +20,7 @@ import {
 } from "./backend.ts";
 import { readCallLedger } from "./calls.ts";
 import { readChannelNotes } from "./channel-store.ts";
+import { cutDeliveryResult } from "./deliver.ts";
 import { factsSnapshotCount } from "./facts-snapshot.ts";
 import { MAX_RESULT_CHARS } from "./handoff-note.ts";
 import { isActive, type Job, type JobStatus } from "./job.ts";
@@ -172,7 +173,7 @@ export function statusRow(
 		stopIntent: pendingStopIntentOf(rt.openDb(), j.id) === null ? null : "pending",
 		error: removed ? REMOVED_BACKEND_REFUSAL : unimplemented ? unimplementedRunRefusal(j) : j.error,
 		result: j.result,
-		resultSize: resultSizeOf(status, j.result),
+		resultSize: resultSizeOf(j.id, status, j.result),
 		factsCount: factsSnapshotCount(j.sessionDir),
 		native: removed ? null : nativeSummary(rt, j),
 		permission: removed ? null : permissionStateOf(rt.agyStates.get(j.id)),
@@ -194,12 +195,12 @@ function noteCounts(j: Job): string {
 	return `notes: ${fromWorker} from worker, ${toWorker} to worker`;
 }
 
-function resultSizeOf(status: JobStatus, result: string | null): ResultSize | null {
+function resultSizeOf(jobId: string, status: JobStatus, result: string | null): ResultSize | null {
 	if (status === "running" || status === "queued" || result === null) return null;
 	const originalLength = result.length;
 	const cut = originalLength > MAX_RESULT_CHARS;
 	return {
-		deliveredLength: cut ? MAX_RESULT_CHARS : originalLength,
+		deliveredLength: cutDeliveryResult(result, jobId).length,
 		originalLength,
 		cut,
 	};

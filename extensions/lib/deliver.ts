@@ -27,7 +27,7 @@ import { writeUnderAuthority } from "./write-authority.ts";
 const DELIVERY_HEAD_CHARS = 5000;
 const DELIVERY_TAIL_CHARS = MAX_RESULT_CHARS - DELIVERY_HEAD_CHARS;
 
-function cutDeliveryResult(result: string, jobId: string): string {
+export function cutDeliveryResult(result: string, jobId: string): string {
 	if (result.length <= MAX_RESULT_CHARS) return result;
 	const head = result.slice(0, DELIVERY_HEAD_CHARS);
 	const tail = result.slice(-DELIVERY_TAIL_CHARS);
