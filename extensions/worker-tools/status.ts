@@ -77,6 +77,12 @@ function formatRow(r: StatusRow): string {
 			: null,
 		r.currentTool ? `  running   : ${r.currentTool}` : null,
 		r.result ? `  result    : ${r.result}` : null,
+		r.resultSize
+			? r.resultSize.cut
+				? `  resultSize: ${r.resultSize.deliveredLength} chars (cut from ${r.resultSize.originalLength})`
+				: `  resultSize: ${r.resultSize.deliveredLength} chars`
+			: null,
+		`  facts     : ${r.factsCount}`,
 		r.native ? `  native    : ${r.native}` : null,
 		r.permission ? `  permission: ${r.permission.state}: ${r.permission.command}` : null,
 		`  turns     : ${r.turnsText}${r.steers > 0 ? ` (${r.steers} steering message(s))` : ""}`,

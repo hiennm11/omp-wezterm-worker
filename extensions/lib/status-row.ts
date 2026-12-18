@@ -20,6 +20,8 @@ import {
 } from "./backend.ts";
 import { readCallLedger } from "./calls.ts";
 import { readChannelNotes } from "./channel-store.ts";
+import { readFactsSnapshot } from "./facts-snapshot.ts";
+import { MAX_RESULT_CHARS } from "./handoff-note.ts";
 import { isActive, type Job, type JobStatus } from "./job.ts";
 import { completionBlockerOf, transcriptOf } from "./ledger-sync.ts";
 import { nativeRunCycles, nativeRunSummary } from "./native-run.ts";
@@ -36,6 +38,13 @@ import { editsText } from "./status-edits.ts";
 import { pendingStopIntentOf } from "./stop-reconcile.ts";
 import { type LeaseAnswer, supervisionLine } from "./supervision.ts";
 import type { UsageReport } from "./usage.ts";
+
+/** The context size of the delivered result of a finished worker. */
+export interface ResultSize {
+	deliveredLength: number;
+	originalLength: number;
+	cut: boolean;
+}
 
 /** One worker as the status tool reports it. */
 export interface StatusRow {
@@ -69,6 +78,10 @@ export interface StatusRow {
 	error: string | null;
 	/** The result of the task, for a finished worker. */
 	result: string | null;
+	/** The length of the delivered result and whether delivery cut it, for a finished worker. */
+	resultSize: ResultSize | null;
+	/** The count of facts in the snapshot of the worker. */
+	factsCount: number;
 	/** The native state of the run, for a native worker. */
 	native: string | null;
 	/** The permission that the worker waits for, or null when it waits for none. */
@@ -159,6 +172,8 @@ export function statusRow(
 		stopIntent: pendingStopIntentOf(rt.openDb(), j.id) === null ? null : "pending",
 		error: removed ? REMOVED_BACKEND_REFUSAL : unimplemented ? unimplementedRunRefusal(j) : j.error,
 		result: j.result,
+		resultSize: resultSizeOf(status, j.result),
+		factsCount: snapshotFactsCount(j.sessionDir),
 		native: removed ? null : nativeSummary(rt, j),
 		permission: removed ? null : permissionStateOf(rt.agyStates.get(j.id)),
 		blocked: removed ? null : completionBlocker(rt, j),
@@ -177,6 +192,27 @@ function noteCounts(j: Job): string {
 	const fromWorker = readChannelNotes(j.sessionDir, "worker").length;
 	const toWorker = readChannelNotes(j.sessionDir, "main").length;
 	return `notes: ${fromWorker} from worker, ${toWorker} to worker`;
+}
+
+function resultSizeOf(status: JobStatus, result: string | null): ResultSize | null {
+	if (status === "running" || status === "queued" || result === null) return null;
+	const originalLength = result.length;
+	const cut = originalLength > MAX_RESULT_CHARS;
+	return {
+		deliveredLength: cut ? MAX_RESULT_CHARS : originalLength,
+		originalLength,
+		cut,
+	};
+}
+
+function snapshotFactsCount(sessionDir: string): number {
+	const snapshot = readFactsSnapshot(sessionDir);
+	if (snapshot === null) return 0;
+	let count = 0;
+	for (const line of snapshot.split(/\r?\n/)) {
+		if (line.startsWith("## ")) count += 1;
+	}
+	return count;
 }
 
 /**
