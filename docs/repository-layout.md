@@ -47,9 +47,8 @@ omp-wezterm-worker/
 │   │   ├── channel-select.ts    the selection of the notes of a channel
 │   │   ├── channel-delivery.ts  the worker notes of a delivery
 │   │   ├── channel-bridge.ts    the channel that the bridge serves to a worker
-│   │   ├── facts-model.ts       the fact that the main session promotes
-│   │   ├── facts-store.ts       the files of the facts
-│   │   ├── facts-bridge.ts      the facts that the bridge serves to a worker
+│   │   ├── facts-model.ts       the fact that the main session stores
+│   │   ├── facts-store.ts       the file of the promoted facts
 │   │   ├── handoff-note.ts      the pure renderer of a handoff note
 │   │   ├── handoff-source.ts    the read-only data reader for a handoff note
 │   │   ├── report-binding.ts    the binding of a report to its instruction cycle
@@ -155,7 +154,6 @@ omp-wezterm-worker/
 │   │       ├── commands.js      the poll of the steering instructions
 │   │       ├── events.js        the handlers of the events of a session
 │   │       ├── channel.js       the note channel of the worker
-│   │       ├── facts.js         the fact tool of the worker
 │   │       ├── report.js        the report tool of the worker
 │   │       └── background.js    the background tasks of the worker
 │   └── worker-tools/            one module for each tool
@@ -171,7 +169,6 @@ omp-wezterm-worker/
 │       ├── note-to-worker.ts    the note of the main session for a worker
 │       ├── notes-from-worker.ts the notes of a worker for the main session
 │       ├── facts.ts             the facts of the main session
-│       ├── propose-fact.ts      the proposed fact of a worker
 │       └── roster.ts            the /wezterm-workers command
 ├── scripts/
 │   ├── _paths.sh                shared Windows-path helpers
@@ -282,9 +279,8 @@ omp-wezterm-worker/
 │   ├── worker-channel.test.ts   the channel tools of the main session and the worker
 │   ├── worker-channel-delivery.test.ts the notes in the delivery and in the status
 │   ├── worker-channel-helpers.ts the helpers of the tests of the channel
-│   ├── facts-store.test.ts     the files of the facts and the read of a key list
-│   ├── facts-tools.test.ts     the facts tools of the main session and the worker
-│   ├── claude-fact-tool.test.ts the fact tool of a Claude Code worker
+│   ├── facts-store.test.ts     the file of the promoted facts and the read of a key list
+│   ├── facts-tools.test.ts     the facts tool of the main session
 │   ├── error-drain.test.ts      the report of the errors at the end of a session
 │   ├── backend.test.ts          the backend of a run and the report binding
 │   ├── legacy-codex-run.test.ts a run of the removed backend and its refusals

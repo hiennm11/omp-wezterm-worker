@@ -133,7 +133,7 @@ The limits of the third backend are these:
 | `wezterm_worker_resolve` | Settle an unknown worker outcome. It records what you confirmed. It does not create a worker completion report. The resolutions `abandoned` and `incomplete` free an unresolved launch attempt. The resolution `recorded_result` is refused for an unresolved launch. |
 | `wezterm_worker_note_to_worker` | Write a short note to a worker. The note changes no state of the task, and it never steers the worker. The worker reads the note at the start of its next instruction cycle. A worker that does not run reads the note after a resume. |
 | `wezterm_worker_notes_from_worker` | Read the notes that a worker wrote for the main session. The read is stateless. Pass the number of the last note that you read, or 0 for the first read. |
-| `wezterm_worker_facts` | Manage the facts of the main session. The action `list` shows the promoted facts. The action `set` writes a fact that you name. The action `promote` copies a proposed fact of a worker. The action `retract` withdraws a promoted fact. |
+| `wezterm_worker_facts` | Manage the facts of the main session. The action `list` shows the promoted facts. The action `set` writes a fact that you name. The action `retract` withdraws a promoted fact. |
 
 `/wezterm-workers` prints the roster in the TUI.
 

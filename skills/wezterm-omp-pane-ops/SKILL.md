@@ -104,7 +104,7 @@ arrives in the worker as an `<advisory>` element. An advisor costs extra
 tokens for every turn of the worker. A native backend refuses the parameter.
 The spawn reply names the advisor that the plugin asked for (ADR 0035).
 
-The spawn tool also accepts the optional parameter `preset`. Presets come from the `presets` key in the configuration file. A call parameter wins over its preset. The preset wins over the global configuration, which wins over the default. The OMP worker always receives `wezterm_worker_report`, `wezterm_worker_note_to_main`, `wezterm_worker_notes_from_main` and `wezterm_worker_propose_fact` when a non-empty restricted tool list omits them.
+The spawn tool also accepts the optional parameter `preset`. Presets come from the `presets` key in the configuration file. A call parameter wins over its preset. The preset wins over the global configuration, which wins over the default. The OMP worker always receives `wezterm_worker_report`, `wezterm_worker_note_to_main` and `wezterm_worker_notes_from_main` when a non-empty restricted tool list omits them.
 
 `herdr pane list` reports `pane_id`, `tab_id`, `workspace_id` and `agent_status`
 per pane. Use it to check a pane is still alive. Herdr has no window id, so the
@@ -700,26 +700,16 @@ writer, a time and a state. The text holds 4000 characters at most. A new
 fact with an existing key replaces the older fact, and the replaced line
 stays in the file.
 
-The worker proposes a fact with `wezterm_worker_propose_fact`. The proposal
-waits in the file `.wezterm-worker-facts-proposed.jsonl` of the session
-directory of the worker. Only the worker writes that file. A proposed fact
-changes nothing for another worker.
-
 The main session manages the store with `wezterm_worker_facts`. The action
 `list` shows the promoted facts. The action `set` writes a fact that the main
-session names itself. The action `promote` copies a proposed fact of one
-worker. The action `retract` withdraws a promoted fact. The promoted facts
-live in the file `facts/<session id>.jsonl` of the state directory. Only the
-main session writes that file, and the extension never removes it. A session
-without an identity refuses to write.
+session names itself. The action `retract` withdraws a promoted fact. The
+promoted facts live in the file `facts/<session id>.jsonl` of the state
+directory. Only the main session writes that file, and the extension never
+removes it. A session without an identity refuses to write.
 
 A retraction is a new line in the same file. The line of the fact stays, and
 a reader ignores a retracted key. A worker that already started keeps its
-snapshot. The reply of a retraction names this limit.
-
-A Claude Code worker proposes a fact through the bridge of its run. Its mod
-never reads a fact file. The mod asks the bridge, and the bridge writes the
-file. See ADR 0037.
+snapshot. The reply of a retraction names this limit. See ADR 0037 and ADR 0055.
 
 ## The snapshot of the facts
 
@@ -746,7 +736,7 @@ The repository holds a glossary at `GLOSSARY.md`. It names the terms of
 this domain: **worker**, **result**, **preamble**, **turn**, **steering
 message**, **resume**, **transcript**, **delivery**, **registry**,
 **worktree**, **worker channel**, **channel note**, **fact**,
-**proposed fact**, **promoted fact**, **fact snapshot**. It also names the
+**promoted fact**, **fact snapshot**. It also names the
 supervision terms: **report**, **task state**, **execution condition**,
 **instruction cycle**, **execution record**, **resource group**,
 **launch attempt**, **unresolved launch**, **owner resolution**, **release**,

@@ -60,10 +60,10 @@ tool of this backend therefore carries the name
 _Avoid_: Plain report tool
 
 **Lazy tool of the Antigravity CLI**:
-One of the tools `wezterm_worker_note_to_main`,
-`wezterm_worker_notes_from_main` and `wezterm_worker_propose_fact`. The
-client of the Antigravity CLI loads these tools as lazy tools. The model calls
-them through the built-in tool `call_mcp_tool`.
+One of the tools `wezterm_worker_note_to_main` and
+`wezterm_worker_notes_from_main`. The client of the Antigravity CLI loads
+these tools as lazy tools. The model calls them through the built-in tool
+`call_mcp_tool`.
 _Avoid_: Eager tool
 
 **Task**:
@@ -643,12 +643,6 @@ text, a writer, a time and a state. The key is unique in the store. The text
 holds 4000 characters at most. A new fact with an existing key replaces the
 older fact, and the replaced line stays in the file.
 _Avoid_: Note, board, message
-
-**Proposed fact**:
-A fact that a worker proposed. It waits in the session directory of the
-worker. A proposed fact changes nothing for another worker. Only the main
-session promotes it.
-_Avoid_: Fact, note
 
 **Promoted fact**:
 A fact that the main session accepted. It lives in the facts folder of the

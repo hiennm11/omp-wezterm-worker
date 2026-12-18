@@ -45,26 +45,16 @@ writer, a time and a state. The text holds 4000 characters at most. A new
 fact with an existing key replaces the older fact, and the replaced line
 stays in the file.
 
-The worker proposes a fact with `wezterm_worker_propose_fact`. The proposal
-waits in the file `.wezterm-worker-facts-proposed.jsonl` of the session
-directory of the worker. Only the worker writes that file. A proposed fact
-changes nothing for another worker.
-
 The main session manages the store with `wezterm_worker_facts`. The action
 `list` shows the promoted facts. The action `set` writes a fact that the main
-session names itself. The action `promote` copies a proposed fact of one
-worker. The action `retract` withdraws a promoted fact. The promoted facts
-live in the file `facts/<session id>.jsonl` of the state directory. Only the
-main session writes that file, and the extension never removes it. A session
-without an identity refuses to write.
+session names itself. The action `retract` withdraws a promoted fact. The
+promoted facts live in the file `facts/<session id>.jsonl` of the state
+directory. Only the main session writes that file, and the extension never
+removes it. A session without an identity refuses to write.
 
 A retraction is a new line in the same file. The line of the fact stays, and
 a reader ignores a retracted key. A worker that already started keeps its
-snapshot. The reply of a retraction names this limit.
-
-A Claude Code worker proposes a fact through the bridge of its run. Its mod
-never reads a fact file. The mod asks the bridge, and the bridge writes the
-file. See ADR 0037.
+snapshot. The reply of a retraction names this limit. See ADR 0037 and ADR 0055.
 
 ## The snapshot of the facts
 
