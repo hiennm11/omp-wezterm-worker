@@ -182,3 +182,19 @@ test("replay sends a failed run whose result event was not acknowledged", (t) =>
 		[job.id],
 	);
 });
+
+test("replay skips a completed run whose result event was acknowledged", (t) => {
+	const { rt } = runtimeFor(t, fakeWezterm().exec);
+	rt.sessionId = "s1";
+	const db = rt.openDb();
+	db.setMeta("delivery_replay_since", "1000");
+	const job = ended("wz-ack-done", "completed", 2000);
+	own(rt, job, "s1");
+	const event = recordResultEvent(db, job.id, 2000);
+	recordHandling(db, event.id, "accepted", null, "s1", 1, 2500);
+	const notified: string[] = [];
+
+	recoverTask(rt, [...rt.jobs.values()], (run) => notified.push(run.id), 3000);
+
+	assert.deepEqual(notified, []);
+});
