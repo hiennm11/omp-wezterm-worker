@@ -11,6 +11,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { beginDelivery, markSent } from "../extensions/lib/delivery.ts";
+import { recordHandling, recordResultEvent } from "../extensions/lib/events.ts";
 import type { Job } from "../extensions/lib/job.ts";
 import { taskKey } from "../extensions/lib/owner.ts";
 import { acquireOwnership } from "../extensions/lib/ownership.ts";
@@ -144,4 +145,40 @@ test("the first recovery marks the time and replays no run that ended before it"
 
 	assert.deepEqual(notified, ["wz-new"]);
 	assert.equal(rt.openDb().meta("delivery_replay_since"), "5000");
+});
+
+test("replay skips a failed run whose result event was acknowledged", (t) => {
+	const { rt } = runtimeFor(t, fakeWezterm().exec);
+	rt.sessionId = "s1";
+	const db = rt.openDb();
+	db.setMeta("delivery_replay_since", "1000");
+	const job = ended("wz-ack-failed", "failed", 2000);
+	own(rt, job, "s1");
+	const event = recordResultEvent(db, job.id, 2000);
+	recordHandling(db, event.id, "accepted", null, "s1", 1, 2500);
+	const notified: string[] = [];
+
+	const replayed = recoverTask(rt, [...rt.jobs.values()], (run) => notified.push(run.id), 3000);
+
+	assert.deepEqual(notified, []);
+	assert.deepEqual(replayed, []);
+});
+
+test("replay sends a failed run whose result event was not acknowledged", (t) => {
+	const { rt } = runtimeFor(t, fakeWezterm().exec);
+	rt.sessionId = "s1";
+	const db = rt.openDb();
+	db.setMeta("delivery_replay_since", "1000");
+	const job = ended("wz-unack-failed", "failed", 2000);
+	own(rt, job, "s1");
+	recordResultEvent(db, job.id, 2000);
+	const notified: string[] = [];
+
+	const replayed = recoverTask(rt, [...rt.jobs.values()], (run) => notified.push(run.id), 3000);
+
+	assert.deepEqual(notified, [job.id]);
+	assert.deepEqual(
+		replayed.map((run) => run.id),
+		[job.id],
+	);
 });
