@@ -9,6 +9,7 @@ import { hasSentDelivery } from "../lib/event-wake.ts";
 import { pendingEvents, type WorkerEvent } from "../lib/events.ts";
 import { isActive, type Job } from "../lib/job.ts";
 import { requestUsageOf } from "../lib/native-usage-report.ts";
+import { formatStartupBlock } from "../lib/startup-block.ts";
 import { selectStatusJobs } from "../lib/status-list.ts";
 import { type StatusRow, statusRow } from "../lib/status-row.ts";
 import { listSessionFiles, summarizeSession } from "../lib/transcript.ts";
@@ -52,7 +53,7 @@ function formatEvent(event: WorkerEvent, delivered: boolean): string {
 	const line = `  ${event.id}  ${event.condition}  (worker ${event.runId})`;
 	let text = line;
 	if (event.condition === "startup_blocked") {
-		text = `${line}  The session waits at the trust dialog of Claude Code. Accept it in the pane.`;
+		text = `${line}  ${formatStartupBlock(event.payload)}`;
 	} else if (event.condition === "dialog_stall") {
 		text = `${line}  The session waits at a question dialog of Claude Code. Answer it in the pane.`;
 	} else if (event.condition === "rate_limited") {

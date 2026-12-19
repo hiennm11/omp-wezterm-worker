@@ -1,9 +1,10 @@
 /**
  * The startup block of a native worker.
  *
- * A Claude Code worker in a new repository waits at the trust dialog of
- * Claude Code. The session does not start while the dialog is open, so the
- * missing session start is the fact. The pane text only names the cause.
+ * A Claude Code worker can wait at the trust dialog or the add-directory
+ * dialog of Claude Code. The session does not start while either dialog is
+ * open, so the missing session start is the fact. The pane text only names
+ * the cause.
  *
  * The decision is a pure function of the state, the clock and the pane text.
  * A test can check it without a pane.
@@ -23,7 +24,7 @@ import type { WorkerRuntime } from "./runtime.ts";
 /**
  * How long a native worker may take to start its session.
  *
- * A worker that starts later than this, and that shows the trust dialog,
+ * A worker that starts later than this, and that shows a startup dialog,
  * waits for the person.
  */
 export const STARTUP_BLOCK_MS = 60_000;
@@ -37,11 +38,14 @@ const STARTUP_EVIDENCE_ID = "startup";
 /** The words that the trust dialog of Claude Code shows. */
 const TRUST_WORDS = "trust this folder";
 
+/** The words that the add-directory dialog of Claude Code shows. */
+const ADD_DIRECTORY_WORDS = "adding a new directory";
+
 /** The number of pane lines that the check reads. */
 const PANE_LINES = 200;
 
 /** The reason that a native worker waits at its start. */
-export type StartupBlockReason = "trust_dialog";
+export type StartupBlockReason = "trust_dialog" | "add_directory_dialog";
 
 /**
  * The reason that a native worker waits at its start, or null.
@@ -50,7 +54,7 @@ export type StartupBlockReason = "trust_dialog";
  *
  * - the session did not start, so `sessionId` is null;
  * - the launch is at least `STARTUP_BLOCK_MS` old;
- * - the pane text holds the words of the trust dialog.
+ * - the pane text holds the words of the trust dialog or the add-directory dialog.
  *
  * The pane text names the cause. It never proves that the worker waits.
  */
@@ -62,8 +66,36 @@ export function startupBlockReason(
 ): StartupBlockReason | null {
 	if (sessionId !== null) return null;
 	if (now - launchedAt < STARTUP_BLOCK_MS) return null;
-	if (!paneText.toLowerCase().includes(TRUST_WORDS)) return null;
-	return "trust_dialog";
+	const lower = paneText.toLowerCase();
+	if (lower.includes(TRUST_WORDS)) return "trust_dialog";
+	if (lower.includes(ADD_DIRECTORY_WORDS)) return "add_directory_dialog";
+	return null;
+}
+
+/**
+ * The status text for a startup block event.
+ *
+ * The text names which dialog waits and tells the person to act in the pane.
+ */
+export function formatStartupBlock(payload: string | null): string {
+	if (readReason(payload) === "add_directory_dialog") {
+		return "The session waits at the add-directory dialog of Claude Code. Answer it in the pane.";
+	}
+	return "The session waits at the trust dialog of Claude Code. Accept it in the pane.";
+}
+
+function readReason(payload: string | null): StartupBlockReason | null {
+	if (payload === null) return null;
+	let value: unknown;
+	try {
+		value = JSON.parse(payload);
+	} catch {
+		return null;
+	}
+	if (typeof value !== "object" || value === null) return null;
+	const reason = (value as Record<string, unknown>).reason;
+	if (reason === "trust_dialog" || reason === "add_directory_dialog") return reason;
+	return null;
 }
 
 /**
@@ -153,7 +185,7 @@ async function deliverPendingTask(rt: WorkerRuntime, job: Job, state: ClaudeRunS
  * Check the start of a native run.
  *
  * The check reads the pane only while the session did not start. A run that
- * started never reads the pane, because the trust dialog cannot be there.
+ * started never reads the pane, because a startup dialog cannot be there.
  * A failed read leaves the run without an event, and the next poll retries.
  */
 export async function checkStartupBlock(

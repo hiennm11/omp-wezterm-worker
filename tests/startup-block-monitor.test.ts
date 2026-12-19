@@ -22,6 +22,15 @@ import { registerStatusTool } from "../extensions/worker-tools/status.ts";
 const DIALOG =
 	"Is this a project you created or one you trust?\n" + "1. No, exit\n" + "2. Yes, I trust this folder";
 
+const ADD_DIR_DIALOG =
+	"Adding a new directory:\n" +
+	"C:\\Users\\yoga\\.omp\\agent\\wezterm-workers\\sessions\\wz-mxt2b1r0-4\n" +
+	"This session hasn't worked here before. Is this a directory you created or one you trust?\n" +
+	"Claude Code'll be able to read, edit, and execute files here.\n" +
+	"❯ No, start without it\n" +
+	"  Yes, add it\n" +
+	"enter to confirm · esc to exit";
+
 /** A runtime whose polls run only when the test calls them. */
 function fakeRuntime(stateDir: string, paneText: string): { rt: WorkerRuntime; tick: () => void } {
 	const rt = createRuntime(async (_bin, args) => {
@@ -98,6 +107,35 @@ test("the native monitor raises one event for a worker that waits at the trust d
 		assert.equal(events[0]?.condition, "startup_blocked");
 		assert.equal(events[0]?.actionable, true);
 		assert.equal(JSON.parse(events[0]?.payload ?? "{}").reason, "trust_dialog");
+
+		tick();
+		await settle();
+		assert.equal(eventsOfRun(rt.openDb(), job.id).length, 1, "a second tick raises no second event");
+	} finally {
+		rt.closeDb();
+		rmSync(stateDir, { recursive: true, force: true });
+	}
+});
+
+test("the native monitor raises one event for a worker that waits at the add-directory dialog", async () => {
+	const stateDir = mkdtempSync(join(tmpdir(), "wz-startup-"));
+	const sessionDir = join(stateDir, "sessions", "wz-1");
+	mkdirSync(sessionDir, { recursive: true });
+	const { rt, tick } = fakeRuntime(stateDir, ADD_DIR_DIALOG);
+	try {
+		const job = nativeJob(sessionDir);
+		rt.jobs.set(job.id, job);
+		rt.claudeStates.set(job.id, createClaudeRunState(job.id));
+
+		monitorNativeJob(rt, job, () => undefined);
+		tick();
+		await settle();
+
+		const events = eventsOfRun(rt.openDb(), job.id);
+		assert.equal(events.length, 1, "the missing session start raises one event");
+		assert.equal(events[0]?.condition, "startup_blocked");
+		assert.equal(events[0]?.actionable, true);
+		assert.equal(JSON.parse(events[0]?.payload ?? "{}").reason, "add_directory_dialog");
 
 		tick();
 		await settle();
@@ -216,6 +254,47 @@ test("the status tells the person to accept the trust dialog", async () => {
 		assert.match(
 			result.content[0]?.text ?? "",
 			/The session waits at the trust dialog of Claude Code\. Accept it in the pane\./,
+		);
+	} finally {
+		rt.closeDb();
+		rmSync(stateDir, { recursive: true, force: true });
+	}
+});
+
+test("the status tells the person to answer the add-directory dialog", async () => {
+	const stateDir = mkdtempSync(join(tmpdir(), "wz-startup-"));
+	const rt = createRuntime(async () => ({ code: 0, stdout: "", stderr: "" }));
+	rt.config.stateDir = stateDir;
+	try {
+		const job = nativeJob(join(stateDir, "sessions", "wz-1"));
+		rt.jobs.set(job.id, job);
+		createEvent(
+			rt.openDb(),
+			"ev-wz-1-startup-startup_blocked",
+			"wz-1|startup|startup_blocked",
+			job.id,
+			"startup_blocked",
+			"startup_blocked",
+			JSON.stringify({ reason: "add_directory_dialog" }),
+			true,
+			Date.now(),
+		);
+
+		const tools = new Map<string, FakeTool>();
+		registerStatusTool({
+			pi: {
+				zod: fakeZod(),
+				registerTool: (tool: FakeTool) => tools.set("status", tool),
+			} as never,
+			rt,
+			deliver: () => undefined,
+		});
+		const tool = tools.get("status");
+		assert.ok(tool, "the status tool was not registered");
+		const result = await tool.execute("t1", {});
+		assert.match(
+			result.content[0]?.text ?? "",
+			/The session waits at the add-directory dialog of Claude Code\. Answer it in the pane\./,
 		);
 	} finally {
 		rt.closeDb();
