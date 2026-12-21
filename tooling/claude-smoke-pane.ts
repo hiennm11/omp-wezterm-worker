@@ -18,6 +18,9 @@ const STARTUP_ATTEMPTS = 60;
 /** The wait between two reads of a pane, in milliseconds. */
 const PANE_POLL_MS = 1000;
 
+/** The rows that accept the trust dialog. Claude Code 2.1 shows "repository". */
+const TRUST_ROWS = ["Yes, I trust this folder", "Yes, I trust this repository"];
+
 /**
  * Answer the startup prompts of a session, the way the user does.
  *
@@ -27,8 +30,9 @@ const PANE_POLL_MS = 1000;
 export async function answerStartupPrompts(paneId: string): Promise<void> {
 	for (let attempt = 0; attempt < STARTUP_ATTEMPTS; attempt += 1) {
 		const text = await paneText(paneId);
-		if (text.includes("Yes, I trust this folder")) {
-			await selectRow(paneId, text, "Yes, I trust this folder");
+		const trust = TRUST_ROWS.find((row) => text.includes(row));
+		if (trust) {
+			await selectRow(paneId, text, trust);
 			await delay(3000);
 			continue;
 		}

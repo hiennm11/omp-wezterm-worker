@@ -7,9 +7,9 @@
  * after Herdr saw the agent ready, so the answer must come while the spawn
  * call still runs.
  *
- * The helper reads the panes through Herdr. It moves the cursor to the row
- * "Yes, I trust this folder" and confirms it. Each step reads the pane
- * first, so a key that the dialog dropped is sent again on the next read.
+ * The helper reads the panes through Herdr. It moves the cursor to the trust
+ * row and confirms it. Each step reads the pane first, so a key that the
+ * dialog dropped is sent again on the next read.
  */
 
 import { execFileSync } from "node:child_process";
@@ -22,7 +22,7 @@ import { currentPanes } from "./harness.ts";
  * Claude Code shows two dialogs. The first one names the working directory.
  * The second one names the directory of `--add-dir`.
  */
-const TRUST_ROWS = ["Yes, I trust this folder", "Yes, add it"];
+const TRUST_ROWS = ["Yes, I trust this folder", "Yes, I trust this repository", "Yes, add it"];
 
 /**
  * The marks that the dialogs put before the row under the cursor.
