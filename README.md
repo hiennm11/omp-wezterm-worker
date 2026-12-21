@@ -171,6 +171,10 @@ new session id, and attach tasks that the new session already owns. See
    can put extra text into it. The task is not an argv element: Herdr refuses an
    argument with a line break, and a real task has line breaks. The extension
    sends the task with `herdr agent prompt` after the worker is ready.
+   Herdr refuses to start a program in a pane whose shell is not ready. That
+   refusal has the code `agent_pane_busy`, and Herdr sends no byte to the pane
+   then. The launch waits for that shell and tries again. See
+   [ADR 0056](docs/adr/0056-a-launch-retries-a-start-that-a-busy-pane-refuses.md).
 2. A launch waits for a program that accepts an instruction before it sends
    the task. A Claude Code session in a new folder shows its trust dialog, and
    the dialog holds no composer. A prompt in that state goes to the dialog and

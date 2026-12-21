@@ -55,7 +55,7 @@ function herdrRuntime(dir: string, bin: string): { rt: WorkerRuntime; started: s
 	rt.config.runtime = "herdr";
 	rt.config.agyBin = bin;
 	rt.paneRuntime = "herdr";
-	rt.deliveryBound = { intervalMs: 5, attempts: 40 };
+	rt.deliveryBound = { intervalMs: 5, attempts: 400 };
 	const fake = herdrFake();
 	/* The fake of the program waits for the text of the task, the way the
 	   real program waits for the agent prompt of Herdr. */
@@ -95,7 +95,7 @@ function weztermRuntime(dir: string, bin: string): { rt: WorkerRuntime; started:
 	rt.config.runtime = "wezterm";
 	rt.config.agyBin = bin;
 	rt.paneRuntime = "wezterm";
-	rt.deliveryBound = { intervalMs: 5, attempts: 40 };
+	rt.deliveryBound = { intervalMs: 5, attempts: 400 };
 	const fake = weztermFake();
 	rt.wezterm = async (args, env) => {
 		const dash = args.indexOf("--");

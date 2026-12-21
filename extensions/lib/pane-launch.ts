@@ -13,6 +13,7 @@
  *   takes every argument as one element.
  */
 
+import { startAgentProgram } from "./agent-start.ts";
 import { backendLabel, readBackend } from "./backend.ts";
 import { LAYOUT_APPLY_VERB } from "./herdr-layout.ts";
 import type { Job } from "./job.ts";
@@ -283,6 +284,9 @@ function memberOf(value: unknown, key: string): unknown {
  * Herdr starts the program of the kind and passes the arguments after `--`
  * to it. Every argument stays one argv element, so a task with spaces,
  * quotes and `$(...)` keeps its shape.
+ *
+ * Herdr refuses a pane whose shell is not ready with the error
+ * `agent_pane_busy`. The start waits for that shell and tries again.
  */
 async function startAgent(
 	rt: WorkerRuntime,
@@ -293,9 +297,9 @@ async function startAgent(
 ): Promise<string | null> {
 	const kind = agentKindOf(binary);
 	if (kind === null) return `Herdr cannot start the program '${binary}' as an agent.`;
-	const res = await rt.herdr(["agent", "start", job.id, "--kind", kind, "--pane", paneId, "--", ...args]);
-	if (res.code === 0) return null;
-	return `Herdr did not start the worker in pane ${paneId}: ${describeFailure(res)}`;
+	const failure = await startAgentProgram(rt, paneId, job, kind, args, rt.agentStartBound);
+	if (failure === null) return null;
+	return `Herdr did not start the worker in pane ${paneId}: ${failure}`;
 }
 
 /**

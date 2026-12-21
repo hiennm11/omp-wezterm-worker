@@ -67,6 +67,7 @@ omp-wezterm-worker/
 │   │   ├── pane-session.ts      the guard of a pane session
 │   │   ├── pane-id.ts           the pane id at the boundary of the CLI
 │   │   ├── pane-launch.ts       opening a pane and starting a worker in it
+│   │   ├── agent-start.ts       the start of a worker program and its retry
 │   │   ├── pane-launch-wezterm.ts opening a WezTerm pane for a worker
 │   │   ├── launch-delivery.ts   the proof that a worker took its task
 │   │   ├── transcript-messages.ts the user messages that a transcript records
@@ -366,6 +367,7 @@ omp-wezterm-worker/
 │   ├── mixed-machine.ts        the fake machine of the tests of the mixed backends
 │   ├── launch-delivery.test.ts the proof that a worker took its task
 │   ├── launch-delivery-proof.test.ts the launch that proves the delivery
+│   ├── agent-start.test.ts    the retry of the start of a worker program
 │   ├── claude-launch-readiness.test.ts the launch that waits for a session
 │   ├── delivery-helpers.ts     the helpers of the tests of the delivery proof
 │   ├── resume-proof.test.ts    the proof of a resume
