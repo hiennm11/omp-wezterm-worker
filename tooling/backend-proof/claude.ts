@@ -16,6 +16,9 @@ import { runProgram } from "./shared.ts";
 /** The model that the proof uses for a Claude session. */
 export const PROOF_CLAUDE_MODEL = "haiku";
 
+/** The rows that accept the workspace trust prompt of Claude Code. */
+const TRUST_ROWS = ["Yes, I trust this folder", "Yes, I trust this repository"];
+
 /**
  * Write the session-scoped settings of a proof session.
  *
@@ -199,7 +202,7 @@ export async function answerStartupPrompts(paneId: number): Promise<{ trusted: b
 			mcp = await answerMcpPrompt(paneId, text);
 			continue;
 		}
-		if (text.includes("Yes, I trust this folder") && !trusted) {
+		if (TRUST_ROWS.some((trust) => text.includes(trust)) && !trusted) {
 			trusted = await answerTrustPrompt(paneId, text);
 			continue;
 		}
@@ -245,7 +248,7 @@ async function answerTrustPrompt(paneId: number, text: string): Promise<boolean>
 	   of the marked row and moves to the row that names the trust. */
 	const rows = text.split("\n");
 	const marked = rows.findIndex((row) => row.includes("❯"));
-	const trustRow = rows.findIndex((row) => row.includes("Yes, I trust this folder"));
+	const trustRow = rows.findIndex((row) => TRUST_ROWS.some((trust) => row.includes(trust)));
 	const steps = trustRow - marked;
 	for (let step = 0; step < steps; step += 1) {
 		await runProgram("wezterm", ["cli", "send-text", "--no-paste", "--pane-id", String(paneId), "\u001b[B"]);
