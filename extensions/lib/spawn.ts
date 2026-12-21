@@ -26,6 +26,7 @@ import { finalizeJob } from "./lifecycle.ts";
 import { ompArgv } from "./omp-argv.ts";
 import { launchPane } from "./pane-launch.ts";
 import { paneSessionRefusal } from "./pane-session.ts";
+import { writeOmpPolicyHook } from "./policy-omp.ts";
 import { describeFailure } from "./process.ts";
 import { checkSourcePane } from "./resume-guard.ts";
 import type { WorkerRuntime } from "./runtime.ts";
@@ -127,6 +128,7 @@ export async function spawnWorker(rt: WorkerRuntime, params: SpawnParams): Promi
 	// of the contract that the worker received, and it holds the snapshot of
 	// the facts of the worker.
 	writeWorkerContract(job.sessionDir, params.facts ?? null);
+	writeOmpPolicyHook(job.sessionDir);
 
 	// The launch attempt keeps the state of the window between the pane
 	// creation and the receipt. A crash in that window leaves an attempt
@@ -290,6 +292,7 @@ export async function resumeWorker(
 	   launch, so the argv names a file that holds the snapshot of the facts
 	   of the source run. */
 	writeBootstrapPrompt(job.sessionDir);
+	writeOmpPolicyHook(job.sessionDir);
 
 	// The task is not repeated: the transcript already holds it. A follow-up
 	// message restarts the turn; without one the worker opens on its

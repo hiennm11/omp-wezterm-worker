@@ -139,6 +139,8 @@ omp-wezterm-worker/
 │   │   ├── comms-check.ts       the communication check of the exchanged text
 │   │   ├── task-shape.ts        the sections that a task text needs
 │   │   ├── worker-context.ts    the run context of a worker
+│   │   ├── worker-policy.ts     the shared shell policy rules and matcher
+│   │   ├── policy-omp.ts        the self-contained OMP policy hook adapter
 │   │   └── worker-bootstrap.ts  the tools of a worker process
 │   ├── agy-mod/                 the session scope of an Antigravity CLI worker
 │   │   ├── hooks/
@@ -386,6 +388,8 @@ omp-wezterm-worker/
 │   ├── execution-loss-wake.test.ts the wake for execution_loss and the replay mark
 │   ├── claude-dialog-stall.test.ts the dialog_stall event for a Claude Code question box
 │   ├── dialog-stall.test.ts        the blocked-state dialog_stall rule for OMP and Claude Code
+│   ├── worker-policy.test.ts       the shared shell policy matcher rules
+│   ├── policy-omp.test.ts          the generated OMP policy hook and argv flag
 │   └── handoff.test.ts             the handoff note generator, read-only source and CLI script
 ├── docs/
 │   ├── usage.md                 the parameters of a spawn and the tasks of a worker
