@@ -89,6 +89,7 @@ export const CHECKED_DOCUMENTS = [
 	"docs/adr/0053-a-handoff-note-is-generated-from-the-database-without-a-model.md",
 	"docs/adr/0054-the-active-worker-count-reads-the-database-and-the-pane-list.md",
 	"docs/adr/0055-the-worker-no-longer-proposes-facts.md",
+	"docs/adr/0056-a-launch-retries-a-start-that-a-busy-pane-refuses.md",
 	"docs/plans/recoverable-omp-supervision.md",
 	"docs/plans/worker-eval-v0.1.md",
 	"docs/evidence/claude-permission-box.md",

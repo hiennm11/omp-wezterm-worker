@@ -218,6 +218,13 @@ question. A launch waits for the readiness proof before it sends the task.
 The wait sends no text.
 _Avoid_: Composer proof, startup check
 
+**Busy pane**:
+A pane of Herdr whose shell is not ready for a program. The command
+`herdr agent start` refuses such a pane with the error `agent_pane_busy`.
+Herdr sends no byte to the pane then, so the refusal starts no program. A
+launch waits for the shell of the pane and tries again. See ADR 0056.
+_Avoid_: Busy worker, blocked pane
+
 **Pasted block**:
 The composer of the OMP TUI renders a long multi-line task as one pasted
 block. The Enter of the agent prompt does not submit that block, so the

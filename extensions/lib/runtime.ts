@@ -9,6 +9,7 @@
  * fake `exec` and needs no real process.
  */
 
+import { type AgentStartBound, DEFAULT_AGENT_START_BOUND } from "./agent-start.ts";
 import type { AgyRunState } from "./agy-run-state.ts";
 import type { BridgeState } from "./claude-bridge.ts";
 import type { ClaudeRunState } from "./claude-run-state.ts";
@@ -98,6 +99,14 @@ export interface WorkerRuntime {
 	 * when the evidence stays absent, and it waits this long again.
 	 */
 	deliveryBound: DeliveryBound;
+	/**
+	 * The bound of the wait for the shell of a new pane.
+	 *
+	 * Herdr refuses to start a program in a pane whose shell is not ready.
+	 * The start waits for that shell and tries again. The bound is a
+	 * parameter of the runtime, so a test needs no long wait.
+	 */
+	agentStartBound: AgentStartBound;
 	/** Ids of the workers with a stop in flight. */
 	readonly stopping: Set<string>;
 	/** Ids of the workers launched since the last user prompt. */
@@ -209,6 +218,7 @@ export function createRuntime(exec: RunFn = run): WorkerRuntime {
 		errors: [],
 		stopConfirm: { attempts: 20, intervalMs: 250 },
 		deliveryBound: { ...DEFAULT_DELIVERY_BOUND },
+		agentStartBound: { ...DEFAULT_AGENT_START_BOUND },
 		stopping: new Set(),
 		requestLaunches: [],
 		db: null,
