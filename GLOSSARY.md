@@ -282,6 +282,10 @@ _Avoid_: Profile, template
 **Restricted tool list**:
 A non-empty list that limits the tools available to an OMP worker. The worker report tool is added when it is absent.
 _Avoid_: Tool preset
+
+**Worker policy hook**:
+The self-contained hook file in the session directory of an OMP worker that blocks forbidden shell commands on the `bash` tool. The launch passes it with `--hook`. See ADR 0057.
+_Avoid_: Safety script, bash filter
 ## Agreed supervision terms
 
 These terms describe the supervision model. The runtime enforces the acquisition, the release and the takeover of a task. It also checks the authority of the control tools `steer`, `cancel`, `cleanup` and `resume`, of the record tools `ack` and `resolve`, and of the delivery of a result. The runtime checks the authority of the automatic path of a monitor too. The end and the stop of a monitor run as counted actions, so the release waits for them.

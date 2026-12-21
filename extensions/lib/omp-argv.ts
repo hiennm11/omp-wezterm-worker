@@ -10,6 +10,7 @@ import { existsSync } from "node:fs";
 
 import { bootstrapPromptFile } from "./bootstrap-prompt.ts";
 import type { Job } from "./job.ts";
+import { ompPolicyHookFile } from "./policy-omp.ts";
 import { withWorkerTools } from "./preset.ts";
 
 /**
@@ -25,6 +26,8 @@ export function ompArgv(job: Job, resumeFile: string | null): string[] {
 	// finished task from a silent one.
 	const prompt = bootstrapPromptFile(job.sessionDir);
 	if (existsSync(prompt)) args.push("--append-system-prompt", prompt);
+	const policyHook = ompPolicyHookFile(job.sessionDir);
+	if (existsSync(policyHook)) args.push("--hook", policyHook);
 	if (resumeFile) args.push("--resume", resumeFile);
 	if (job.model) args.push("--model", job.model);
 	const tools = withWorkerTools(job.tools);
