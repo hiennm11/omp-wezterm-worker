@@ -40,6 +40,9 @@ const DEAD_START = "2026-10-23T01:00:00.000Z";
 /** The worker of the tests. */
 const WORKER = "wz-restart-1";
 
+/** The result that the state directory holds for the worker. */
+const RESULT_TEXT = "result owned by session A";
+
 /**
  * A run that the state directory holds.
  *
@@ -262,7 +265,7 @@ test("hypothesis C: another session skips replay by design but can still read th
 	seedRun(stateDir, {
 		status: "completed",
 		finishedAt: now,
-		result: "result owned by session A",
+		result: RESULT_TEXT,
 		paneId: null,
 		sessionFile,
 		runtime: "herdr",
@@ -279,11 +282,17 @@ test("hypothesis C: another session skips replay by design but can still read th
 		assert.deepEqual(host.delivered, []);
 
 		const resultReply = await host.call("wezterm_worker_result", { workerId: WORKER });
-		assert.ok(host.text(resultReply).includes("result owned by session A"));
+		assert.ok(host.text(resultReply).includes(RESULT_TEXT));
 
+		/* The status names the length of the result and the tool that reads
+		   it. The status never holds the text of the result. */
 		const statusReply = await host.call("wezterm_worker_status", { workerId: WORKER });
 		assert.ok(host.text(statusReply).includes("COMPLETED"));
-		assert.ok(host.text(statusReply).includes("result owned by session A"));
+		assert.ok(!host.text(statusReply).includes(RESULT_TEXT));
+		assert.match(
+			host.text(statusReply),
+			new RegExp(`resultSize: ${RESULT_TEXT.length} characters\\. Read it with wezterm_worker_result\\.`),
+		);
 	} finally {
 		await host.cleanup();
 		rmSync(stateDir, { recursive: true, force: true });

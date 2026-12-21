@@ -1,8 +1,11 @@
 /**
- * The line of the status tool that counts the file changes of a worker.
+ * The lines of the status tool that report a worker.
  *
- * Only an OMP worker shows the line. A Claude worker has no count, and a
- * worker with no transcript that the owner can read shows no line.
+ * The line of the file changes counts the changes. Only an OMP worker shows
+ * it. A Claude worker has no count, and a worker with no transcript that the
+ * owner can read shows no line. The line of the result names the length of
+ * the result and the tool that reads it. The text of the result stays out of
+ * the status.
  */
 
 import assert from "node:assert/strict";
@@ -16,7 +19,10 @@ import { registerStatusTool } from "../extensions/worker-tools/status.ts";
 import { cleanup, fakeRuntime, makeDirs, nativeJob } from "./reattach-native-helpers.ts";
 
 interface FakeTool {
-	execute: (id: string, params: Record<string, unknown>) => Promise<{ content: { text: string }[] }>;
+	execute: (
+		id: string,
+		params: Record<string, unknown>,
+	) => Promise<{ content: { text: string }[]; details: Record<string, unknown> }>;
 }
 
 function fakeZod(): never {
@@ -24,7 +30,7 @@ function fakeZod(): never {
 	return { string: () => chain, number: () => chain, object: () => chain } as never;
 }
 
-async function statusText(rt: WorkerRuntime): Promise<string> {
+async function statusReply(rt: WorkerRuntime): Promise<{ text: string; details: Record<string, unknown> }> {
 	const tools = new Map<string, FakeTool>();
 	registerStatusTool({
 		pi: { zod: fakeZod(), registerTool: (tool: FakeTool) => tools.set("status", tool) } as never,
@@ -32,7 +38,11 @@ async function statusText(rt: WorkerRuntime): Promise<string> {
 		deliver: () => undefined,
 	});
 	const result = await tools.get("status")?.execute("t1", {});
-	return result?.content[0]?.text ?? "";
+	return { text: result?.content[0]?.text ?? "", details: result?.details ?? {} };
+}
+
+async function statusText(rt: WorkerRuntime): Promise<string> {
+	return (await statusReply(rt)).text;
 }
 
 test("an OMP worker shows the count of the file changes", async () => {
@@ -121,6 +131,55 @@ test("the status tool reads the count from the transcript of a running worker", 
 		rt.jobs.set(job.id, job);
 		const text = await statusText(rt);
 		assert.match(text, /changes\s+: 2 edit call\(s\) in 1 turns/);
+	} finally {
+		await cleanup(rt, dir);
+	}
+});
+
+test("the status shows a pointer to the result and keeps the text out of the status", async () => {
+	const { dir, sessionDir } = makeDirs();
+	const { rt } = fakeRuntime(dir, ["w1:p7"]);
+	try {
+		const result = "The answer of the worker. ".repeat(20);
+		const job = nativeJob(sessionDir, { backend: "omp", status: "completed", result });
+		rt.jobs.set(job.id, job);
+		const reply = await statusReply(rt);
+		assert.ok(!reply.text.includes(result), "the status shows the whole result of the worker");
+		assert.match(
+			reply.text,
+			new RegExp(`resultSize: ${result.length} characters\\. Read it with wezterm_worker_result\\.`),
+		);
+		const workers = reply.details.workers as Array<{ result?: string | null }>;
+		assert.equal(workers[0]?.result, result, "the details do not hold the whole result");
+	} finally {
+		await cleanup(rt, dir);
+	}
+});
+
+test("the status names the length of the result once", async () => {
+	const { dir, sessionDir } = makeDirs();
+	const { rt } = fakeRuntime(dir, ["w1:p7"]);
+	try {
+		const result = "The answer of the worker. ".repeat(20);
+		const job = nativeJob(sessionDir, { backend: "omp", status: "completed", result });
+		rt.jobs.set(job.id, job);
+		const text = await statusText(rt);
+		const matches = text.match(new RegExp(`${result.length} characters`, "g")) ?? [];
+		assert.equal(matches.length, 1, "the status names the length of the result once");
+	} finally {
+		await cleanup(rt, dir);
+	}
+});
+
+test("the status shows no result line for a worker without a result", async () => {
+	const { dir, sessionDir } = makeDirs();
+	const { rt } = fakeRuntime(dir, ["w1:p7"]);
+	try {
+		const job = nativeJob(sessionDir, { backend: "omp", status: "completed", result: null });
+		rt.jobs.set(job.id, job);
+		const text = await statusText(rt);
+		assert.doesNotMatch(text, /result\s+:/);
+		assert.doesNotMatch(text, /wezterm_worker_result/);
 	} finally {
 		await cleanup(rt, dir);
 	}

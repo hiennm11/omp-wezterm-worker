@@ -11,7 +11,7 @@ import { isActive, type Job } from "../lib/job.ts";
 import { requestUsageOf } from "../lib/native-usage-report.ts";
 import { formatStartupBlock } from "../lib/startup-block.ts";
 import { selectStatusJobs } from "../lib/status-list.ts";
-import { type StatusRow, statusRow } from "../lib/status-row.ts";
+import { resultLines, type StatusRow, statusRow } from "../lib/status-row.ts";
 import { listSessionFiles, summarizeSession } from "../lib/transcript.ts";
 import { formatUsage, jobUsage, requestWorkerIds } from "../lib/usage-report.ts";
 import { reply, type ToolDeps } from "./kit.ts";
@@ -77,12 +77,7 @@ function formatRow(r: StatusRow): string {
 			? `  idle      : ${Math.round(r.idleMs / 1000)}s since last activity`
 			: null,
 		r.currentTool ? `  running   : ${r.currentTool}` : null,
-		r.result ? `  result    : ${r.result}` : null,
-		r.resultSize
-			? r.resultSize.cut
-				? `  resultSize: ${r.resultSize.deliveredLength} chars (cut from ${r.resultSize.originalLength})`
-				: `  resultSize: ${r.resultSize.deliveredLength} chars`
-			: null,
+		...resultLines(r.result, r.resultSize),
 		`  facts     : ${r.factsCount}`,
 		r.native ? `  native    : ${r.native}` : null,
 		r.permission ? `  permission: ${r.permission.state}: ${r.permission.command}` : null,
