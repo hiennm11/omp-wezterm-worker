@@ -207,6 +207,29 @@ function resultSizeOf(jobId: string, status: JobStatus, result: string | null): 
 }
 
 /**
+ * The lines that point to the result of a worker.
+ *
+ * The lines name the length of the result and the tool that reads it. The
+ * text of the result stays in the details of the reply.
+ *
+ * The pointer and the size show the same fact when the delivery cut
+ * nothing. The two lines then merge into one line. A cut result has two
+ * lengths, so the lines stay separate and each line holds one length.
+ */
+export function resultLines(result: string | null, size: ResultSize | null): string[] {
+	if (!result) return [];
+	const originalLength = size?.originalLength ?? result.length;
+	const deliveredLength = size?.deliveredLength ?? originalLength;
+	if (deliveredLength >= originalLength) {
+		return [`  resultSize: ${originalLength} characters. Read it with wezterm_worker_result.`];
+	}
+	return [
+		`  result    : ${originalLength} characters. Read it with wezterm_worker_result.`,
+		`  resultSize: ${deliveredLength} characters delivered (cut)`,
+	];
+}
+
+/**
  * The truth that a restart cut the counts of a native run.
  *
  * The live state holds the time of the restart. A finished run keeps it on

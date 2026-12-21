@@ -63,7 +63,7 @@ test("finished worker with short result and no facts snapshot reports length and
 			cut: false,
 		});
 		assert.equal(rows[0].factsCount, 0);
-		assert.match(text, /resultSize: 12 chars\b/);
+		assert.match(text, /resultSize: 12 characters\. Read it with wezterm_worker_result\./);
 		assert.doesNotMatch(text, /cut from/);
 		assert.match(text, /facts\s+: 0\b/);
 	} finally {
@@ -89,7 +89,10 @@ test("finished worker with result at MAX_RESULT_CHARS is not marked cut", async 
 			originalLength: MAX_RESULT_CHARS,
 			cut: false,
 		});
-		assert.match(text, new RegExp(`resultSize: ${MAX_RESULT_CHARS} chars\\b`));
+		assert.match(
+			text,
+			new RegExp(`resultSize: ${MAX_RESULT_CHARS} characters\\. Read it with wezterm_worker_result\\.`),
+		);
 		assert.doesNotMatch(text, /cut from/);
 	} finally {
 		await cleanup(rt, dir);
@@ -133,7 +136,8 @@ test("finished worker with result above MAX_RESULT_CHARS reports real delivered 
 			originalLength: 20_000,
 			cut: true,
 		});
-		assert.match(text, new RegExp(`resultSize: ${deliveredBody.length} chars \\(cut from 20000\\)`));
+		assert.match(text, /result {4}: 20000 characters\. Read it with wezterm_worker_result\./);
+		assert.match(text, new RegExp(`resultSize: ${deliveredBody.length} characters delivered \\(cut\\)`));
 	} finally {
 		await cleanup(rt, dir);
 	}
