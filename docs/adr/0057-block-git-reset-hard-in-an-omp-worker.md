@@ -43,20 +43,30 @@ environment assignments, and git global flags before `reset` (such as `-C`,
 `-c`, and `--git-dir`). The block reason tells the worker to stop and report
 to the owner.
 
-The matcher skips common command wrappers before the binary, together with
-their flags and arguments: `env`, `timeout`, `xargs`, `command`, `sudo`,
-`nohup`, and `time`. It also inspects the command string after `-c` (including
+The matcher skips shell words (`if`, `then`, `elif`, `else`, `while`, `until`,
+`do`, `{`, and `!`) only at the start of a simple command. It skips common
+command wrappers before the binary, together with their flags and arguments:
+`env`, `timeout`, `xargs`, `command`, `sudo`, `nohup`, `time`, and `nice`
+(with `-n`). It also inspects the command string after `-c` (including
 combined short flags such as `-lc`) of `sh`, `bash`, `zsh`, and `dash`.
 
-The matcher limits recursive `-c` inspection to a depth of 4. Above depth 4,
-the rule stops and does not block.
+The matcher inspects command substitutions inside backticks (unquoted or in
+double quotes) and inside `$(...)` (unquoted or in double quotes). It does not
+inspect text inside single quotes.
+
+The matcher limits recursive inspection of `-c` strings and command
+substitutions to a depth of 4. Above depth 4, the rule stops and does not
+block.
 
 The rule does not block `git reset --soft`, `git reset --mixed`,
 `git reset HEAD <file>`, `git status`, `git reset -- --hard`, or quoted text
 such as `echo "git reset --hard"` and `git log --grep="reset --hard"`. It
-also passes safe wrapped commands such as `sh -c 'git status'`,
-`bash -c "echo git reset --hard"`, `env FOO=1 git status`,
-`timeout 5 git log`, and `xargs echo git reset --hard`.
+passes single-quoted substitutions such as ``echo '`git reset --hard`'`` and
+`echo '$(git reset --hard)'`, and non-leading keywords such as
+`echo then git reset --hard`. It also passes safe wrapped commands such as
+`sh -c 'git status'`, `bash -c "echo git reset --hard"`,
+`env FOO=1 git status`, `timeout 5 git log`, and
+`xargs echo git reset --hard`.
 
 ## Backends without a rule
 
@@ -68,14 +78,17 @@ backend on top of `extensions/lib/worker-policy.ts`.
 
 ## Limits
 
+The rule stops accidents. It does not stop a model that tries to evade it.
+
 The OMP hook inspects only the `bash` tool of OMP (`event.toolName === "bash"`)
 and reads only `event.input.command`. Every other tool call passes without a
 check.
 
-Static shell command parsing can still miss indirect commands. Known misses
-include a flag stored in a shell variable (`FLAG=--hard && git reset $FLAG`),
-an `eval` command (`eval "git reset --hard"`), and nested shell `-c` calls
-deeper than depth 4.
+Static shell command parsing misses indirect commands. Known misses include a
+flag stored in a shell variable (`FLAG=--hard && git reset $FLAG`), an `eval`
+command (`eval "git reset --hard"`), `cmd /c` (`cmd /c "git reset --hard"`),
+`powershell -Command` (`powershell -Command "git reset --hard"`), and nested
+`-c` calls or command substitutions deeper than depth 4.
 
 ## Consequences
 

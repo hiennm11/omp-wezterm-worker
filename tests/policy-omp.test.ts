@@ -97,6 +97,23 @@ function nestShC(inner: string, levels: number): string {
 	return command;
 }
 
+function nestDollarParen(inner: string, levels: number): string {
+	let command = inner;
+	for (let i = 0; i < levels; i += 1) {
+		command = `echo "$(${command})"`;
+	}
+	return command;
+}
+
+function nestBackticks(inner: string, levels: number): string {
+	let command = inner;
+	for (let i = 0; i < levels; i += 1) {
+		const escaped = command.replace(/\\/g, "\\\\").replace(/`/g, "\\`");
+		command = `echo \`${escaped}\``;
+	}
+	return command;
+}
+
 const PARITY_COMMANDS = [
 	"git reset --hard",
 	"git reset --hard origin/master",
@@ -130,9 +147,34 @@ const PARITY_COMMANDS = [
 	"env FOO=1 git status",
 	"timeout 5 git log",
 	"xargs echo git reset --hard",
+	"if true; then git reset --hard; fi",
+	"for i in 1; do git reset --hard; done",
+	"if false; then echo x; else git reset --hard; fi",
+	"if false; then echo x; elif git reset --hard; then echo y; fi",
+	"if git reset --hard; then echo x; fi",
+	"while git reset --hard; do break; done",
+	"until git reset --hard; do break; done",
+	"{ git reset --hard; }",
+	"! git reset --hard",
+	"echo `git reset --hard`",
+	'echo "`git reset --hard`"',
+	'echo "$(git reset --hard)"',
+	"nice git reset --hard",
+	"nice -n 5 git reset --hard",
+	"echo '`git reset --hard`'",
+	"echo '$(git reset --hard)'",
+	"echo then git reset --hard",
+	'git commit -m "if x then git reset --hard"',
+	"find . -name x {} git",
 	nestShC("git reset --hard", 4),
 	nestShC("git reset --hard", 5),
+	nestDollarParen("git reset --hard", 4),
+	nestDollarParen("git reset --hard", 5),
+	nestBackticks("git reset --hard", 4),
+	nestBackticks("git reset --hard", 5),
 	'eval "git reset --hard"',
+	'cmd /c "git reset --hard"',
+	'powershell -Command "git reset --hard"',
 ];
 
 test("writeOmpPolicyHook writes a self-contained file with no imports in the session directory", () => {
