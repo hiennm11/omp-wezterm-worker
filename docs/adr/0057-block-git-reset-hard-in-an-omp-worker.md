@@ -37,15 +37,26 @@ every tool call of a worker by accident.
 
 This change adds only one rule: `no-git-reset-hard`.
 
-The rule blocks `git reset --hard` across simple shell command segments,
-including chained commands (`&&`, `||`, `;`, `|`, `&`, newlines), leading
+The rule blocks `git reset --hard` across simple shell command segments. It
+handles chained commands (`&&`, `||`, `;`, `|`, `&`, newlines), leading
 environment assignments, and git global flags before `reset` (such as `-C`,
 `-c`, and `--git-dir`). The block reason tells the worker to stop and report
 to the owner.
 
+The matcher skips common command wrappers before the binary, together with
+their flags and arguments: `env`, `timeout`, `xargs`, `command`, `sudo`,
+`nohup`, and `time`. It also inspects the command string after `-c` (including
+combined short flags such as `-lc`) of `sh`, `bash`, `zsh`, and `dash`.
+
+The matcher limits recursive `-c` inspection to a depth of 4. Above depth 4,
+the rule stops and does not block.
+
 The rule does not block `git reset --soft`, `git reset --mixed`,
 `git reset HEAD <file>`, `git status`, `git reset -- --hard`, or quoted text
-such as `echo "git reset --hard"` and `git log --grep="reset --hard"`.
+such as `echo "git reset --hard"` and `git log --grep="reset --hard"`. It
+also passes safe wrapped commands such as `sh -c 'git status'`,
+`bash -c "echo git reset --hard"`, `env FOO=1 git status`,
+`timeout 5 git log`, and `xargs echo git reset --hard`.
 
 ## Backends without a rule
 
@@ -61,9 +72,10 @@ The OMP hook inspects only the `bash` tool of OMP (`event.toolName === "bash"`)
 and reads only `event.input.command`. Every other tool call passes without a
 check.
 
-Static shell command parsing can miss indirect commands. For example, the rule
-does not block `sh -c "git reset --hard"` or a flag stored in a shell variable
-such as `FLAG=--hard && git reset $FLAG`.
+Static shell command parsing can still miss indirect commands. Known misses
+include a flag stored in a shell variable (`FLAG=--hard && git reset $FLAG`),
+an `eval` command (`eval "git reset --hard"`), and nested shell `-c` calls
+deeper than depth 4.
 
 ## Consequences
 

@@ -88,6 +88,15 @@ function jobIn(sessionDir: string): Job {
 	} as Job;
 }
 
+function nestShC(inner: string, levels: number): string {
+	let command = inner;
+	for (let i = 0; i < levels; i += 1) {
+		const escaped = command.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+		command = `sh -c "${escaped}"`;
+	}
+	return command;
+}
+
 const PARITY_COMMANDS = [
 	"git reset --hard",
 	"git reset --hard origin/master",
@@ -102,6 +111,28 @@ const PARITY_COMMANDS = [
 	'echo "git reset --hard"',
 	'git log --grep="reset --hard"',
 	"git reset -- --hard",
+	"sh -c 'git reset --hard'",
+	'bash -c "git reset --hard HEAD"',
+	"bash -lc 'cd x && git reset --hard'",
+	`sh -c "sh -c 'git reset --hard'"`,
+	"zsh -c 'git reset --hard'",
+	"dash -c 'git reset --hard'",
+	"timeout 5 git reset --hard",
+	"xargs git reset --hard",
+	"env git reset --hard",
+	"env -i FOO=1 git reset --hard",
+	"command git reset --hard",
+	"sudo git reset --hard",
+	"nohup git reset --hard",
+	"time git reset --hard",
+	"sh -c 'git status'",
+	'bash -c "echo git reset --hard"',
+	"env FOO=1 git status",
+	"timeout 5 git log",
+	"xargs echo git reset --hard",
+	nestShC("git reset --hard", 4),
+	nestShC("git reset --hard", 5),
+	'eval "git reset --hard"',
 ];
 
 test("writeOmpPolicyHook writes a self-contained file with no imports in the session directory", () => {
