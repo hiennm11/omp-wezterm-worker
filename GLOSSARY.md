@@ -507,8 +507,7 @@ means that the worker keeps the policy of the user.
 _Avoid_: Sandbox mode, permission, approval mode
 
 **Startup block**:
-The state of a native worker whose session did not start. The worker waits
-for the person, who accepts the trust dialog of Claude Code in the pane.
+The state of a native worker whose session did not start because an unanswerable startup dialog waits for the person in the pane. Allowed folder-trust and add-directory dialogs are answered automatically (ADR 0058).
 _Avoid_: Dialog, permission request, idle worker
 
 **Rate limit**:
@@ -613,7 +612,7 @@ The dialog of Antigravity CLI that asks for the trust of the workspace before th
 _Avoid_: Permission prompt, startup block
 
 **Trusted workspace of an Antigravity CLI worker**:
-The folder that the extension trusts for one session of a worker of the Antigravity CLI. The extension trusts the worktree that it created for an isolated worker. The file of the settings of the session holds the folder in the key `trustedWorkspaces`. The trust store of the user never changes. A worker in a folder of the caller gets no trusted workspace and waits at the trust dialog.
+The working folder that the extension trusts for one session of an Antigravity CLI worker. The extension trusts any folder that passes the folder rule of ADR 0058, on both isolated and non-isolated spawns and on resume. The session settings file holds that folder in `trustedWorkspaces`, and the trust store of the user stays unchanged. The home folder, each parent of the home folder and each drive root get no trust.
 _Avoid_: Trust store of the user, trust dialog
 
 **Session scope**:
@@ -779,11 +778,12 @@ task.
 _Avoid_: Background job, background call, native background task
 
 **Startup block of the Antigravity CLI**:
-A worker of the Antigravity CLI that waits at the trust dialog of the
-program. The error `agent_not_ready` of the command `herdr agent start` and a
-missing `SessionStart` hook prove the block. A later `SessionStart` hook
-resolves it. The extension never answers the dialog. An isolated worker waits
-at no dialog, because the extension trusts its worktree.
+A worker of the Antigravity CLI that waits at a startup dialog that the
+extension could not answer. The error `agent_not_ready` of `herdr agent start`
+and a missing `SessionStart` hook prove the block. The status tool names
+`Antigravity CLI` for this event. Once the person unblocks the composer, the
+monitor sends the pending task prompt and the `SessionStart` hook resolves the
+event. See ADR 0058.
 _Avoid_: Trust dialog, startup block of Claude Code
 
 **Usage of the Antigravity CLI**:

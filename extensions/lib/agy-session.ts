@@ -6,13 +6,12 @@
  * directory of the worker. The program runs the hooks of the session through
  * the command processor of Windows, so the pane must find `cmd`.
  *
- * The launch never writes under `~/.gemini/`. It never answers the trust
- * dialog of the program. The scope of the session comes from the flag
- * `--add-dir`, and the settings of the session come from the flag
- * `--settings`.
+ * The launch never writes under `~/.gemini/`. The scope of the session comes
+ * from the flag `--add-dir`, and the settings of the session come from the
+ * flag `--settings`.
  *
- * The evidence of the rules of this module sits in ADR 0038 and in the
- * amendment of ADR 0038.
+ * The evidence of the rules of this module sits in ADR 0038, ADR 0039 and
+ * ADR 0058.
  */
 
 import { writeFileSync } from "node:fs";
@@ -109,8 +108,8 @@ export function agySettingsFile(sessionDir: string): string {
  * only. It names no other tool, so the permission of the person stays for
  * every other call.
  *
- * The key `trustedWorkspaces` holds the working folder of the worker, when
- * the extension created that folder. The key holds one entry and no glob.
+ * The key `trustedWorkspaces` holds the working folder of the worker when
+ * the folder rule of ADR 0058 allows it. The key holds one entry and no glob.
  * A session without a trusted folder holds no key.
  *
  * The key `permissions.ask` holds the rule for every shell command when the

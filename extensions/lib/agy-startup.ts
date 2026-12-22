@@ -7,19 +7,23 @@
  *
  * The fact that proves the block is the error `agent_not_ready` of the
  * command `herdr agent start`. The missing `SessionStart` hook is the second
- * fact. The extension never reads the text of the pane, because the pane
- * text proves nothing (ADR 0010). The extension never answers the trust
- * dialog.
+ * fact. When a launch or resume cannot answer the dialog automatically
+ * (ADR 0058), the pane stays open and the monitor raises `startup_blocked`.
  *
  * The decision is a pure function of the state of the run, so a test can
  * check it without a pane.
  */
 
+import { inputDelivered } from "./agy-delivery.ts";
 import type { AgyRunState } from "./agy-run-state.ts";
 import type { LifecycleDb } from "./db.ts";
 import { raiseEvent } from "./event-wake.ts";
 import { eventKey, resolveObsoleteEvent } from "./events.ts";
+import type { Job } from "./job.ts";
+import { awaitEvidence } from "./launch-delivery.ts";
+import { paneTail, sendToPane } from "./pane.ts";
 import type { WorkerRuntime } from "./runtime.ts";
+import { agyComposerReady } from "./startup-trust.ts";
 
 /** The error that `herdr agent start` returns when the program is not ready. */
 export const AGY_NOT_READY = "agent_not_ready";
@@ -81,7 +85,7 @@ export function recordAgyStartupBlock(
 			runId,
 			kind: AGY_STARTUP_CONDITION,
 			condition: AGY_STARTUP_CONDITION,
-			payload: JSON.stringify({ reason }),
+			payload: JSON.stringify({ reason, backend: "agy" }),
 			actionable: true,
 		},
 		now,
@@ -103,4 +107,47 @@ export function resolveAgyStartupBlock(db: LifecycleDb, runId: string, now: numb
 		"The session of the worker started.",
 		now,
 	);
+}
+
+/**
+ * Deliver the pending task prompt once the composer of a blocked agy run is ready.
+ *
+ * Clears the prompt before sending so a later poll never sends a second copy.
+ * Antigravity CLI fires `SessionStart` only after receiving its first prompt, so
+ * without this delivery a manually unblocked worker stays idle until timeout.
+ */
+export async function deliverPendingAgyTask(rt: WorkerRuntime, job: Job, state: AgyRunState): Promise<void> {
+	const prompt = state.pendingTaskPrompt;
+	if (prompt === null || job.paneId === null) return;
+	const bridge = rt.bridges.get(job.id);
+	if (!bridge) return;
+	const proof = () => inputDelivered(bridge.observations, prompt);
+	if (proof()) {
+		state.pendingTaskPrompt = null;
+		job.error = null;
+		rt.persist();
+		return;
+	}
+	let text = "";
+	try {
+		text = await paneTail(rt, job, 200);
+	} catch {
+		return;
+	}
+	if (!agyComposerReady(text)) return;
+	state.pendingTaskPrompt = null;
+	const sent = await sendToPane(rt, job, prompt);
+	if (!sent.ok) {
+		job.error = `Herdr did not deliver the task to the worker in pane ${job.paneId}: ${sent.error}`;
+		rt.persist();
+		return;
+	}
+	const delivery = await awaitEvidence(job, proof, rt.deliveryBound);
+	if (!delivery.delivered) {
+		job.error = delivery.error;
+		rt.persist();
+		return;
+	}
+	job.error = null;
+	rt.persist();
 }

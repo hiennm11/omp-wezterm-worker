@@ -10,6 +10,7 @@
  * A test can check it without a pane.
  */
 
+import { backendLabel, type RunBackend } from "./backend.ts";
 import { promptSubmitted } from "./claude-bridge.ts";
 import type { ClaudeRunState } from "./claude-run-state.ts";
 import { composerProof } from "./claude-session.ts";
@@ -35,8 +36,12 @@ export const STARTUP_CONDITION = "startup_blocked";
 /** The evidence id of the startup block. The run has one startup. */
 const STARTUP_EVIDENCE_ID = "startup";
 
-/** The words that the trust dialog of Claude Code shows. */
-const TRUST_WORDS = "trust this folder";
+/** The words that a workspace trust dialog shows. */
+const TRUST_WORDS = [
+	"trust this folder",
+	"trust this repository",
+	"do you trust the contents of this project",
+];
 
 /** The words that the add-directory dialog of Claude Code shows. */
 const ADD_DIRECTORY_WORDS = "adding a new directory";
@@ -67,7 +72,7 @@ export function startupBlockReason(
 	if (sessionId !== null) return null;
 	if (now - launchedAt < STARTUP_BLOCK_MS) return null;
 	const lower = paneText.toLowerCase();
-	if (lower.includes(TRUST_WORDS)) return "trust_dialog";
+	if (TRUST_WORDS.some((words) => lower.includes(words))) return "trust_dialog";
 	if (lower.includes(ADD_DIRECTORY_WORDS)) return "add_directory_dialog";
 	return null;
 }
@@ -75,27 +80,35 @@ export function startupBlockReason(
 /**
  * The status text for a startup block event.
  *
- * The text names which dialog waits and tells the person to act in the pane.
+ * The text names which dialog waits, the backend of the run, and tells the
+ * person to act in the pane.
  */
 export function formatStartupBlock(payload: string | null): string {
-	if (readReason(payload) === "add_directory_dialog") {
-		return "The session waits at the add-directory dialog of Claude Code. Answer it in the pane.";
+	const { reason, backend } = readPayload(payload);
+	const label = backendLabel(backend);
+	if (reason === "add_directory_dialog") {
+		return `The session waits at the add-directory dialog of ${label}. Answer it in the pane.`;
 	}
-	return "The session waits at the trust dialog of Claude Code. Accept it in the pane.";
+	return `The session waits at the trust dialog of ${label}. Accept it in the pane.`;
 }
 
-function readReason(payload: string | null): StartupBlockReason | null {
-	if (payload === null) return null;
+function readPayload(payload: string | null): { reason: StartupBlockReason | null; backend: RunBackend } {
+	if (payload === null) return { reason: null, backend: "claude" };
 	let value: unknown;
 	try {
 		value = JSON.parse(payload);
 	} catch {
-		return null;
+		return { reason: null, backend: "claude" };
 	}
-	if (typeof value !== "object" || value === null) return null;
-	const reason = (value as Record<string, unknown>).reason;
-	if (reason === "trust_dialog" || reason === "add_directory_dialog") return reason;
-	return null;
+	if (typeof value !== "object" || value === null) return { reason: null, backend: "claude" };
+	const record = value as Record<string, unknown>;
+	const reason =
+		record.reason === "trust_dialog" || record.reason === "add_directory_dialog" ? record.reason : null;
+	const backend: RunBackend =
+		record.backend === "agy" || record.backend === "claude" || record.backend === "omp"
+			? record.backend
+			: "claude";
+	return { reason, backend };
 }
 
 /**
@@ -118,7 +131,7 @@ export function recordStartupBlock(
 			runId,
 			kind: STARTUP_CONDITION,
 			condition: STARTUP_CONDITION,
-			payload: JSON.stringify({ reason }),
+			payload: JSON.stringify({ reason, backend: "claude" }),
 			actionable: true,
 		},
 		now,

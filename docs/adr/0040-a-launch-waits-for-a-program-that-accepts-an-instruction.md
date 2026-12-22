@@ -87,3 +87,7 @@ The person answers the question in the pane.
 After the composer becomes ready, the monitor sends the task prompt once.
 The monitor checks the delivery with `promptSubmitted` on the bridge.
 A start that fails for another reason still closes the pane and fails.
+
+ADR 0058 replaces the rule that the extension never answers startup trust or
+add-directory dialogs. The extension now answers allowed startup dialogs
+automatically and keeps this fallback when it cannot answer.

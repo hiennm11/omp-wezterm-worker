@@ -53,6 +53,8 @@ export interface AgyRunState {
 	 * waits at the trust dialog of the program.
 	 */
 	startNotReady: boolean;
+	/** Initial task or resume follow-up waiting for the composer after a blocked start, or null. */
+	pendingTaskPrompt: string | null;
 	/**
 	 * The command of the permission box that the pane holds, or null.
 	 *
@@ -97,6 +99,7 @@ export function createAgyRunState(
 		failedCalls: new Map(),
 		sessionStarted: false,
 		startNotReady: false,
+		pendingTaskPrompt: null,
 		permissionCommand: null,
 		lastActivityAt: Date.now(),
 		record,

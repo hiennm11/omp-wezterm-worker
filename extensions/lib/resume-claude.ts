@@ -18,6 +18,7 @@ import { startBridge } from "./claude-bridge.ts";
 import { createClaudeRunState } from "./claude-run-state.ts";
 import {
 	checkClaude,
+	claudeComposerReady,
 	claudeResumeArgv,
 	pluginOf,
 	preparePlugin,
@@ -33,6 +34,8 @@ import { launchProgram } from "./pane-launch.ts";
 import { delay } from "./process.ts";
 import { checkSourcePane } from "./resume-guard.ts";
 import type { WorkerRuntime } from "./runtime.ts";
+import { isClaudeStartupBlock } from "./spawn-claude.ts";
+import { isTrustableFolder, startupReadyProof, unblockStartupDialogs } from "./startup-trust.ts";
 import { writeRunContext } from "./worker-context.ts";
 
 /** How long the resume waits for the native process of the source run. */
@@ -200,6 +203,10 @@ export async function resumeClaudeWorker(rt: WorkerRuntime, params: ClaudeResume
 	const attemptId = `att-${jobId}`;
 	reserveAttempt(db, attemptId, jobId, Date.now());
 	markIssued(db, attemptId, Date.now());
+	const startupAllowed = {
+		trust: isTrustableFolder(job.cwd),
+		addDirectory: isTrustableFolder(job.sessionDir),
+	};
 	const failure = await launchProgram(
 		rt,
 		job,
@@ -217,9 +224,25 @@ export async function resumeClaudeWorker(rt: WorkerRuntime, params: ClaudeResume
 			WEZTERM_WORKER_HANDOVER: handoverFile(job.sessionDir),
 			WEZTERM_WORKER_SESSION_DIR: job.sessionDir,
 		},
+		undefined,
+		undefined,
+		undefined,
+		(err) => isClaudeStartupBlock(err),
+		job.runtime === "wezterm" ? undefined : startupReadyProof(rt, job, claudeComposerReady, startupAllowed),
+		job.runtime === "wezterm"
+			? undefined
+			: () => unblockStartupDialogs(rt, job, claudeComposerReady, startupAllowed),
 	);
 	if (failure) {
 		markUnused(db, attemptId, Date.now());
+		if (isClaudeStartupBlock(failure)) {
+			state.pendingTaskPrompt = params.message ?? null;
+			job.status = "running";
+			job.startedAt = Date.now();
+			job.error = failure;
+			rt.persist();
+			return job;
+		}
 		job.status = "failed";
 		job.error = failure;
 		job.finishedAt = Date.now();
@@ -231,10 +254,7 @@ export async function resumeClaudeWorker(rt: WorkerRuntime, params: ClaudeResume
 	}
 	attachAttempt(db, attemptId, job.paneId, job.sessionFile, null, Date.now());
 
-	/* A resumed session asks the startup questions again when it does not
-	   know the workspace or the integrations. The person answers them in the
-	   pane, so the extension waits for the composer. */
-	await waitForComposer(rt, job);
+	if (job.runtime === "wezterm") await waitForComposer(rt, job);
 
 	/* A resumed session keeps its history, and it takes no new prompt as an
 	   argument. The follow-up instruction goes into the composer of the pane,

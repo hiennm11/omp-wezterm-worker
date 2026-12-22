@@ -78,7 +78,7 @@ Evidence: the scenario `report` in comment 7269429484. The client of the program
 
 The extension does not pass `trustedWorkspaces`. The extension never answers the trust dialog.
 
-This rule is replaced by ADR 0039. The extension trusts the folder that it created for an isolated worker. The extension never answers the trust dialog.
+This rule is replaced by ADR 0039 and ADR 0058. ADR 0058 trusts any allowed working folder in `trustedWorkspaces` for the session, answers allowed startup dialogs when blocked, and delivers pending tasks once the composer is ready.
 
 A worker that waits at the trust dialog creates the startup block event of ADR 0010. The fact that proves the block is the error `agent_not_ready` of the command `herdr agent start`. The `SessionStart` hook never ran in that session. The hook ran in the session that trusts the folder.
 

@@ -1,6 +1,6 @@
 # The extension trusts the folder it creates for an agy worker
 
-Status: accepted design. The runtime follows this contract.
+Status: partly superseded by ADR 0058. ADR 0058 extends `trustedWorkspaces` to any allowed `cwd` on spawn and resume and lets the extension answer allowed startup dialogs.
 
 ## Context
 
@@ -171,5 +171,6 @@ for the trust of that folder too. This ADR trusts only the working folder
 of the worker.
 
 The proof of issue 253 covers the flag `--add-dir` and the trust of the
-workspace. It holds no observation of a folder that the flag adds. Issue
-256 must test that case.
+workspace. A live check on Antigravity CLI 1.6.1 for ADR 0058 showed that the
+program does not ask about the `--add-dir` session folder when
+`trustedWorkspaces` holds the working folder.

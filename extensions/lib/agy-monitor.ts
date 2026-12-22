@@ -14,7 +14,12 @@ import { type AgyCycle, readAgyCycle } from "./agy-cycle.ts";
 import { watchAgyPermissionBox } from "./agy-permission-watch.ts";
 import { agyBoundReport } from "./agy-report.ts";
 import type { AgyRunState } from "./agy-run-state.ts";
-import { agyStartupBlockReason, recordAgyStartupBlock, resolveAgyStartupBlock } from "./agy-startup.ts";
+import {
+	agyStartupBlockReason,
+	deliverPendingAgyTask,
+	recordAgyStartupBlock,
+	resolveAgyStartupBlock,
+} from "./agy-startup.ts";
 import { settleCycleEvents } from "./cycle-event.ts";
 import { type CycleState, cycleInterventionCondition, nativeReportCondition } from "./cycle-state.ts";
 import { isActive, type Job } from "./job.ts";
@@ -68,6 +73,7 @@ export function monitorAgyJob(rt: WorkerRuntime, job: Job, notify: (job: Job) =>
 	/* True while the watch of the permission box reads the pane. One read
 	   runs at a time, so a slow pane does not start a second read. */
 	let permissionRead = false;
+	let pendingDeliveryRead = false;
 
 	const end = (status: "completed" | "failed", error: string | null, result: string | null) => {
 		void runMonitorAction(rt, job.id, async () => {
@@ -114,17 +120,24 @@ export function monitorAgyJob(rt: WorkerRuntime, job: Job, notify: (job: Job) =>
 		const deadline = deadlineMessage(job, now);
 		if (deadline) return stop("failed", deadline);
 
-		/* A worker that waits at the trust dialog of the program raises the
-		   event of the startup block. The error `agent_not_ready` of the
-		   command `herdr agent start` and a missing `SessionStart` hook
-		   prove the block. A session that started later resolves it. The
-		   extension never reads the text of the pane and never answers the
-		   dialog. */
+		/* A worker whose startup stayed blocked raises `startup_blocked`.
+		   A later `SessionStart` hook resolves it. */
 		const startupReason = agyStartupBlockReason(state);
 		if (startupReason === null) {
 			resolveAgyStartupBlock(rt.openDb(), job.id, now);
 		} else {
 			recordAgyStartupBlock(rt, job.id, startupReason, now);
+		}
+
+		if (!pendingDeliveryRead && state.pendingTaskPrompt !== null) {
+			pendingDeliveryRead = true;
+			void deliverPendingAgyTask(rt, job, state)
+				.catch((e) => {
+					rt.errors.push(e instanceof Error ? e.message : String(e));
+				})
+				.finally(() => {
+					pendingDeliveryRead = false;
+				});
 		}
 
 		/* The program of this backend shows a box when a shell command of

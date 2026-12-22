@@ -101,6 +101,7 @@ omp-wezterm-worker/
 │   │   ├── monitor-pane.ts      the pane check of a monitor
 │   │   ├── supervision.ts       the supervision line of the status tool
 │   │   ├── startup-block.ts     the startup block of a native run
+│   │   ├── startup-trust.ts     folder trust rules and startup dialog answering for native runs
 │   │   ├── dialog-stall.ts      dialog stall detection on Herdr for OMP and Claude Code
 │   │   ├── lifecycle.ts         finishing and cancelling a worker
 │   │   ├── steer.ts             steering a running worker
@@ -306,6 +307,8 @@ omp-wezterm-worker/
 │   ├── monitor-native.test.ts   the monitor of a native worker and its outstanding rows
 │   ├── startup-block.test.ts    the startup block of a native worker
 │   ├── startup-block-monitor.test.ts the startup block in the monitor and in the status
+│   ├── startup-trust.test.ts    folder trust rules and startup dialog row choice
+│   ├── startup-auto-answer.test.ts automatic startup dialog answering on launch, resume and monitor
 │   ├── claude-api-error.test.ts the API error in the transcript of a Claude session
 │   ├── claude-rate-limit.test.ts the rate limit event of a native worker
 │   ├── claude-rate-limit-text.test.ts the text of the rate limit event

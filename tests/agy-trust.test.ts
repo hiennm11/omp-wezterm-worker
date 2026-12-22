@@ -1,10 +1,9 @@
 /**
  * The trust of the folder of an Antigravity CLI worker.
  *
- * An isolated worker runs in a worktree that the extension created. The
- * extension trusts that folder for the session of the worker with the key
- * `trustedWorkspaces` of the file of the settings. A worker in a folder that
- * the extension did not create gets no trust.
+ * The extension trusts the working folder of an Antigravity CLI worker in
+ * `trustedWorkspaces` of the session settings when the folder rule of ADR 0058
+ * allows it. A worker in the home folder or a refused folder gets no trust.
  *
  * The trust store of the user never changes. The tests check the hash of the
  * file of the user and the list of its trusted workspaces.
@@ -12,7 +11,7 @@
 
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -74,6 +73,9 @@ function withGit(rt: WorkerRuntime, works: boolean): void {
 		if (args[0] === "rev-parse") {
 			return { code: 0, stdout: works ? "true" : "false", stderr: "" };
 		}
+		if (args[0] === "worktree" && args[1] === "add" && args[4]) {
+			mkdirSync(args[4], { recursive: true });
+		}
 		return { code: 0, stdout: "", stderr: "" };
 	};
 }
@@ -100,17 +102,30 @@ test("an isolated agy worker trusts the worktree that the extension created", as
 	}
 });
 
-test("an agy worker in a folder that the extension did not create gets no trust", async () => {
+test("a non-isolated agy worker trusts a normal folder and refuses the home folder", async () => {
 	const fixture = agyFixture();
 	try {
-		const job = await spawnAgyWorker(fixture.rt, {
+		const normal = await spawnAgyWorker(fixture.rt, {
 			jobId: "wz-agy-trust-plain",
 			task: TASK,
 			cwd: fixture.dir,
 			isolated: false,
 		});
-		assert.equal(job.status, "running", job.error ?? "the spawn was refused");
-		assert.equal(trustedOf(fixture.argvs()[0]), undefined, "the settings trust a folder of the caller");
+		assert.equal(normal.status, "running", normal.error ?? "the spawn was refused");
+		assert.deepEqual(
+			trustedOf(fixture.argvs()[0]),
+			[fixture.dir],
+			"the settings did not trust a normal folder",
+		);
+
+		const home = await spawnAgyWorker(fixture.rt, {
+			jobId: "wz-agy-trust-home-refused",
+			task: TASK,
+			cwd: homedir(),
+			isolated: false,
+		});
+		assert.equal(home.status, "running", home.error ?? "the spawn was refused");
+		assert.equal(trustedOf(fixture.argvs()[1]), undefined, "the settings trusted the home folder");
 	} finally {
 		await fixture.cleanup();
 	}
@@ -190,6 +205,51 @@ test("a resume of an isolated agy worker keeps the trust of its source run", asy
 		const argv = fixture.argvs()[1];
 		assert.ok(argv, "the program did not start again");
 		assert.deepEqual(trustedOf(argv), [source.worktreePath], "the resume trusts another folder");
+	} finally {
+		await fixture.cleanup();
+	}
+});
+
+test("an agy spawn blocked at an allowed trust dialog answers it and sends the task", async () => {
+	const trustDialog = [
+		"Accessing workspace:",
+		"Do you trust the contents of this project?",
+		"> Yes, I trust this folder",
+		"  No, exit",
+	].join("\n");
+	const composer = "> Accept-edits mode: file edits auto-approved (shift+tab to cycle)\n? for shortcuts";
+	const fixture = agyFixture(undefined, { agentNotReady: true, paneText: trustDialog });
+	const keys: string[] = [];
+	const origHerdr = fixture.rt.herdr;
+	fixture.rt.herdr = async (args, env) => {
+		const res = await origHerdr(args, env);
+		if (args[0] === "pane" && args[1] === "send-keys") {
+			keys.push(args[3] ?? "");
+			if (args[3] === "enter") fixture.setPaneText(composer);
+		}
+		if (args[0] === "agent" && args[1] === "prompt" && res.code === 0) {
+			const bridge = fixture.rt.bridges.get("wz-agy-auto-answer");
+			bridge?.observations.push({
+				backend: "agy",
+				runId: "wz-agy-auto-answer",
+				sessionId: null,
+				source: "agy.sessionstart",
+				payload: { event: "SessionStart", lastUserInput: args[3] ?? "" },
+			});
+		}
+		return res;
+	};
+	try {
+		const job = await spawnAgyWorker(fixture.rt, {
+			jobId: "wz-agy-auto-answer",
+			task: TASK,
+			cwd: fixture.dir,
+			isolated: false,
+		});
+		assert.equal(job.status, "running", job.error ?? "spawn failed");
+		assert.equal(job.error, null, `expected clean start after answer, got: ${job.error}`);
+		assert.deepEqual(keys, ["enter"]);
+		assert.equal(fixture.prompts.length, 1, "task prompt was not sent after answering trust dialog");
 	} finally {
 		await fixture.cleanup();
 	}

@@ -19,8 +19,8 @@ import { createClaudeRunState } from "./claude-run-state.ts";
 import {
 	checkClaude,
 	claudeArgv,
+	claudeComposerReady,
 	claudeTaskPrompt,
-	composerProof,
 	preparePlugin,
 	validatePlugin,
 } from "./claude-session.ts";
@@ -31,6 +31,7 @@ import { observeNative } from "./native-ledger.ts";
 import { launchProgram } from "./pane-launch.ts";
 import { paneSessionRefusal } from "./pane-session.ts";
 import type { WorkerRuntime } from "./runtime.ts";
+import { isTrustableFolder, startupReadyProof, unblockStartupDialogs } from "./startup-trust.ts";
 import { writeRunContext } from "./worker-context.ts";
 import { createWorktree } from "./worktree.ts";
 
@@ -188,6 +189,10 @@ export async function spawnClaudeWorker(rt: WorkerRuntime, params: ClaudeSpawnPa
 	   waits for an idle state that may not come in time. The submit that the
 	   mod reports to the bridge proves that the worker took the prompt. */
 	const prompt = taskFile ? claudeTaskPrompt(taskFile) : undefined;
+	const startupAllowed = {
+		trust: isTrustableFolder(job.cwd),
+		addDirectory: isTrustableFolder(job.sessionDir),
+	};
 	const failure = await launchProgram(
 		rt,
 		job,
@@ -209,20 +214,19 @@ export async function spawnClaudeWorker(rt: WorkerRuntime, params: ClaudeSpawnPa
 		prompt,
 		() => prompt !== undefined && promptSubmitted(bridge.observations, prompt),
 		undefined,
-		/* A blocked start keeps its pane. The person answers the trust
-		   dialog of the program in that pane. */
+		/* A blocked start that could not be answered keeps its pane for the person. */
 		(failure) => isClaudeStartupBlock(failure),
-		/* A Claude session shows its startup question before its composer.
-		   A prompt that arrives in that state goes nowhere, so the launch
-		   waits for the composer before it sends the prompt. */
-		job.runtime === "wezterm" ? undefined : composerProof(rt, job),
+		/* Wait for the composer and answer allowed trust/add-directory dialogs. */
+		job.runtime === "wezterm" ? undefined : startupReadyProof(rt, job, claudeComposerReady, startupAllowed),
+		job.runtime === "wezterm"
+			? undefined
+			: () => unblockStartupDialogs(rt, job, claudeComposerReady, startupAllowed),
 	);
 	if (failure) {
 		markUnused(db, attemptId, Date.now());
-		/* A worker that waits at a startup question keeps its run and its
-		   pane. The person answers the dialog in the pane, and the monitor
-		   raises the startup block event while the session has not started.
-		   The extension never answers the dialog. */
+		/* A worker whose startup dialog was refused or not recognized keeps its
+		   run and pane so the person can answer it and the monitor raises
+		   `startup_blocked`. */
 		if (isClaudeStartupBlock(failure)) {
 			state.pendingTaskPrompt = prompt ?? null;
 			job.status = "running";
