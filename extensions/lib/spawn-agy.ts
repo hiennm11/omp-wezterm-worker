@@ -48,6 +48,7 @@ import { finalizeJob } from "./lifecycle.ts";
 import { launchProgram } from "./pane-launch.ts";
 import { paneSessionRefusal } from "./pane-session.ts";
 import type { WorkerRuntime } from "./runtime.ts";
+import { agyComposerReady, isTrustableFolder, unblockStartupDialogs } from "./startup-trust.ts";
 import { writeRunContext } from "./worker-context.ts";
 import { createWorktree } from "./worktree.ts";
 
@@ -166,10 +167,8 @@ export async function spawnAgyWorker(rt: WorkerRuntime, params: AgySpawnParams):
 
 	mkdirSync(job.sessionDir, { recursive: true });
 	writeAgySessionFiles(job.sessionDir);
-	/* The settings of the session name the folder that the session trusts.
-	   The extension trusts a folder that it created itself, so the first
-	   write holds no trusted folder. The write after the worktree holds the
-	   path of that worktree. */
+	/* Write settings without trust first so a failed worktree never leaves a
+	   trusted folder behind. */
 	let settingsFile = writeAgySettings(job.sessionDir, null, params.askBeforeCommands ?? false);
 
 	/* The contract travels in a file, because the text has line breaks and
@@ -224,11 +223,6 @@ export async function spawnAgyWorker(rt: WorkerRuntime, params: AgySpawnParams):
 			job.worktreeBranch = wt.branch;
 			job.worktreeOrigin = job.cwd;
 			job.cwd = wt.path;
-			/* The worktree exists now, so the session may trust it. The
-			   trust covers this session only, and the trust store of the
-			   user stays the same. The path takes the form of the program,
-			   so it holds backslashes like the trust store of the user. */
-			settingsFile = writeAgySettings(job.sessionDir, job.worktreePath, params.askBeforeCommands ?? false);
 		} catch (e) {
 			markUnused(db, attemptId, Date.now());
 			await finalizeJob(rt, job, "failed", e instanceof Error ? e.message : String(e), null);
@@ -237,6 +231,10 @@ export async function spawnAgyWorker(rt: WorkerRuntime, params: AgySpawnParams):
 			rt.agyStates.delete(jobId);
 			return job;
 		}
+	}
+	const trustedFolder = isTrustableFolder(job.cwd) ? job.cwd : null;
+	if (trustedFolder !== null) {
+		settingsFile = writeAgySettings(job.sessionDir, trustedFolder, params.askBeforeCommands ?? false);
 	}
 	setGroupWorktree(db, groupId, job.worktreePath, job.worktreeOrigin, job.worktreeBranch, Date.now());
 
@@ -266,6 +264,10 @@ export async function spawnAgyWorker(rt: WorkerRuntime, params: AgySpawnParams):
 	const prompt = taskFile ? agyTaskPrompt(taskFile) : undefined;
 	const inArgv = job.runtime === "wezterm" ? prompt : undefined;
 	const proof = () => prompt !== undefined && taskDelivered(bridge.observations, prompt);
+	const agyAllowed = {
+		trust: trustedFolder !== null,
+		addDirectory: isTrustableFolder(job.sessionDir),
+	};
 	const failure = await launchProgram(
 		rt,
 		job,
@@ -290,22 +292,20 @@ export async function spawnAgyWorker(rt: WorkerRuntime, params: AgySpawnParams):
 		job.runtime === "wezterm" ? undefined : prompt,
 		proof,
 		proof,
-		/* A blocked start keeps its pane. The person answers the trust
-		   dialog of the program in that pane. */
 		(failure) => isAgyStartupBlock(failure),
+		undefined,
+		job.runtime === "wezterm"
+			? undefined
+			: () => unblockStartupDialogs(rt, job, agyComposerReady, agyAllowed),
 	);
 	if (failure) {
 		markUnused(db, attemptId, Date.now());
-		/* A worker that waits at the trust dialog of the program keeps its
-		   run and its pane. The person answers the dialog in the pane, and
-		   a later `SessionStart` hook resolves the block. The extension
-		   never answers the dialog. The monitor raises the event of the
-		   block, because the missing `SessionStart` hook is a fact that
-		   only the monitor knows. */
+		/* A blocked start that could not be answered keeps its pane and saves
+		   the task prompt so the monitor delivers it once the person unblocks
+		   the composer. */
 		if (isAgyStartupBlock(failure)) {
 			state.startNotReady = true;
-			/* The run stays running, so the supervisor watches the pane
-			   and the owner sees the event of the block. */
+			state.pendingTaskPrompt = job.runtime === "wezterm" ? null : (prompt ?? null);
 			job.status = "running";
 			job.startedAt = Date.now();
 			job.error = failure;

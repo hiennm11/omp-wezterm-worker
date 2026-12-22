@@ -21,6 +21,7 @@ import type { Job } from "./job.ts";
 import { paneTail, sendEnter, sendToPane } from "./pane.ts";
 import { delay, describeFailure } from "./process.ts";
 import type { WorkerRuntime } from "./runtime.ts";
+import { detectStartupDialogChoice } from "./startup-trust.ts";
 
 /** The name of the session-scoped mod directory of the package. */
 export const CLAUDE_MOD_DIR = join(import.meta.dirname, "..", "claude-mod");
@@ -191,9 +192,8 @@ export async function typeFollowUp(rt: WorkerRuntime, job: Job, message: string)
 /**
  * Wait until the composer of a session accepts an instruction.
  *
- * A session that still starts shows no permission row. The person answers
- * the startup questions of a session in the pane, so the extension waits
- * for the composer instead of answering them.
+ * A session that still starts shows no permission row. On WezTerm, where
+ * startup dialogs cannot be answered via named keys, the resume waits here.
  */
 export async function waitForComposer(
 	rt: WorkerRuntime,
@@ -225,18 +225,20 @@ export function composerProof(rt: WorkerRuntime, job: Job): () => Promise<boolea
 }
 
 /**
- * The reason that the composer of a session is not ready, or null when it is.
+ * True when the Claude Code composer accepts an instruction.
  *
- * A session shows its prompt when it is ready for an instruction. The pane
- * text is a diagnostic view, and the function only uses it to wait.
+ * The interface draws its permission row only when the session is live and no
+ * startup dialog is active.
  */
-function composerReady(text: string): boolean {
-	/* The interface draws its permission row only when the session is live
-	   and the composer accepts an instruction. A session that is still
-	   starting shows no such row. */
+export function claudeComposerReady(text: string): boolean {
+	if (detectStartupDialogChoice(text) !== null) return false;
 	if (text.includes("bypass permissions on")) return true;
 	if (text.includes("shift+tab to")) return true;
 	return false;
+}
+
+function composerReady(text: string): boolean {
+	return claudeComposerReady(text);
 }
 
 /**

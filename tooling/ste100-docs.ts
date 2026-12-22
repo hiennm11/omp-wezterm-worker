@@ -91,6 +91,7 @@ export const CHECKED_DOCUMENTS = [
 	"docs/adr/0055-the-worker-no-longer-proposes-facts.md",
 	"docs/adr/0056-a-launch-retries-a-start-that-a-busy-pane-refuses.md",
 	"docs/adr/0057-block-git-reset-hard-in-an-omp-worker.md",
+	"docs/adr/0058-the-extension-answers-the-startup-dialogs-of-a-native-worker.md",
 	"docs/plans/recoverable-omp-supervision.md",
 	"docs/plans/worker-eval-v0.1.md",
 	"docs/evidence/claude-permission-box.md",

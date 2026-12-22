@@ -111,7 +111,7 @@ The limits of the third backend are these:
 | The permission bypass | The spawn accepts the parameter `bypassPermissions`. A worker with that parameter runs with the flag `--dangerously-skip-permissions`, so it runs every tool call without a box. The worker must be isolated. The rules of the user with the value `deny` or the value `ask` still apply. See [ADR 0047](docs/adr/0047-an-agy-worker-can-bypass-permissions.md). |
 | The file of the user | A worker of this backend writes no file of the user without the permission of the person. A task that writes a file waits for the answer of the program. |
 | The rate-limit event | The first release raises no rate-limit event. |
-| The trust dialog | The program asks the person for the trust of a folder. A worker in a folder that the program does not trust waits at that dialog. An isolated worker trusts the worktree that the extension created, so it waits at no dialog. A worker in a folder of the caller waits at that dialog. The extension never answers it. The person answers it in the pane. |
+| The trust dialog | The extension trusts any allowed working folder in `trustedWorkspaces` for that session, so a worker in a normal repository or worktree waits at no dialog. It refuses the home folder, each parent of the home folder and each drive root. When a startup dialog still blocks and cannot be answered, the worker keeps its pane and raises `startup_blocked` for the person. See [ADR 0058](docs/adr/0058-the-extension-answers-the-startup-dialogs-of-a-native-worker.md). |
 
 ## Tools
 
@@ -176,11 +176,12 @@ new session id, and attach tasks that the new session already owns. See
    then. The launch waits for that shell and tries again. See
    [ADR 0056](docs/adr/0056-a-launch-retries-a-start-that-a-busy-pane-refuses.md).
 2. A launch waits for a program that accepts an instruction before it sends
-   the task. A Claude Code session in a new folder shows its trust dialog, and
-   the dialog holds no composer. A prompt in that state goes to the dialog and
-   never reaches the session. The wait sends no text, so the task text is
-   never sent twice. See
-   [ADR 0040](docs/adr/0040-a-launch-waits-for-a-program-that-accepts-an-instruction.md).
+   the task. When a Claude Code or Antigravity CLI session blocks on an allowed
+   workspace trust or add-directory dialog, the extension answers it within a
+   fixed limit, waits for the composer and sends the task. It never selects a
+   home-folder trust row, and it never answers MCP prompts or permission boxes.
+   See [ADR 0040](docs/adr/0040-a-launch-waits-for-a-program-that-accepts-an-instruction.md)
+   and [ADR 0058](docs/adr/0058-the-extension-answers-the-startup-dialogs-of-a-native-worker.md).
 3. The launch then proves that the worker took the task. The proof of a spawn
    is a session file that the send created, or a transcript that grew past the
    size that it had before the send. The proof of a resume is the text of its

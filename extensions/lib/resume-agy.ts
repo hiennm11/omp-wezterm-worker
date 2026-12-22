@@ -32,6 +32,7 @@ import { agyLedgerWriter } from "./agy-ledger.ts";
 import { writeAgySessionFiles } from "./agy-mod.ts";
 import { applyAgyObservation, createAgyRunState } from "./agy-run-state.ts";
 import { agyResumeArgv, checkAgy, panePathWith, writeAgySettings } from "./agy-session.ts";
+import { isAgyStartupBlock } from "./agy-startup.ts";
 import { attachAttempt, markIssued, markUnused, reserveAttempt } from "./attempts.ts";
 import { writeAgyContract } from "./bootstrap-prompt.ts";
 import { handoverFile, writeHandover } from "./bridge-handover.ts";
@@ -45,6 +46,7 @@ import { killPane, sendToPane } from "./pane.ts";
 import { launchProgram } from "./pane-launch.ts";
 import { checkSourcePane } from "./resume-guard.ts";
 import type { WorkerRuntime } from "./runtime.ts";
+import { agyComposerReady, isTrustableFolder, unblockStartupDialogs } from "./startup-trust.ts";
 import { writeRunContext } from "./worker-context.ts";
 
 /** The parameters of a resume of a worker of the Antigravity CLI. */
@@ -164,14 +166,12 @@ export async function resumeAgyWorker(rt: WorkerRuntime, params: AgyResumeParams
 		return job;
 	}
 
-	/* The resumed session reuses the session directory of its source run. The
-	   hooks and the MCP server of that directory load again. A cleanup of the
-	   source run may have removed them, so the resume writes them again.
-	   The session trusts the same folder as its source run, so the trust of
-	   the resumed session covers the worktree of the source run. */
+	/* The resumed session reuses the session directory of its source run.
+	   The session trusts `job.cwd` when the folder rule of ADR 0058 allows it. */
 	mkdirSync(job.sessionDir, { recursive: true });
 	writeAgySessionFiles(job.sessionDir);
-	const settingsFile = writeAgySettings(job.sessionDir, source.worktreePath, job.askBeforeCommands ?? false);
+	const trustedFolder = isTrustableFolder(job.cwd) ? job.cwd : null;
+	const settingsFile = writeAgySettings(job.sessionDir, trustedFolder, job.askBeforeCommands ?? false);
 
 	/* The contract travels in a file, because the text has line breaks and
 	   Herdr refuses an argument with a line break. */
@@ -224,17 +224,44 @@ export async function resumeAgyWorker(rt: WorkerRuntime, params: AgyResumeParams
 		prompt: inArgv === "" ? null : inArgv,
 		bypassPermissions: job.bypassPermissions ?? false,
 	});
-	const failure = await launchProgram(rt, job, rt.config.agyBin, argv, {
-		PATH: panePathWith(process.env.PATH, rt.config.agyBin),
-		WEZTERM_WORKER_RUN_ID: jobId,
-		WEZTERM_WORKER_URL: bridge.baseUrl,
-		WEZTERM_WORKER_TOKEN: bridge.token,
-		WEZTERM_WORKER_HANDOVER: handoverFile(job.sessionDir),
-		WEZTERM_WORKER_SESSION_DIR: job.sessionDir,
-		WEZTERM_WORKER_CONTRACT_FILE: contractFile,
-	});
+	const agyAllowed = {
+		trust: trustedFolder !== null,
+		addDirectory: isTrustableFolder(job.sessionDir),
+	};
+	const failure = await launchProgram(
+		rt,
+		job,
+		rt.config.agyBin,
+		argv,
+		{
+			PATH: panePathWith(process.env.PATH, rt.config.agyBin),
+			WEZTERM_WORKER_RUN_ID: jobId,
+			WEZTERM_WORKER_URL: bridge.baseUrl,
+			WEZTERM_WORKER_TOKEN: bridge.token,
+			WEZTERM_WORKER_HANDOVER: handoverFile(job.sessionDir),
+			WEZTERM_WORKER_SESSION_DIR: job.sessionDir,
+			WEZTERM_WORKER_CONTRACT_FILE: contractFile,
+		},
+		undefined,
+		undefined,
+		undefined,
+		(err) => isAgyStartupBlock(err),
+		undefined,
+		job.runtime === "wezterm"
+			? undefined
+			: () => unblockStartupDialogs(rt, job, agyComposerReady, agyAllowed),
+	);
 	if (failure) {
 		markUnused(db, attemptId, Date.now());
+		if (isAgyStartupBlock(failure)) {
+			state.startNotReady = true;
+			state.pendingTaskPrompt = !inArgv && message ? message : null;
+			job.status = "running";
+			job.startedAt = Date.now();
+			job.error = failure;
+			rt.persist();
+			return job;
+		}
 		return failedResume(rt, db, job, failure);
 	}
 	attachAttempt(db, attemptId, job.paneId, job.sessionFile, null, Date.now());

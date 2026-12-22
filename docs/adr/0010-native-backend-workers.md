@@ -72,6 +72,8 @@ The missing `session.start` is the fact. The pane text only names the cause. The
 
 The supervisor creates one event for the startup block, and the event keeps the identity of the run and the reason of the dialog. The person answers the trust dialog or the add-directory dialog in the pane. A session that starts later resolves the event. The extension never answers a dialog and never edits the configuration of Claude Code.
 
+ADR 0058 replaces the rule above for workspace trust and add-directory dialogs. The extension now answers allowed startup dialogs automatically and keeps `startup_blocked` when it cannot answer.
+
 ## Native configuration
 
 A native worker keeps the configuration, the credentials, the MCP servers and the permission rules of the user. The extension never edits a global setting and never changes a native home directory to control storage.
