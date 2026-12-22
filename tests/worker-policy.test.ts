@@ -39,6 +39,20 @@ const BLOCKED_COMMANDS = [
 	"nohup git reset --hard",
 	"time git reset --hard",
 	"sudo -u root env -u HOME FOO=1 bash -lc 'git reset --hard'",
+	"if true; then git reset --hard; fi",
+	"for i in 1; do git reset --hard; done",
+	"if false; then echo x; else git reset --hard; fi",
+	"if false; then echo x; elif git reset --hard; then echo y; fi",
+	"if git reset --hard; then echo x; fi",
+	"while git reset --hard; do break; done",
+	"until git reset --hard; do break; done",
+	"{ git reset --hard; }",
+	"! git reset --hard",
+	"echo `git reset --hard`",
+	'echo "`git reset --hard`"',
+	'echo "$(git reset --hard)"',
+	"nice git reset --hard",
+	"nice -n 5 git reset --hard",
 ];
 
 const ALLOWED_COMMANDS = [
@@ -54,6 +68,11 @@ const ALLOWED_COMMANDS = [
 	"env FOO=1 git status",
 	"timeout 5 git log",
 	"xargs echo git reset --hard",
+	"echo '`git reset --hard`'",
+	"echo '$(git reset --hard)'",
+	"echo then git reset --hard",
+	'git commit -m "if x then git reset --hard"',
+	"find . -name x {} git",
 ];
 
 function nestShC(inner: string, levels: number): string {
@@ -61,6 +80,23 @@ function nestShC(inner: string, levels: number): string {
 	for (let i = 0; i < levels; i += 1) {
 		const escaped = command.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
 		command = `sh -c "${escaped}"`;
+	}
+	return command;
+}
+
+function nestDollarParen(inner: string, levels: number): string {
+	let command = inner;
+	for (let i = 0; i < levels; i += 1) {
+		command = `echo "$(${command})"`;
+	}
+	return command;
+}
+
+function nestBackticks(inner: string, levels: number): string {
+	let command = inner;
+	for (let i = 0; i < levels; i += 1) {
+		const escaped = command.replace(/\\/g, "\\\\").replace(/`/g, "\\`");
+		command = `echo \`${escaped}\``;
 	}
 	return command;
 }
@@ -94,10 +130,34 @@ test("does not block nested sh -c above the depth limit of 4", () => {
 	assert.equal(matchShellPolicy(nestShC("git reset --hard", 5)), null);
 });
 
+test("blocks nested double-quoted $() at the depth limit of 4", () => {
+	assert.notEqual(matchShellPolicy(nestDollarParen("git reset --hard", 4)), null);
+});
+
+test("does not block nested double-quoted $() above the depth limit of 4", () => {
+	assert.equal(matchShellPolicy(nestDollarParen("git reset --hard", 5)), null);
+});
+
+test("blocks nested backticks at the depth limit of 4", () => {
+	assert.notEqual(matchShellPolicy(nestBackticks("git reset --hard", 4)), null);
+});
+
+test("does not block nested backticks above the depth limit of 4", () => {
+	assert.equal(matchShellPolicy(nestBackticks("git reset --hard", 5)), null);
+});
+
 test("does not block git reset with --hard in a shell variable (known miss)", () => {
 	assert.equal(matchShellPolicy("FLAG=--hard && git reset $FLAG"), null);
 });
 
 test("does not block git reset --hard inside eval (known miss)", () => {
 	assert.equal(matchShellPolicy('eval "git reset --hard"'), null);
+});
+
+test("does not block git reset --hard inside cmd /c (known miss)", () => {
+	assert.equal(matchShellPolicy('cmd /c "git reset --hard"'), null);
+});
+
+test("does not block git reset --hard inside powershell -Command (known miss)", () => {
+	assert.equal(matchShellPolicy('powershell -Command "git reset --hard"'), null);
 });

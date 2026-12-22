@@ -14,11 +14,14 @@ export interface PolicyRule {
 
 const ENV_ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
 
-/** Caps recursive re-parsing of nested shell `-c` strings so depth stays bounded. */
+/** Caps recursive re-parsing of nested `-c` strings and command substitutions. */
 const MAX_SHELL_DEPTH = 4;
 
-const SHELL_WRAPPERS = new Set(["sh", "bash", "zsh", "dash"]);
-const SHELL_FLAGS_WITH_ARG = new Set(["-o", "+o", "--rcfile", "--init-file"]);
+const words = (list: string): ReadonlySet<string> => new Set(list ? list.split(" ") : []);
+
+const SHELL_KEYWORDS = words("if then elif else while until do { !");
+const SHELL_WRAPPERS = words("sh bash zsh dash");
+const SHELL_FLAGS_WITH_ARG = words("-o +o --rcfile --init-file");
 
 interface WrapperSpec {
 	readonly flagsWithArg: ReadonlySet<string>;
@@ -30,109 +33,113 @@ interface WrapperSpec {
 const WRAPPERS = new Map<string, WrapperSpec>([
 	[
 		"env",
-		{
-			flagsWithArg: new Set([
-				"-u",
-				"--unset",
-				"-C",
-				"--chdir",
-				"-S",
-				"--split-string",
-				"-P",
-				"-a",
-				"--argv0",
-			]),
-			envAssignments: true,
-		},
+		{ flagsWithArg: words("-u --unset -C --chdir -S --split-string -P -a --argv0"), envAssignments: true },
 	],
-	[
-		"timeout",
-		{
-			flagsWithArg: new Set(["-k", "--kill-after", "-s", "--signal"]),
-			positionalArgs: 1,
-		},
-	],
+	["timeout", { flagsWithArg: words("-k --kill-after -s --signal"), positionalArgs: 1 }],
 	[
 		"xargs",
 		{
-			flagsWithArg: new Set([
-				"-a",
-				"--arg-file",
-				"-d",
-				"--delimiter",
-				"-E",
-				"-e",
-				"--eof",
-				"-I",
-				"--replace",
-				"-L",
-				"--max-lines",
-				"-n",
-				"--max-args",
-				"-P",
-				"--max-procs",
-				"-s",
-				"--max-chars",
-				"--process-slot-var",
-			]),
+			flagsWithArg: words(
+				"-a --arg-file -d --delimiter -E -e --eof -I --replace -L --max-lines -n --max-args -P --max-procs -s --max-chars --process-slot-var",
+			),
 		},
 	],
-	[
-		"command",
-		{
-			flagsWithArg: new Set(),
-			// `command -v` and `-V` only inspect a command name without running it.
-			abortFlags: new Set(["-v", "-V"]),
-		},
-	],
+	// `command -v` and `-V` only inspect a command name without running it.
+	["command", { flagsWithArg: words(""), abortFlags: words("-v -V") }],
 	[
 		"sudo",
 		{
-			flagsWithArg: new Set([
-				"-u",
-				"--user",
-				"-g",
-				"--group",
-				"-h",
-				"--host",
-				"-p",
-				"--prompt",
-				"-C",
-				"--close-from",
-				"-r",
-				"--role",
-				"-t",
-				"--type",
-				"-T",
-				"--command-timeout",
-				"-U",
-				"--other-user",
-				"-D",
-				"--chdir",
-				"-R",
-				"--chroot",
-			]),
+			flagsWithArg: words(
+				"-u --user -g --group -h --host -p --prompt -C --close-from -r --role -t --type -T --command-timeout -U --other-user -D --chdir -R --chroot",
+			),
 			envAssignments: true,
 		},
 	],
-	["nohup", { flagsWithArg: new Set() }],
-	["time", { flagsWithArg: new Set(["-f", "--format", "-o", "--output"]) }],
+	["nohup", { flagsWithArg: words("") }],
+	["time", { flagsWithArg: words("-f --format -o --output") }],
+	["nice", { flagsWithArg: words("-n --adjustment") }],
 ]);
 
 /** Git global flags before the subcommand that consume the next argv token. */
-const GIT_FLAGS_WITH_ARG = new Set([
-	"-C",
-	"-c",
-	"--git-dir",
-	"--work-tree",
-	"--namespace",
-	"--super-prefix",
-	"--config-env",
-]);
+const GIT_FLAGS_WITH_ARG = words("-C -c --git-dir --work-tree --namespace --super-prefix --config-env");
 
-/** Split a shell command line into simple command token lists. */
-export function splitShellCommands(command: string): string[][] {
+interface ParsedShell {
+	readonly segments: string[][];
+	readonly substitutions: string[];
+}
+
+function scanBacktick(
+	command: string,
+	start: number,
+	inDoubleQuote: boolean,
+): { content: string; end: number } | null {
+	let content = "";
+	for (let i = start + 1; i < command.length; i += 1) {
+		const ch = command[i];
+		if (ch === "\\" && i + 1 < command.length) {
+			const next = command[i + 1];
+			if (next === "\\" || next === "`" || next === "$" || (inDoubleQuote && next === '"')) {
+				content += next;
+				i += 1;
+				continue;
+			}
+		}
+		if (ch === "`") return { content, end: i };
+		content += ch;
+	}
+	return null;
+}
+
+function readSubstitution(
+	command: string,
+	start: number,
+	inDoubleQuote: boolean,
+): { content: string; end: number } | null {
+	if (command[start] === "`") return scanBacktick(command, start, inDoubleQuote);
+	if (command[start] === "$" && command[start + 1] === "(") {
+		const end = scanDollarParen(command, start);
+		return end === -1 ? null : { content: command.slice(start + 2, end), end };
+	}
+	return null;
+}
+
+function scanDollarParen(command: string, dollarIndex: number): number {
+	let depth = 1;
+	let quote: "'" | '"' | null = null;
+	for (let i = dollarIndex + 2; i < command.length; i += 1) {
+		const ch = command[i];
+		if (quote === "'") {
+			if (ch === "'") quote = null;
+			continue;
+		}
+		if (quote === '"') {
+			if (ch === "\\") i += 1;
+			else if (ch === '"') quote = null;
+			else if (ch === "`" || (ch === "$" && command[i + 1] === "(")) {
+				const sub = readSubstitution(command, i, true);
+				if (!sub) return -1;
+				i = sub.end;
+			}
+			continue;
+		}
+		if (ch === "\\") i += 1;
+		else if (ch === "'" || ch === '"') quote = ch;
+		else if (ch === "`") {
+			const bt = scanBacktick(command, i, false);
+			if (!bt) return -1;
+			i = bt.end;
+		} else if (ch === "(") depth += 1;
+		else if (ch === ")") {
+			depth -= 1;
+			if (depth === 0) return i;
+		}
+	}
+	return -1;
+}
+
+function parseShellCommands(command: string): ParsedShell {
 	const segments: string[][] = [];
+	const substitutions: string[] = [];
 	let tokens: string[] = [];
 	let current = "";
 	let hasToken = false;
@@ -144,7 +151,6 @@ export function splitShellCommands(command: string): string[][] {
 		current = "";
 		hasToken = false;
 	};
-
 	const flushSegment = (): void => {
 		flushToken();
 		if (tokens.length === 0) return;
@@ -165,13 +171,15 @@ export function splitShellCommands(command: string): string[][] {
 				if (next === '"' || next === "\\" || next === "$" || next === "`") {
 					current += next;
 					i += 1;
-				} else {
-					current += ch;
-				}
-			} else if (ch === '"') {
-				quote = null;
-			} else {
-				current += ch;
+				} else current += ch;
+			} else if (ch === '"') quote = null;
+			else {
+				const sub = readSubstitution(command, i, true);
+				if (sub) {
+					substitutions.push(sub.content);
+					current += command.slice(i, sub.end + 1);
+					i = sub.end;
+				} else current += ch;
 			}
 			continue;
 		}
@@ -186,24 +194,31 @@ export function splitShellCommands(command: string): string[][] {
 			hasToken = true;
 			continue;
 		}
-		if (ch === " " || ch === "\t" || ch === "\r") {
-			flushToken();
+		const sub = readSubstitution(command, i, false);
+		if (sub) {
+			substitutions.push(sub.content);
+			current += command.slice(i, sub.end + 1);
+			hasToken = true;
+			i = sub.end;
 			continue;
 		}
-		if (ch === "\n" || ch === ";" || ch === "(" || ch === ")") {
-			flushSegment();
-			continue;
-		}
-		if (ch === "&" || ch === "|") {
+		if (ch === " " || ch === "\t" || ch === "\r") flushToken();
+		else if (ch === "\n" || ch === ";" || ch === "(" || ch === ")") flushSegment();
+		else if (ch === "&" || ch === "|") {
 			if (command[i + 1] === ch) i += 1;
 			flushSegment();
-			continue;
+		} else {
+			current += ch;
+			hasToken = true;
 		}
-		current += ch;
-		hasToken = true;
 	}
 	flushSegment();
-	return segments;
+	return { segments, substitutions };
+}
+
+/** Split a shell command line into simple command token lists. */
+export function splitShellCommands(command: string): string[][] {
+	return parseShellCommands(command).segments;
 }
 
 function binaryName(token: string): string {
@@ -211,8 +226,14 @@ function binaryName(token: string): string {
 	return base.endsWith(".exe") ? base.slice(0, -4) : base;
 }
 
-function skipWrappers(tokens: readonly string[]): number {
+function skipLeadingKeywords(tokens: readonly string[]): number {
 	let i = 0;
+	while (i < tokens.length && SHELL_KEYWORDS.has(tokens[i])) i += 1;
+	return i;
+}
+
+function skipWrappers(tokens: readonly string[], start: number): number {
+	let i = start;
 	while (i < tokens.length) {
 		if (ENV_ASSIGNMENT.test(tokens[i])) {
 			i += 1;
@@ -228,15 +249,9 @@ function skipWrappers(tokens: readonly string[]): number {
 				break;
 			}
 			if (spec.abortFlags?.has(token)) return tokens.length;
-			if (spec.flagsWithArg.has(token)) {
-				i += 2;
-				continue;
-			}
-			if (token.startsWith("-")) {
-				i += 1;
-				continue;
-			}
-			break;
+			if (spec.flagsWithArg.has(token)) i += 2;
+			else if (token.startsWith("-")) i += 1;
+			else break;
 		}
 		if (spec.positionalArgs) i += spec.positionalArgs;
 		if (spec.envAssignments) {
@@ -255,31 +270,20 @@ function extractShellCommandArg(tokens: readonly string[], start: number): strin
 			i += 1;
 			break;
 		}
-		if (SHELL_FLAGS_WITH_ARG.has(token)) {
-			i += 2;
-			continue;
-		}
-		if (token.startsWith("--")) {
-			i += 1;
-			continue;
-		}
-		if (token.startsWith("-") && token.length > 1) {
+		if (SHELL_FLAGS_WITH_ARG.has(token)) i += 2;
+		else if (token.startsWith("--")) i += 1;
+		else if (token.startsWith("-") && token.length > 1) {
 			if (token.includes("c")) hasC = true;
 			i += 1;
-			continue;
-		}
-		if (token.startsWith("+") && token.length > 1) {
-			i += 1;
-			continue;
-		}
-		break;
+		} else if (token.startsWith("+") && token.length > 1) i += 1;
+		else break;
 	}
 	return hasC && i < tokens.length ? tokens[i] : null;
 }
 
 /** True when a single command token list invokes `git reset --hard`. */
 function segmentIsGitResetHard(tokens: readonly string[], depth: number): boolean {
-	let i = skipWrappers(tokens);
+	let i = skipWrappers(tokens, skipLeadingKeywords(tokens));
 	if (i >= tokens.length) return false;
 	const binary = binaryName(tokens[i]);
 	if (SHELL_WRAPPERS.has(binary)) {
@@ -289,32 +293,25 @@ function segmentIsGitResetHard(tokens: readonly string[], depth: number): boolea
 	}
 	if (binary !== "git") return false;
 	i += 1;
-
 	while (i < tokens.length) {
 		const token = tokens[i];
-		if (GIT_FLAGS_WITH_ARG.has(token)) {
-			i += 2;
-			continue;
-		}
-		if (token.startsWith("-")) {
-			i += 1;
-			continue;
-		}
-		break;
+		if (GIT_FLAGS_WITH_ARG.has(token)) i += 2;
+		else if (token.startsWith("-")) i += 1;
+		else break;
 	}
 	if (tokens[i] !== "reset") return false;
-	i += 1;
-
-	for (; i < tokens.length; i += 1) {
-		const token = tokens[i];
-		if (token === "--") return false;
-		if (token === "--hard") return true;
+	for (i += 1; i < tokens.length; i += 1) {
+		if (tokens[i] === "--") return false;
+		if (tokens[i] === "--hard") return true;
 	}
 	return false;
 }
 
 function commandIsGitResetHard(command: string, depth: number): boolean {
-	return splitShellCommands(command).some((tokens) => segmentIsGitResetHard(tokens, depth));
+	const { segments, substitutions } = parseShellCommands(command);
+	if (segments.some((tokens) => segmentIsGitResetHard(tokens, depth))) return true;
+	if (depth >= MAX_SHELL_DEPTH) return false;
+	return substitutions.some((sub) => commandIsGitResetHard(sub, depth + 1));
 }
 
 /** True when any simple command in `command` runs `git reset --hard`. */
