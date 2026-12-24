@@ -408,6 +408,7 @@ omp-wezterm-worker/
 │   ├── startup-lock-recovery.test.ts session start recovery and retry under a write lock
 │   ├── startup-lock-reattach.test.ts native re-attachment, event wake and shutdown timer stop under a lock
 │   ├── startup-lock-switch-shutdown.test.ts session switch, single-transaction release and bounded shutdown
+│   ├── startup-lock-defects.test.ts regression tests for switch overlap, switch-back release, shutdown isolation and second load
 │   └── handoff.test.ts             the handoff note generator, read-only source and CLI script
 ├── docs/
 │   ├── usage.md                 the parameters of a spawn and the tasks of a worker

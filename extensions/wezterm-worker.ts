@@ -111,8 +111,14 @@ export default function weztermWorkerExtension(pi: ExtensionAPI) {
 	// when an action method is called during extension load (docs/adr/0005).
 	// A failed read is logged and retried at session start or on tool calls so
 	// every tool still registers.
+	// Only a change of state directory may replace existing jobs in `rt.jobs`.
+	// A second load on the same state directory (e.g. a subagent) never
+	// replaces live job objects after an earlier load failed.
+	const stateDirChanged =
+		rt.recovery.boundStateDir !== null && rt.recovery.boundStateDir !== rt.config.stateDir;
+	rt.recovery.boundStateDir = rt.config.stateDir;
 	try {
-		ensureRegistryLoaded(rt, { replace: true });
+		ensureRegistryLoaded(rt, { replace: stateDirChanged });
 	} catch (e) {
 		pi.logger?.error?.(`[wezterm-worker] ${formatDatabaseAccessError(rt, e)}`);
 	}
