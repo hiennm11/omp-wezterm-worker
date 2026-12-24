@@ -16,44 +16,44 @@
  */
 
 import { formatRateLimit } from "./claude-rate-limit.ts";
-import type { LifecycleDb } from "./db.ts";
+import { isDatabaseLockedError, type LifecycleDb } from "./db.ts";
 import { beginDelivery, deliveriesOfEvent, markSent, markUncertain } from "./delivery.ts";
-import { createEvent, type EventCondition, pendingEvents, type WorkerEvent } from "./events.ts";
+import {
+	createEvent,
+	type EventCondition,
+	findEventByKey,
+	pendingEvents,
+	readEvent,
+	readHandling,
+	resultEventId,
+	resultEventKey,
+	type WorkerEvent,
+} from "./events.ts";
 import { generationOf } from "./owner.ts";
 import type { WorkerRuntime } from "./runtime.ts";
 import { writeUnderAuthority } from "./write-authority.ts";
-import { hasPendingWrite, runWriteStep } from "./write-retry.ts";
+import { hasPendingWrite, isPollPaused, runWriteStep, scheduleWriteStep } from "./write-retry.ts";
 
-/** The named write-retry step key for marking an event wake as sent. */
+/** The named write-retry step key for waking the session or marking the wake sent. */
 export function wakeWriteStepName(eventId: string): string {
 	return `wake:${eventId}`;
 }
 
 /** The event that a caller raises. */
 export interface NewEvent {
-	/** The id of the event. */
 	id: string;
-	/** The key that makes the event unique. */
 	key: string;
-	/** The run that the event belongs to. */
 	runId: string;
-	/** The kind of the event. */
 	kind: string;
-	/** The condition that made the event. */
 	condition: EventCondition;
-	/** The details of the event. */
 	payload: string | null;
-	/** True when the owner can act on the event. */
 	actionable: boolean;
 }
 
 /** The worker that an event names. */
 export interface EventWorker {
-	/** The id of the worker. */
 	id: string;
-	/** The label of the worker. */
 	label: string;
-	/** The time when the run of the worker started. */
 	startedAt: number;
 }
 
@@ -175,9 +175,6 @@ export function recordEvent(
 
 /**
  * Raise an event and wake the main session when the event is actionable.
- *
- * The event is created once. A repeated call finds the event that exists and
- * wakes nobody.
  */
 export function raiseEvent(rt: WorkerRuntime, event: NewEvent, now: number): WorkerEvent {
 	const created = recordEvent(rt.openDb(), event, now);
@@ -186,11 +183,7 @@ export function raiseEvent(rt: WorkerRuntime, event: NewEvent, now: number): Wor
 }
 
 /**
- * Wake the main session for a new event.
- *
- * A caller that writes the event in one transaction with another row uses
- * this function. The wake runs after the transaction, so no message goes out
- * while a transaction is open.
+ * Wake the main session for a new event after its transaction commits.
  */
 export function wakeCreated(
 	rt: WorkerRuntime,
@@ -201,22 +194,59 @@ export function wakeCreated(
 	wakeEvent(rt, created.event, workerFor(rt, created.event.runId ?? "", now), now);
 }
 
-/**
- * Wake the main session for one event.
- *
- * Only the owner of the task of the event may wake the session. The attempt
- * is recorded before the message goes out, and the key of the attempt is the
- * id of the event. A run id would mark the result of the run as sent.
- */
-export function wakeEvent(rt: WorkerRuntime, event: WorkerEvent, worker: EventWorker, now: number): boolean {
+/** True when a run already delivered its result under its run id or its result event id. */
+function hasDeliveredResult(db: LifecycleDb, runId: string): boolean {
+	if (hasSentDelivery(db, runId)) return true;
+	const resultEvent = findEventByKey(db, resultEventKey(runId));
+	return hasSentDelivery(db, resultEvent?.id ?? resultEventId(runId));
+}
+
+/** True when an event still needs a wake from this session. */
+function canWakeEvent(rt: WorkerRuntime, db: LifecycleDb, event: WorkerEvent): boolean {
 	if (!wakesMainSession(event)) return false;
-	const stepName = wakeWriteStepName(event.id);
-	if (hasPendingWrite(rt, stepName)) return false;
-	const db = rt.openDb();
+	const runId = event.runId;
+	if (runId === null) return false;
+	if (generationOf(rt, runId) === null) return false;
+	if (readHandling(db, event.id) !== null) return false;
+	if (hasDeliveredResult(db, runId)) return false;
 	if (hasSentDelivery(db, event.id)) return false;
-	const attempt = writeUnderAuthority(db, rt.sessionId, worker.id, () =>
-		beginDelivery(db, event.id, event.id, generationOf(rt, worker.id) ?? 0, now),
-	);
+	return true;
+}
+
+/** Re-read an event on retry and wake the session only if it still needs a wake. */
+function retryWakeEvent(rt: WorkerRuntime, eventId: string, fallbackWorker: EventWorker): void {
+	const db = rt.openDb();
+	const event = readEvent(db, eventId);
+	if (!event || !canWakeEvent(rt, db, event)) return;
+	const now = Date.now();
+	const runId = event.runId ?? fallbackWorker.id;
+	const worker = rt.jobs.has(runId) ? workerFor(rt, runId, now) : fallbackWorker;
+	sendWake(rt, db, event, worker, now, true);
+}
+
+function sendWake(
+	rt: WorkerRuntime,
+	db: LifecycleDb,
+	event: WorkerEvent,
+	worker: EventWorker,
+	now: number,
+	fromRetry: boolean,
+): boolean {
+	const stepName = wakeWriteStepName(event.id);
+	let attempt: ReturnType<typeof writeUnderAuthority<ReturnType<typeof beginDelivery>>>;
+	try {
+		attempt = writeUnderAuthority(db, rt.sessionId, worker.id, () =>
+			beginDelivery(db, event.id, event.id, generationOf(rt, worker.id) ?? 0, now),
+		);
+	} catch (e) {
+		if (isDatabaseLockedError(e)) {
+			if (fromRetry) throw e;
+			rt.pausePolls();
+			scheduleWriteStep(rt, stepName, () => retryWakeEvent(rt, event.id, worker), "deliver");
+			return false;
+		}
+		throw e;
+	}
 	if (attempt.refused) {
 		rt.errors.push(`The wake for the event ${event.id} was refused: ${attempt.refusal}`);
 		return false;
@@ -240,15 +270,44 @@ export function wakeEvent(rt: WorkerRuntime, event: WorkerEvent, worker: EventWo
 	// A runtime without a host has no channel. The attempt stays
 	// unsettled, and a later startup sends the message again.
 	if (channel === "none") return false;
-	runWriteStep(
-		rt,
-		stepName,
-		() => {
-			markSent(rt.openDb(), event.id, channel, Date.now());
-		},
-		"db",
-	);
+	const markSentStep = () => {
+		markSent(rt.openDb(), event.id, channel, Date.now());
+	};
+	if (fromRetry) {
+		try {
+			markSentStep();
+		} catch (e) {
+			if (isDatabaseLockedError(e)) {
+				rt.pausePolls();
+				scheduleWriteStep(rt, stepName, markSentStep, "db");
+				throw e;
+			}
+			rt.errors.push(e instanceof Error ? e.message : String(e));
+		}
+		return true;
+	}
+	runWriteStep(rt, stepName, markSentStep, "db");
 	return true;
+}
+
+/**
+ * Wake the main session for one event.
+ *
+ * Only the owner of the task of the event may wake the session. The attempt
+ * is recorded before the message goes out, and the key of the attempt is the
+ * id of the event. A run id would mark the result of the run as sent.
+ */
+export function wakeEvent(rt: WorkerRuntime, event: WorkerEvent, worker: EventWorker, now: number): boolean {
+	if (!wakesMainSession(event)) return false;
+	const stepName = wakeWriteStepName(event.id);
+	if (hasPendingWrite(rt, stepName)) return false;
+	if (isPollPaused(rt)) {
+		scheduleWriteStep(rt, stepName, () => retryWakeEvent(rt, event.id, worker), "deliver");
+		return false;
+	}
+	const db = rt.openDb();
+	if (hasSentDelivery(db, event.id)) return false;
+	return sendWake(rt, db, event, worker, now, false);
 }
 
 /**
@@ -276,15 +335,10 @@ export function replayEvents(rt: WorkerRuntime, now: number): WorkerEvent[] {
 	const woken: WorkerEvent[] = [];
 	for (const event of pendingEvents(db)) {
 		if (since !== null && event.createdAt < since) continue;
+		if (hasPendingWrite(rt, wakeWriteStepName(event.id))) continue;
+		if (!canWakeEvent(rt, db, event)) continue;
 		const runId = event.runId;
 		if (runId === null) continue;
-		// The session owns the task of the event.
-		if (generationOf(rt, runId) === null) continue;
-		// The run ended and delivered its result. The owner knows the run.
-		if (hasSentDelivery(db, runId)) continue;
-		// The event reached the main session already or waits for `markSent`.
-		if (hasPendingWrite(rt, wakeWriteStepName(event.id))) continue;
-		if (hasSentDelivery(db, event.id)) continue;
 		if (wakeEvent(rt, event, workerFor(rt, runId, now), now)) woken.push(event);
 	}
 	return woken;
