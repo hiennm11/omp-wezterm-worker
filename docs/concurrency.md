@@ -119,8 +119,8 @@ leaves the branch unmerged for `git branch -d`. See
 Two or more OMP sessions share one SQLite file (`lifecycle.db`).
 Each connection sets `PRAGMA busy_timeout = 1000` so short writes wait up to 1 second.
 One lock error starts a 5000 ms pause for that session.
-That rule covers a poll, a monitor action, a write step, and an unmonitored run end.
-During the pause, a new write step or a new delivery queues without a database call.
+That rule covers a poll, a monitor action, a write step, an event wake, and an unmonitored run end.
+During the pause, a new write step, a new delivery, or a new event wake queues without a database call.
 
 Idempotent write functions read first before they open a write transaction.
 If no row must change, the function returns without a write lock.
@@ -134,13 +134,14 @@ A later poll tries again after the pause.
 A run without a monitor keeps its final status in memory and queues its database write for retry.
 
 After a run commits and its monitor stops, later steps run through a named retry map.
-Those steps are group release, ledger close, final persist, and delivery.
+Those steps are group release, ledger close, final persist, result delivery, and event wake.
 A retry round runs every 5000 ms and ignores the pause.
 The round stops at its first lock error and keeps the other steps in order.
-A lock after a send retries only `markSent` and never sends the result again in that session.
+A waiting event wake reads the event, its handling, its result delivery, and its owner again before it sends.
+A lock after a send retries only `markSent` and never sends the result or event wake again in that session.
 At `session_shutdown`, the extension flushes only database steps and stops at its first lock error.
-Shutdown never calls `sendToMainSession` for a delivery that did not start.
-The next start replays that delivery.
+Shutdown never calls `sendToMainSession` for a delivery or event wake that did not start.
+The next start replays that delivery or event wake.
 See `docs/adr/0059-a-locked-database-delays-the-end-of-a-run.md`.
 
 Opening `lifecycle.db` reads `sqlite_master` first and takes no write lock when the schema is complete.

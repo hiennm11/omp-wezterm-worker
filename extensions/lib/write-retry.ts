@@ -19,8 +19,9 @@ export const WRITE_RETRY_MS = 5000;
  *
  * - `"db"`: database persistence only (run-end, group release, ledger close,
  *   final persist, `markSent`, `markUncertain`). Safe to flush at shutdown.
- * - `"deliver"`: a delivery that has not sent its message yet. Shutdown must
- *   never send into a closing session; the next start replays it instead.
+ * - `"deliver"`: a result delivery or event wake that has not sent its message
+ *   yet. Shutdown must never send into a closing session; the next start
+ *   replays it instead.
  */
 export type WriteStepKind = "db" | "deliver";
 
@@ -131,9 +132,9 @@ export function hasPendingWrite(rt: WorkerRuntime, name: string): boolean {
 /**
  * Try waiting database steps one last time at shutdown, then stop the timer.
  *
- * Never runs `"deliver"` steps, so shutdown never sends a result into a
- * closing session. Stops at the first lock error and logs one error line
- * naming every database step that remained.
+ * Never runs `"deliver"` steps, so shutdown never sends a result or an event
+ * wake into a closing session. Stops at the first lock error and logs one error
+ * line naming every database step that remained.
  */
 export function flushWriteStepsOnShutdown(rt: WorkerRuntime): void {
 	const steps = [...rt.pendingWrites.entries()];
