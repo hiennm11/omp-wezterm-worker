@@ -13,6 +13,7 @@ import { freshRunState, type Job } from "../extensions/lib/job.ts";
 import { taskKey } from "../extensions/lib/owner.ts";
 import { acquireOwnership } from "../extensions/lib/ownership.ts";
 import { createRuntime, type WorkerRuntime } from "../extensions/lib/runtime.ts";
+import { stopSessionRecovery } from "../extensions/lib/session-recovery.ts";
 
 export interface ManualRuntime {
 	stateDir: string;
@@ -246,4 +247,70 @@ export function beforeNextBeginImmediate(db: LifecycleDb, onBefore: () => void):
 	return () => {
 		db.handle.exec = origExec;
 	};
+}
+
+export interface ManualHostTimers {
+	ctx: {
+		cwd: string;
+		sessionManager: { getSessionId: () => string };
+		setInterval: (fn: () => void, ms: number) => NodeJS.Timeout;
+		clearTimer: (handle: NodeJS.Timeout) => void;
+	};
+	entries: Array<{ fn: () => void; ms: number; handle: NodeJS.Timeout }>;
+	activeCount: () => number;
+	runAll: (msFilter?: number) => void;
+	dispose: () => void;
+}
+
+/** Build a `session_start` / `session_switch` context with manual timers. */
+export function manualSessionContext(cwd: string, sessionId: string): ManualHostTimers {
+	const entries: Array<{ fn: () => void; ms: number; handle: NodeJS.Timeout }> = [];
+	const isAlive = (handle: NodeJS.Timeout): boolean =>
+		!(handle as unknown as { _destroyed?: boolean })._destroyed;
+	return {
+		ctx: {
+			cwd,
+			sessionManager: { getSessionId: () => sessionId },
+			setInterval(fn: () => void, ms: number) {
+				const handle = setInterval(() => {}, 60_000_000);
+				handle.unref?.();
+				entries.push({ fn, ms, handle });
+				return handle;
+			},
+			clearTimer(handle: NodeJS.Timeout) {
+				clearInterval(handle);
+			},
+		},
+		entries,
+		activeCount: () => entries.filter((e) => isAlive(e.handle)).length,
+		runAll: (msFilter?: number) => {
+			for (const entry of [...entries]) {
+				if (!isAlive(entry.handle)) continue;
+				if (msFilter !== undefined && entry.ms !== msFilter) continue;
+				entry.fn();
+			}
+		},
+		dispose: () => {
+			for (const entry of entries) clearInterval(entry.handle);
+		},
+	};
+}
+
+/** Reset the shared module-level RUNTIME between host tests. */
+export function resetSharedRuntime(rt: WorkerRuntime): void {
+	stopSessionRecovery(rt);
+	for (const timer of rt.monitors.values()) clearInterval(timer);
+	rt.monitors.clear();
+	if (rt.writeRetryTimer !== null) {
+		clearInterval(rt.writeRetryTimer);
+		rt.writeRetryTimer = null;
+	}
+	rt.pendingWrites.clear();
+	rt.jobs.clear();
+	rt.errors.length = 0;
+	rt.stopping.clear();
+	rt.pendingActions.clear();
+	rt.pollPausedUntil = 0;
+	rt.sessionId = null;
+	rt.closeDb();
 }

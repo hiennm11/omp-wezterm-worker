@@ -22,6 +22,12 @@ import { createEvent, type EventCondition, pendingEvents, type WorkerEvent } fro
 import { generationOf } from "./owner.ts";
 import type { WorkerRuntime } from "./runtime.ts";
 import { writeUnderAuthority } from "./write-authority.ts";
+import { hasPendingWrite, runWriteStep } from "./write-retry.ts";
+
+/** The named write-retry step key for marking an event wake as sent. */
+export function wakeWriteStepName(eventId: string): string {
+	return `wake:${eventId}`;
+}
 
 /** The event that a caller raises. */
 export interface NewEvent {
@@ -204,6 +210,8 @@ export function wakeCreated(
  */
 export function wakeEvent(rt: WorkerRuntime, event: WorkerEvent, worker: EventWorker, now: number): boolean {
 	if (!wakesMainSession(event)) return false;
+	const stepName = wakeWriteStepName(event.id);
+	if (hasPendingWrite(rt, stepName)) return false;
 	const db = rt.openDb();
 	if (hasSentDelivery(db, event.id)) return false;
 	const attempt = writeUnderAuthority(db, rt.sessionId, worker.id, () =>
@@ -213,20 +221,34 @@ export function wakeEvent(rt: WorkerRuntime, event: WorkerEvent, worker: EventWo
 		rt.errors.push(`The wake for the event ${event.id} was refused: ${attempt.refusal}`);
 		return false;
 	}
+	let channel: "sendUserMessage" | "sendMessage" | "none";
 	try {
-		const channel = rt.sendToMainSession(formatWake(event, worker, now));
-		// A runtime without a host has no channel. The attempt stays
-		// unsettled, and a later startup sends the message again.
-		if (channel === "none") return false;
-		markSent(db, event.id, channel, Date.now());
-		return true;
+		channel = rt.sendToMainSession(formatWake(event, worker, now));
 	} catch (e) {
-		markUncertain(db, event.id, e instanceof Error ? e.message : String(e), Date.now());
-		rt.errors.push(
-			`The wake for the event ${event.id} failed: ${e instanceof Error ? e.message : String(e)}`,
+		const detail = e instanceof Error ? e.message : String(e);
+		runWriteStep(
+			rt,
+			`wake-uncertain:${event.id}`,
+			() => {
+				markUncertain(rt.openDb(), event.id, detail, Date.now());
+			},
+			"db",
 		);
+		rt.errors.push(`The wake for the event ${event.id} failed: ${detail}`);
 		return false;
 	}
+	// A runtime without a host has no channel. The attempt stays
+	// unsettled, and a later startup sends the message again.
+	if (channel === "none") return false;
+	runWriteStep(
+		rt,
+		stepName,
+		() => {
+			markSent(rt.openDb(), event.id, channel, Date.now());
+		},
+		"db",
+	);
+	return true;
 }
 
 /**
@@ -260,7 +282,8 @@ export function replayEvents(rt: WorkerRuntime, now: number): WorkerEvent[] {
 		if (generationOf(rt, runId) === null) continue;
 		// The run ended and delivered its result. The owner knows the run.
 		if (hasSentDelivery(db, runId)) continue;
-		// The event reached the main session already.
+		// The event reached the main session already or waits for `markSent`.
+		if (hasPendingWrite(rt, wakeWriteStepName(event.id))) continue;
 		if (hasSentDelivery(db, event.id)) continue;
 		if (wakeEvent(rt, event, workerFor(rt, runId, now), now)) woken.push(event);
 	}

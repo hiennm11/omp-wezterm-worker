@@ -8,6 +8,7 @@
 
 import { monitorAgyJob } from "./agy-monitor.ts";
 import { isUnimplementedBackend, readBackend, unimplementedRunRefusal } from "./backend.ts";
+import { isDatabaseLockedError } from "./db.ts";
 import type { Job } from "./job.ts";
 import { settleDetachedAgyJob, settleDetachedJob, stopJob } from "./lifecycle.ts";
 import { monitorJob, monitorNativeJob } from "./monitor.ts";
@@ -53,6 +54,7 @@ export async function attachWorker(rt: WorkerRuntime, job: Job, notify: (job: Jo
 		try {
 			await reattachAgy(rt, job);
 		} catch (error) {
+			if (isDatabaseLockedError(error)) throw error;
 			const message = error instanceof Error ? error.message : String(error);
 			const outcome = await stopJob(
 				rt,
@@ -81,6 +83,7 @@ export async function attachWorker(rt: WorkerRuntime, job: Job, notify: (job: Jo
 	try {
 		await reattachNative(rt, job);
 	} catch (error) {
+		if (isDatabaseLockedError(error)) throw error;
 		const message = error instanceof Error ? error.message : String(error);
 		/* A worker without a supervisor keeps running. A failed
 		   re-attachment therefore stops the worker. The stop waits for the

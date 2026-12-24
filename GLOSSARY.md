@@ -818,8 +818,12 @@ The 5000 ms window during which every poll callback of a session skips work afte
 _Avoid_: Backoff, cooldown
 
 **Deferred write step**:
-A named post-end step that retries every 5000 ms on a lock error. Each retry round stops at its first lock error. At `session_shutdown`, the extension flushes waiting database steps (including `markSent`), stops at its first lock error, and skips unstarted deliveries so the next start replays them. See ADR 0059.
+A named post-end step that retries every 5000 ms on a lock error. Each retry round stops at its first lock error. At `session_shutdown`, the extension flushes waiting database steps (including `markSent`), stops at its first lock error, and skips unstarted deliveries so the next start replays them. See ADR 0059 and ADR 0060.
 _Avoid_: Pending write, background flush
+
+**Session recovery**:
+The ordered steps that restore supervision at `session_start`, `session_switch`, and `session_branch`. Each step and each worker runs separately. A non-lock error logs and does not stop later steps. A lock error stops the pass after one lock wait and retries every 5000 ms until complete, switched, or shut down. See ADR 0060.
+_Avoid_: Startup loop, boot sync
 
 ## Eval terms
 

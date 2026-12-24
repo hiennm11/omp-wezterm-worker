@@ -9,7 +9,7 @@
 
 import type { BridgeObservation } from "./claude-bridge.ts";
 import { applyObservation, type ClaudeRunState } from "./claude-run-state.ts";
-import type { LifecycleDb } from "./db.ts";
+import { isDatabaseLockedError, type LifecycleDb } from "./db.ts";
 import {
 	executionsOfRun,
 	findByCallId,
@@ -168,6 +168,7 @@ export function observeNative(
 	state: ClaudeRunState,
 	runId: string,
 	observation: BridgeObservation,
+	rethrowLock = false,
 ): void {
 	if (observation.source === BACKGROUND_SETTLED) {
 		const payload = (observation.payload ?? {}) as Record<string, unknown>;
@@ -181,6 +182,7 @@ export function observeNative(
 		applyObservation(state, observation);
 		recordNativeCall(rt.openDb(), runId, observation, Date.now());
 	} catch (e) {
+		if (rethrowLock && isDatabaseLockedError(e)) throw e;
 		rt.errors.push(e instanceof Error ? e.message : String(e));
 	}
 }

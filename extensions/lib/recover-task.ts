@@ -13,6 +13,7 @@
  * that ended at or after that time.
  */
 
+import { isDatabaseLockedError } from "./db.ts";
 import { deliveryWriteStepName } from "./deliver.ts";
 import { deliveriesOfEvent } from "./delivery.ts";
 import { expireStaleEvents } from "./event-expiry.ts";
@@ -32,12 +33,18 @@ const REPLAY_MARK = "delivery_replay_since";
  * a restart. A cancelled run has no delivery by design, so it stays out.
  * A `since` of null sets no limit.
  */
-export function runsToReplay(jobs: Job[], sent: Set<string>, since: number | null): Job[] {
+export function runsToReplay(
+	jobs: Job[],
+	sent: Set<string>,
+	since: number | null,
+	maxFinishedAt?: number,
+): Job[] {
 	return jobs.filter((job) => {
 		if (job.status !== "completed" && job.status !== "failed") return false;
 		if (job.finishedAt === null) return false;
 		if (sent.has(job.id)) return false;
 		if (since !== null && job.finishedAt < since) return false;
+		if (maxFinishedAt !== undefined && job.finishedAt > maxFinishedAt) return false;
 		return true;
 	});
 }
@@ -53,6 +60,7 @@ export function replayUndelivered(
 	jobs: Job[],
 	notify: (job: Job) => void,
 	since: number | null,
+	maxFinishedAt?: number,
 ): Job[] {
 	const db = rt.openDb();
 	const sent = new Set<string>();
@@ -74,11 +82,12 @@ export function replayUndelivered(
 		}
 	}
 	const replayed: Job[] = [];
-	for (const job of runsToReplay(owned, sent, since)) {
+	for (const job of runsToReplay(owned, sent, since, maxFinishedAt)) {
 		try {
 			notify(job);
 			replayed.push(job);
 		} catch (e) {
+			if (isDatabaseLockedError(e)) throw e;
 			rt.errors.push(`The replay of worker ${job.id} failed: ${e instanceof Error ? e.message : String(e)}`);
 		}
 	}
@@ -91,7 +100,13 @@ export function replayUndelivered(
  * The first recovery writes the mark and replays no run that ended before
  * it. A later recovery uses the stored mark.
  */
-export function recoverTask(rt: WorkerRuntime, jobs: Job[], notify: (job: Job) => void, now: number): Job[] {
+export function recoverTask(
+	rt: WorkerRuntime,
+	jobs: Job[],
+	notify: (job: Job) => void,
+	now: number,
+	maxFinishedAt?: number,
+): Job[] {
 	const db = rt.openDb();
 	const mark = db.meta(REPLAY_MARK);
 	let since: number;
@@ -103,7 +118,7 @@ export function recoverTask(rt: WorkerRuntime, jobs: Job[], notify: (job: Job) =
 		const stored = Number(mark);
 		since = Number.isFinite(stored) ? stored : now;
 	}
-	const replayed = replayUndelivered(rt, jobs, notify, since);
+	const replayed = replayUndelivered(rt, jobs, notify, since, maxFinishedAt);
 	expireStaleEvents(rt, jobs, now);
 	return replayed;
 }

@@ -2,11 +2,11 @@
  * Release the previous session, then restore supervision for the new one.
  */
 
-import { attachWorker } from "./attach.ts";
+import type { attachWorker } from "./attach.ts";
 import type { EventCtx } from "./host.ts";
-import { acquireTask, bindSession, maySupervise } from "./owner.ts";
-import { recoverTask } from "./recover-task.ts";
+import { bindSession } from "./owner.ts";
 import type { WorkerRuntime } from "./runtime.ts";
+import { startSessionRecovery, stopSessionRecovery } from "./session-recovery.ts";
 import { releaseSessionTasks } from "./session-release.ts";
 import { isSubagent } from "./subagent.ts";
 
@@ -17,42 +17,41 @@ export async function switchSession(
 	notify: Parameters<typeof attachWorker>[2],
 	logger?: (message: string) => void,
 	eventName = "session_switch",
+	errorLogger?: (message: string) => void,
 ): Promise<void> {
 	if (isSubagent(ctx)) return;
+	stopSessionRecovery(rt);
 	const previousSessionId = rt.sessionId;
 	const nextSessionId = ctx.sessionManager?.getSessionId?.() ?? null;
 	logger?.(
 		`[wezterm-worker] ${eventName} started: old session ${previousSessionId ?? "unknown"}, ` +
 			`new session ${nextSessionId ?? "unknown"}, ${rt.jobs.size} task(s).`,
 	);
-	const released = await releaseSessionTasks(rt);
-	for (const jobId of released) rt.stopMonitor(jobId);
+
+	let released: string[] = [];
+	try {
+		const outcome = await releaseSessionTasks(rt, { deferOnLock: true });
+		released = outcome.released;
+	} catch (e) {
+		rt.errors.push(`The release during ${eventName} failed: ${e instanceof Error ? e.message : String(e)}`);
+	}
+
+	// Always stop the monitors of the old session even when release met a lock or failed.
+	for (const timer of rt.monitors.values()) clearInterval(timer);
+	rt.monitors.clear();
+
 	bindSession(rt, ctx.sessionManager);
 	logger?.(
 		`[wezterm-worker] ${eventName} released ${released.length} task(s): ${released.join(", ") || "none"}; ` +
 			`session ${rt.sessionId ?? "unknown"} is bound.`,
 	);
-	for (const job of rt.jobs.values()) {
-		if (job.status !== "running") continue;
-		const acquisition = await acquireTask(rt, job.id);
-		if (!maySupervise(acquisition)) {
-			if (!acquisition.acquired) {
-				logger?.(`[wezterm-worker] ${eventName} skipped task ${job.id}: ${acquisition.reason}.`);
-			}
-			continue;
-		}
-		if (acquisition.acquired) {
-			logger?.(
-				`[wezterm-worker] ${eventName} acquired task ${job.id}, generation ${acquisition.generation}.`,
-			);
-		}
-		await attachWorker(rt, job, notify);
-	}
-	const replayed = recoverTask(rt, [...rt.jobs.values()], notify, Date.now());
-	if (replayed.length > 0) {
-		logger?.(
-			`[wezterm-worker] ${eventName} recovered ${replayed.length} result(s): ` +
-				`${replayed.map((job) => job.id).join(", ")}.`,
-		);
-	}
+
+	await startSessionRecovery(rt, {
+		deliver: notify,
+		mode: "switch",
+		eventName,
+		logInfo: logger,
+		logWarn: logger,
+		logError: errorLogger ?? logger,
+	});
 }

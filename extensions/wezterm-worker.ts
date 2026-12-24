@@ -24,28 +24,23 @@
 
 import { mkdirSync } from "node:fs";
 
-import { attachWorker } from "./lib/attach.ts";
 import { lastGuidance, loadConfig } from "./lib/config.ts";
 import { createDeliver } from "./lib/deliver.ts";
-import { replayEvents } from "./lib/event-wake.ts";
-import { releaseEndedGroups } from "./lib/group-recovery.ts";
 import type { ExtensionAPI } from "./lib/host.ts";
 import { startRequest } from "./lib/limits.ts";
-import { migrateRegistry } from "./lib/migrate.ts";
-import { acquireTask, bindSession, maySupervise } from "./lib/owner.ts";
-import { findLiveWorkers } from "./lib/process-table.ts";
-import { recoverTask } from "./lib/recover-task.ts";
-import { reconcileAttempts } from "./lib/recovery.ts";
+import { bindSession } from "./lib/owner.ts";
 import { detectRole, ownSessionDir } from "./lib/role.ts";
 import { bindPaneRuntime, createRuntime } from "./lib/runtime.ts";
+import { endSession } from "./lib/session-end.ts";
 import { createLeaseProbe } from "./lib/session-lease.ts";
-import { releaseSessionTasks } from "./lib/session-release.ts";
+import {
+	ensureRegistryLoaded,
+	formatDatabaseAccessError,
+	startSessionRecovery,
+} from "./lib/session-recovery.ts";
 import { switchSession } from "./lib/session-switch.ts";
-import { reconcileStopIntents } from "./lib/stop-reconcile.ts";
 import { isSubagent, sessionStartLine } from "./lib/subagent.ts";
-import { leaseAnswerText } from "./lib/supervision.ts";
 import { registerWorkerBootstrap } from "./lib/worker-bootstrap.ts";
-import { flushWriteStepsOnShutdown } from "./lib/write-retry.ts";
 import { registerAckTool } from "./worker-tools/ack.ts";
 import { registerAnswerPermissionTool } from "./worker-tools/answer-permission.ts";
 import { registerCancelTool } from "./worker-tools/cancel.ts";
@@ -114,8 +109,13 @@ export default function weztermWorkerExtension(pi: ExtensionAPI) {
 	// finished workers straight away. Re-attaching the running ones waits for
 	// `session_start`: the host throws `ExtensionRuntimeNotInitializedError`
 	// when an action method is called during extension load (docs/adr/0005).
-	const restored = rt.readRegistry();
-	for (const job of restored.finished) rt.jobs.set(job.id, job);
+	// A failed read is logged and retried at session start or on tool calls so
+	// every tool still registers.
+	try {
+		ensureRegistryLoaded(rt, { replace: true });
+	} catch (e) {
+		pi.logger?.error?.(`[wezterm-worker] ${formatDatabaseAccessError(rt, e)}`);
+	}
 
 	pi.on("session_start", async (_event, ctx) => {
 		pi.logger?.info?.(`${sessionStartLine(ctx)} load=${loadId}`);
@@ -146,83 +146,17 @@ export default function weztermWorkerExtension(pi: ExtensionAPI) {
 			},
 		};
 
-		// The migration runs once. The old registry file stays on disk.
-		const db = rt.openDb();
-		const migration = migrateRegistry(db, rt.config.stateDir, 0);
-		if (migration.failure?.kind === "malformed") {
-			pi.logger?.error?.(`[wezterm-worker] The registry file was not migrated: ${migration.failure.detail}`);
-		}
-
-		// The session identity comes first. The recovery decides which
-		// attempts this session may settle.
+		// Bind the session identity before the first recovery step so it stays
+		// bound even if a later step fails or waits on a database lock.
 		bindSession(rt, ctx.sessionManager);
 
-		// The recovery reconciles the attempts that a crash left open. It
-		// never sends a launch command again. An attempt that found no
-		// worker raises an event, so the owner finds it in the status.
-		const workers = await findLiveWorkers(rt);
-		reconcileAttempts(rt, workers, rt.sessionId, Date.now());
-
-		for (const job of restored.alive) {
-			rt.jobs.set(job.id, job);
-			// A task that another session or another live process owns stays
-			// read-only here. A second supervisor would deliver every event
-			// twice (docs/adr/0009).
-			const acquisition = await acquireTask(rt, job.id);
-			if (!maySupervise(acquisition)) {
-				pi.logger?.warn?.(
-					`[wezterm-worker] Worker ${job.id} stays read-only: ${acquisition.acquired ? "" : acquisition.reason}`,
-				);
-				/* The answer of the lease explains the refusal, so the log
-				   names it. The answer is true, false or null. */
-				if (!acquisition.acquired && acquisition.lease !== undefined) {
-					pi.logger?.warn?.(
-						`[wezterm-worker] The lease of session ${rt.sessionId ?? "unknown"} is ` +
-							`${leaseAnswerText(acquisition.lease)}. Worker ${job.id} stays read-only.`,
-					);
-				}
-				continue;
-			}
-			// A monitor only makes sense while the pane still exists. A pane
-			// that was closed by the user ends the worker instead of hanging
-			// forever. An unreadable pane list keeps the monitor, which retries
-			// any pending stop.
-			await attachWorker(rt, job, deps.deliver);
-		}
-
-		// A crash can leave a stop intent pending. The reconciliation settles
-		// the intents of the runs that this session owns, so a later action
-		// does not act on a worker whose pane may already be closed.
-		const intents = await reconcileStopIntents(rt, [...rt.jobs.values()], Date.now());
-		if (intents.confirmed.length > 0 || intents.failed.length > 0) {
-			pi.logger?.info?.(
-				`[wezterm-worker] The startup recovery settled ${intents.confirmed.length} confirmed and ` +
-					`${intents.failed.length} failed stop intent(s).`,
-			);
-		}
-
-		// A crash can end a run without the code that frees its resource
-		// group. The recovery frees the groups whose holder ended and whose
-		// pane is gone. It runs after the loop above, so the live workers are
-		// known.
-		const freed = await releaseEndedGroups(rt, [...rt.jobs.values()], Date.now());
-		if (freed.length > 0) {
-			pi.logger?.info?.(`[wezterm-worker] The startup recovery freed ${freed.length} resource group(s).`);
-		}
-
-		// A restart can lose the result of a finished run. The recovery sends
-		// the result of a run that this session owns and never delivered.
-		recoverTask(rt, [...rt.jobs.values()], deps.deliver, Date.now());
-
-		// A restart can lose the wake of an event. The recovery wakes the main
-		// session for every event that this session owns, that nobody handled,
-		// and that never reached the main session.
-		const woken = replayEvents(rt, Date.now());
-		if (woken.length > 0) {
-			pi.logger?.info?.(
-				`[wezterm-worker] The startup recovery woke the session for ${woken.length} event(s).`,
-			);
-		}
+		await startSessionRecovery(rt, {
+			deliver: deps.deliver,
+			mode: "start",
+			logInfo: (message) => pi.logger?.info?.(message),
+			logWarn: (message) => pi.logger?.warn?.(message),
+			logError: (message) => pi.logger?.error?.(message),
+		});
 	});
 
 	// Report a failed poll through the host logger, so a broken worker poll
@@ -234,7 +168,14 @@ export default function weztermWorkerExtension(pi: ExtensionAPI) {
 	};
 	pi.on("session_switch", async (_event, ctx) => {
 		try {
-			await switchSession(rt, ctx, deps.deliver, (message) => pi.logger?.info?.(message), "session_switch");
+			await switchSession(
+				rt,
+				ctx,
+				deps.deliver,
+				(message) => pi.logger?.info?.(message),
+				"session_switch",
+				(message) => pi.logger?.error?.(message),
+			);
 		} catch (e) {
 			rt.errors.push(
 				`The session switch could not restore worker supervision: ${e instanceof Error ? e.message : String(e)}`,
@@ -244,7 +185,14 @@ export default function weztermWorkerExtension(pi: ExtensionAPI) {
 	});
 	pi.on("session_branch", async (_event, ctx) => {
 		try {
-			await switchSession(rt, ctx, deps.deliver, (message) => pi.logger?.info?.(message), "session_branch");
+			await switchSession(
+				rt,
+				ctx,
+				deps.deliver,
+				(message) => pi.logger?.info?.(message),
+				"session_branch",
+				(message) => pi.logger?.error?.(message),
+			);
 		} catch (e) {
 			rt.errors.push(
 				`The session branch could not restore worker supervision: ${e instanceof Error ? e.message : String(e)}`,
@@ -254,69 +202,10 @@ export default function weztermWorkerExtension(pi: ExtensionAPI) {
 	});
 
 	pi.on("session_shutdown", async (_event, ctx) => {
-		/* The runtime is shared by every session of the process. The end of
-		   a subagent must not stop the monitors of the main session and must
-		   not close its database. */
-		if (isSubagent(ctx)) return;
-
-		/* A closing session gives up the tasks that it still supervises. The
-		   next process of the same session adopts the running worker through
-		   the existing path of a released row. The step runs before the
-		   monitors clear, because the release reads the state of the runs. */
-		try {
-			rt.persist();
-		} catch (e) {
-			rt.errors.push(
-				`The state of the session could not be saved: ${e instanceof Error ? e.message : String(e)}`,
-			);
-		}
-		try {
-			const released = await releaseSessionTasks(rt);
-			if (released.length > 0) {
-				pi.logger?.info?.(
-					`[wezterm-worker] The closing session released ${released.length} running task(s): ${released.join(", ")}.`,
-				);
-			}
-		} catch (e) {
-			rt.errors.push(
-				`The release of the running tasks failed: ${e instanceof Error ? e.message : String(e)}`,
-			);
-		}
-
-		try {
-			flushWriteStepsOnShutdown(rt);
-		} catch (e) {
-			rt.errors.push(
-				`The waiting writes of the session could not be flushed: ${e instanceof Error ? e.message : String(e)}`,
-			);
-		}
-
-		// The last errors of the session must reach the logger before the
-		// database closes. OMP emits no other event for the end of a session.
-		try {
-			drainErrors();
-		} catch (e) {
-			rt.errors.push(
-				`The errors of the session could not be reported: ${e instanceof Error ? e.message : String(e)}`,
-			);
-		}
-		try {
-			for (const timer of rt.monitors.values()) clearInterval(timer);
-			rt.monitors.clear();
-		} catch (e) {
-			rt.errors.push(
-				`The monitors of the session could not be stopped: ${e instanceof Error ? e.message : String(e)}`,
-			);
-		}
-		// The database holds a file lock. The handle must close, or the state
-		// directory cannot be removed while the process lives.
-		try {
-			rt.closeDb();
-		} catch (e) {
-			rt.errors.push(
-				`The database of the session could not close: ${e instanceof Error ? e.message : String(e)}`,
-			);
-		}
+		await endSession(rt, ctx, {
+			logInfo: (message) => pi.logger?.info?.(message),
+			logError: (message) => pi.logger?.error?.(message),
+		});
 	});
 
 	// A user prompt starts a new request. A worker result does not fire `input`.

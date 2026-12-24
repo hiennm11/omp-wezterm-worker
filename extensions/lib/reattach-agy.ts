@@ -59,14 +59,22 @@ export async function reattachAgy(rt: WorkerRuntime, job: Job): Promise<void> {
  * write their rows and every later observation of the worker does the same.
  */
 export function restoreAgyRunState(rt: WorkerRuntime, job: Job) {
-	const state = createAgyRunState(job.id, agyLedgerWriter(rt, job.id));
-	for (const row of blockingExecutions(executionsOfRun(rt.openDb(), job.id))) {
-		if (row.state !== "open") continue;
-		if (row.callId === null || row.toolName === null) continue;
-		trackAgyOpenCall(state, row.callId, row.toolName);
-	}
-	for (const observation of readObservations(job.sessionDir, job.id)) {
-		applyAgyObservation(state, observation);
+	let replaying = true;
+	const state = createAgyRunState(
+		job.id,
+		agyLedgerWriter(rt, job.id, () => replaying),
+	);
+	try {
+		for (const row of blockingExecutions(executionsOfRun(rt.openDb(), job.id))) {
+			if (row.state !== "open") continue;
+			if (row.callId === null || row.toolName === null) continue;
+			trackAgyOpenCall(state, row.callId, row.toolName);
+		}
+		for (const observation of readObservations(job.sessionDir, job.id)) {
+			applyAgyObservation(state, observation);
+		}
+	} finally {
+		replaying = false;
 	}
 	return state;
 }

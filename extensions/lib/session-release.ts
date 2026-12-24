@@ -11,10 +11,12 @@
  * database and starts no program, so a test can prove it without a pane.
  */
 
+import { isDatabaseLockedError } from "./db.ts";
 import { taskKey } from "./owner.ts";
-import { beginRelease, commitRelease, readOwnership } from "./ownership.ts";
+import { readOwnership, releaseOwnership } from "./ownership.ts";
 import { releaseRunState } from "./release-state.ts";
 import type { WorkerRuntime } from "./runtime.ts";
+import { scheduleWriteStep } from "./write-retry.ts";
 
 /** The longest wait for the external actions that already started. */
 export const RELEASE_WAIT_MS = 1000;
@@ -106,17 +108,34 @@ export async function awaitSettledActions(rt: WorkerRuntime, limitMs: number): P
 	return [...rt.pendingActions];
 }
 
+/** Result of releasing the running tasks of a session. */
+export interface ReleaseSessionOutcome {
+	/** Task ids whose ownership row moved to `released`. */
+	released: string[];
+	/** Task ids whose release hit a lock (deferred on switch, skipped on shutdown). */
+	deferred: string[];
+	/** All task ids that belonged to this session and were targeted for release. */
+	targeted: string[];
+	/** True when a database lock error interrupted the release loop. */
+	locked: boolean;
+}
+
 /**
  * Release the running tasks of this session.
  *
- * The rows of the workers that this session still supervises move to the
- * released phase. The next process of the same session adopts them through
- * the existing path of a released row.
+ * Each row moves directly to `released` in one transaction after external
+ * actions settle, so a lock can never leave a row at `releasing`. A non-lock
+ * failure on one worker does not stop the release of the next worker. After
+ * the first lock error, no further database writes run, while every targeted
+ * worker still closes its bridge and clears its handover.
  *
- * A row of a run that ended stays as it is. A row of another process stays as
- * it is. The row of another session stays as it is.
+ * When `deferOnLock` is true (session switch), each locked release is queued
+ * on `write-retry.ts` pinned to the old session id and generation.
  */
-export async function releaseSessionTasks(rt: WorkerRuntime): Promise<string[]> {
+export async function releaseSessionTasks(
+	rt: WorkerRuntime,
+	options: { deferOnLock?: boolean } = {},
+): Promise<ReleaseSessionOutcome> {
 	const db = rt.openDb();
 	const jobs = [...rt.jobs.values()];
 	const owners: ReleaseOwners = {};
@@ -131,10 +150,8 @@ export async function releaseSessionTasks(rt: WorkerRuntime): Promise<string[]> 
 		};
 	}
 	const ids = releaseableJobIds(owners, jobs, rt.sessionId, rt.processId, rt.processStartedAt);
-	if (ids.length === 0) return [];
+	if (ids.length === 0) return { released: [], deferred: [], targeted: [], locked: false };
 
-	// The external actions that started before the release must settle, or
-	// the new owner would meet a half finished action.
 	const unsettled = await awaitSettledActions(rt, RELEASE_WAIT_MS);
 	if (unsettled.length > 0) {
 		rt.errors.push(
@@ -143,23 +160,57 @@ export async function releaseSessionTasks(rt: WorkerRuntime): Promise<string[]> 
 	}
 
 	const released: string[] = [];
+	const deferred: string[] = [];
+	let locked = false;
+
+	const enqueueDeferred = (id: string, sessionId: string, generation: number): void => {
+		deferred.push(id);
+		if (!options.deferOnLock) return;
+		scheduleWriteStep(
+			rt,
+			`release:${id}:${sessionId}:${generation}`,
+			() => {
+				releaseOwnership(rt.openDb(), taskKey(id), sessionId, generation, Date.now());
+			},
+			"db",
+		);
+	};
+
 	for (const id of ids) {
 		const owner = readOwnership(db, taskKey(id)).owner;
 		if (!owner) continue;
 		const key = taskKey(id);
-		const begin = beginRelease(db, key, owner.sessionId, owner.generation, Date.now());
-		if (!begin.ok) {
-			rt.errors.push(`The release of worker ${id} failed: ${begin.reason}`);
-			continue;
-		}
-		const commit = commitRelease(db, key, owner.sessionId, owner.generation, Date.now());
-		if (!commit.ok) {
-			rt.errors.push(`The release of worker ${id} failed: ${commit.reason}`);
-			continue;
+		if (locked) {
+			enqueueDeferred(id, owner.sessionId, owner.generation);
+		} else {
+			try {
+				const outcome = releaseOwnership(db, key, owner.sessionId, owner.generation, Date.now());
+				if (!outcome.ok) {
+					rt.errors.push(`The release of worker ${id} failed: ${outcome.reason}`);
+					continue;
+				}
+				released.push(id);
+			} catch (e) {
+				if (isDatabaseLockedError(e)) {
+					locked = true;
+					if (options.deferOnLock) rt.pausePolls();
+					enqueueDeferred(id, owner.sessionId, owner.generation);
+				} else {
+					rt.errors.push(`The release of worker ${id} failed: ${e instanceof Error ? e.message : String(e)}`);
+					continue;
+				}
+			}
 		}
 		const job = rt.jobs.get(id);
-		if (job) await releaseRunState(rt, job);
-		released.push(id);
+		if (job) {
+			try {
+				await releaseRunState(rt, job);
+			} catch (e) {
+				rt.errors.push(
+					`The local release of worker ${id} failed: ${e instanceof Error ? e.message : String(e)}`,
+				);
+			}
+		}
 	}
-	return released;
+	return { released, deferred, targeted: ids, locked };
 }

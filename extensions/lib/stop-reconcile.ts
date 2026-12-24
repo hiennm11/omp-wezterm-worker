@@ -60,6 +60,7 @@ export async function reconcileStopIntents(
 	rt: WorkerRuntime,
 	jobs: Job[],
 	now: number,
+	maxCreatedAt?: number,
 ): Promise<ReconcileOutcome> {
 	const outcome: ReconcileOutcome = { confirmed: [], failed: [], kept: [] };
 	const db = rt.openDb();
@@ -69,6 +70,7 @@ export async function reconcileStopIntents(
 	const byId = new Map(jobs.map((job) => [job.id, job]));
 	const owned: { id: string; job: Job }[] = [];
 	for (const intent of intents) {
+		if (maxCreatedAt !== undefined && intent.createdAt > maxCreatedAt) continue;
 		const job = byId.get(intent.runId);
 		if (!job) continue;
 		if (generationOf(rt, intent.runId) === null) continue;

@@ -141,6 +141,36 @@ CREATE INDEX IF NOT EXISTS attempts_job ON launch_attempts (job_id);
 /** How long each SQLite connection waits for a write lock, in milliseconds. */
 export const DB_BUSY_TIMEOUT_MS = 1000;
 
+/** Table and index names parsed directly from `SCHEMA` so no second list exists. */
+const SCHEMA_OBJECTS = (() => {
+	const tables: string[] = [];
+	const indexes: string[] = [];
+	for (const match of SCHEMA.matchAll(/CREATE\s+TABLE\s+IF\s+NOT\s+EXISTS\s+([a-zA-Z0-9_]+)/gi)) {
+		tables.push(match[1]);
+	}
+	for (const match of SCHEMA.matchAll(/CREATE\s+INDEX\s+IF\s+NOT\s+EXISTS\s+([a-zA-Z0-9_]+)/gi)) {
+		indexes.push(match[1]);
+	}
+	return { tables, indexes };
+})();
+
+/** True when `sqlite_master` holds every table and index declared in `SCHEMA`. */
+function isSchemaComplete(handle: DatabaseSync): boolean {
+	const rows = handle
+		.prepare("SELECT type, name FROM sqlite_master WHERE type IN ('table', 'index')")
+		.all() as Array<{ type: string; name: string }>;
+	const tables = new Set<string>();
+	const indexes = new Set<string>();
+	for (const row of rows) {
+		if (row.type === "table") tables.add(row.name);
+		else if (row.type === "index") indexes.add(row.name);
+	}
+	return (
+		SCHEMA_OBJECTS.tables.every((name) => tables.has(name)) &&
+		SCHEMA_OBJECTS.indexes.every((name) => indexes.has(name))
+	);
+}
+
 /** True when an error reports that SQLite could not acquire a lock. */
 export function isDatabaseLockedError(error: unknown): boolean {
 	if (!error || typeof error !== "object") return false;
@@ -149,6 +179,13 @@ export function isDatabaseLockedError(error: unknown): boolean {
 	return (
 		message.includes("database is locked") || message.includes("sqlite_busy") || err.code === "SQLITE_BUSY"
 	);
+}
+
+/** Wrap a lock error so the message names the database file while keeping the cause. */
+function wrapLockError(error: unknown, file: string): unknown {
+	if (!isDatabaseLockedError(error)) return error;
+	if (error instanceof Error && error.message.includes(file)) return error;
+	return new Error(`Database ${file} is unavailable: database is locked`, { cause: error });
 }
 
 /**
@@ -178,23 +215,46 @@ export interface LifecycleDb {
 /**
  * Open the database and make sure the schema exists.
  *
- * The schema creation runs in one transaction. A second process that opens
- * the same file finds the tables and does nothing.
+ * Reads `sqlite_master` first so opening an existing database takes no write
+ * lock. Only when a table or an index from `SCHEMA` is missing does the open
+ * run `BEGIN IMMEDIATE` to create it.
  */
 export function openDatabase(file: string): LifecycleDb {
 	mkdirSync(dirname(file), { recursive: true });
 	const handle = new DatabaseSync(file);
-	handle.exec(`PRAGMA busy_timeout = ${DB_BUSY_TIMEOUT_MS};`);
-	handle.exec("PRAGMA journal_mode = WAL;");
-	handle.exec("PRAGMA foreign_keys = ON;");
-	handle.exec("BEGIN IMMEDIATE;");
 	try {
-		handle.exec(SCHEMA);
-		handle.exec("COMMIT;");
+		handle.exec(`PRAGMA busy_timeout = ${DB_BUSY_TIMEOUT_MS};`);
+		const modeRow = handle.prepare("PRAGMA journal_mode;").get() as { journal_mode?: string } | undefined;
+		if (String(modeRow?.journal_mode ?? "").toLowerCase() !== "wal") {
+			handle.exec("PRAGMA journal_mode = WAL;");
+		}
+		handle.exec("PRAGMA foreign_keys = ON;");
+		if (!isSchemaComplete(handle)) {
+			let inTx = false;
+			try {
+				handle.exec("BEGIN IMMEDIATE;");
+				inTx = true;
+				handle.exec(SCHEMA);
+				handle.exec("COMMIT;");
+				inTx = false;
+			} catch (e) {
+				if (inTx) {
+					try {
+						handle.exec("ROLLBACK;");
+					} catch {
+						/* a failed rollback must not hide the original error */
+					}
+				}
+				throw e;
+			}
+		}
 	} catch (e) {
-		handle.exec("ROLLBACK;");
-		handle.close();
-		throw e;
+		try {
+			handle.close();
+		} catch {
+			/* closing a failed handle must not hide the original error */
+		}
+		throw wrapLockError(e, file);
 	}
 
 	let depth = 0;
@@ -212,7 +272,11 @@ export function openDatabase(file: string): LifecycleDb {
 					depth -= 1;
 				}
 			}
-			handle.exec("BEGIN IMMEDIATE;");
+			try {
+				handle.exec("BEGIN IMMEDIATE;");
+			} catch (e) {
+				throw wrapLockError(e, file);
+			}
 			depth = 1;
 			let committed = false;
 			try {
@@ -227,7 +291,7 @@ export function openDatabase(file: string): LifecycleDb {
 				} catch {
 					/* a failed rollback must not hide the original error */
 				}
-				throw e;
+				throw wrapLockError(e, file);
 			} finally {
 				depth = 0;
 				if (committed && commitCallbacks.length > 0) {
@@ -247,11 +311,15 @@ export function openDatabase(file: string): LifecycleDb {
 			return row?.value ?? null;
 		},
 		setMeta(key, value) {
-			handle
-				.prepare(
-					"INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-				)
-				.run(key, value);
+			try {
+				handle
+					.prepare(
+						"INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+					)
+					.run(key, value);
+			} catch (e) {
+				throw wrapLockError(e, file);
+			}
 		},
 		close() {
 			handle.close();

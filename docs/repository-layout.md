@@ -115,6 +115,8 @@ omp-wezterm-worker/
 │   │   ├── subagent.ts          the agent of a session, main or sub
 │   │   ├── session-lease.ts     the probe of the lease of a session
 │   │   ├── session-release.ts   the release of the tasks of a closing session
+│   │   ├── session-recovery.ts  resilient session recovery and retry on database lock
+│   │   ├── session-end.ts       bounded shutdown persistence, release and cleanup
 │   │   ├── authority.ts         the authority rules of the control and cleanup tools
 │   │   ├── write-authority.ts   the authority check of a write for a task
 │   │   ├── vacant-task.ts       the claim of a task whose run ended
@@ -402,6 +404,10 @@ omp-wezterm-worker/
 │   ├── db-lock-defects.test.ts     bounded lock waits during pause/retry and shutdown delivery safety
 │   ├── idle-poll-writes.test.ts    zero-write idle polls across OMP, Claude Code and Antigravity CLI
 │   ├── idle-poll-writes-rules.test.ts lock-held idle polls, approval retries, race guards and settleByJobId
+│   ├── startup-lock-open.test.ts   database open and extension load under a write lock
+│   ├── startup-lock-recovery.test.ts session start recovery and retry under a write lock
+│   ├── startup-lock-reattach.test.ts native re-attachment, event wake and shutdown timer stop under a lock
+│   ├── startup-lock-switch-shutdown.test.ts session switch, single-transaction release and bounded shutdown
 │   └── handoff.test.ts             the handoff note generator, read-only source and CLI script
 ├── docs/
 │   ├── usage.md                 the parameters of a spawn and the tasks of a worker

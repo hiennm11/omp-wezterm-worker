@@ -73,7 +73,7 @@ export function restoreRunState(rt: WorkerRuntime, job: Job): ClaudeRunState {
 		state.openCalls.set(row.callId, row.toolName);
 	}
 	for (const observation of readObservations(job.sessionDir, job.id)) {
-		observeNative(rt, state, job.id, observation);
+		observeNative(rt, state, job.id, observation, true);
 	}
 	/* A report that arrived while no owner held the task is in the report
 	   file. The new owner reads it, so the report of the worker is not
