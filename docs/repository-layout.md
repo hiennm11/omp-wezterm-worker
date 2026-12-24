@@ -400,6 +400,8 @@ omp-wezterm-worker/
 │   ├── db-lock-lifecycle.test.ts   database lock handling for cancel, gone pane, pause and launch
 │   ├── db-lock-delivery.test.ts    database lock handling for delivery retry and shutdown flush
 │   ├── db-lock-defects.test.ts     bounded lock waits during pause/retry and shutdown delivery safety
+│   ├── idle-poll-writes.test.ts    zero-write idle polls across OMP, Claude Code and Antigravity CLI
+│   ├── idle-poll-writes-rules.test.ts lock-held idle polls, approval retries, race guards and settleByJobId
 │   └── handoff.test.ts             the handoff note generator, read-only source and CLI script
 ├── docs/
 │   ├── usage.md                 the parameters of a spawn and the tasks of a worker

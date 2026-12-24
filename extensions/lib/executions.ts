@@ -193,6 +193,10 @@ export function settleByJobId(
 	settlementEvidence: string,
 	now: number,
 ): ExecutionRecord | null {
+	const open = db.handle
+		.prepare("SELECT 1 FROM executions WHERE run_id = ? AND job_id = ? AND state = 'open' LIMIT 1")
+		.get(runId, jobId);
+	if (!open) return null;
 	return db.write(() => {
 		const result = db.handle
 			.prepare(

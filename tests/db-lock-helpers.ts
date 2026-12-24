@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { Worker } from "node:worker_threads";
 
-import { databaseFile } from "../extensions/lib/db.ts";
+import { databaseFile, type LifecycleDb } from "../extensions/lib/db.ts";
 import { freshRunState, type Job } from "../extensions/lib/job.ts";
 import { taskKey } from "../extensions/lib/owner.ts";
 import { acquireOwnership } from "../extensions/lib/ownership.ts";
@@ -207,4 +207,43 @@ export async function flushAsync(): Promise<void> {
 	for (let i = 0; i < 6; i += 1) {
 		await new Promise((resolve) => setImmediate(resolve));
 	}
+}
+
+/** Count `BEGIN IMMEDIATE` statements sent through `db.handle.exec`. */
+export function spyBeginImmediate(db: LifecycleDb): {
+	count: () => number;
+	reset: () => void;
+	restore: () => void;
+} {
+	let writes = 0;
+	const origExec = db.handle.exec.bind(db.handle);
+	db.handle.exec = ((sql: string) => {
+		if (/^\s*BEGIN\s+IMMEDIATE\b/i.test(sql)) writes += 1;
+		return origExec(sql);
+	}) as typeof db.handle.exec;
+	return {
+		count: () => writes,
+		reset: () => {
+			writes = 0;
+		},
+		restore: () => {
+			db.handle.exec = origExec;
+		},
+	};
+}
+
+/** Run `onBefore` once right before the next `BEGIN IMMEDIATE` executes. */
+export function beforeNextBeginImmediate(db: LifecycleDb, onBefore: () => void): () => void {
+	let fired = false;
+	const origExec = db.handle.exec.bind(db.handle);
+	db.handle.exec = ((sql: string) => {
+		if (!fired && /^\s*BEGIN\s+IMMEDIATE\b/i.test(sql)) {
+			fired = true;
+			onBefore();
+		}
+		return origExec(sql);
+	}) as typeof db.handle.exec;
+	return () => {
+		db.handle.exec = origExec;
+	};
 }
