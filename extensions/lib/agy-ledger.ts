@@ -20,7 +20,7 @@
  */
 
 import type { BridgeObservation } from "./claude-bridge.ts";
-import type { LifecycleDb } from "./db.ts";
+import { isDatabaseLockedError, type LifecycleDb } from "./db.ts";
 import {
 	type ExecutionRecord,
 	findByJobId,
@@ -53,11 +53,16 @@ const BACKGROUND_SETTLED = "agy.stop fullyIdle";
  * must not reach the bridge, because the bridge serves the worker that
  * reports. The error goes to the error list of the runtime.
  */
-export function agyLedgerWriter(rt: WorkerRuntime, runId: string): (observation: BridgeObservation) => void {
+export function agyLedgerWriter(
+	rt: WorkerRuntime,
+	runId: string,
+	shouldThrowOnLock: () => boolean = () => false,
+): (observation: BridgeObservation) => void {
 	return (observation) => {
 		try {
 			recordAgyCall(rt.openDb(), runId, observation, Date.now());
 		} catch (e) {
+			if (shouldThrowOnLock() && isDatabaseLockedError(e)) throw e;
 			rt.errors.push(e instanceof Error ? e.message : String(e));
 		}
 	};

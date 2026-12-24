@@ -21,6 +21,7 @@ import { DEFAULT_DELIVERY_BOUND, type DeliveryBound } from "./launch-delivery.ts
 import { type PaneRuntime, selectPaneRuntime, workspaceOf } from "./pane-runtime.ts";
 import { type RunFn, type RunResult, run } from "./process.ts";
 import { loadRuns, persistRuns } from "./runs.ts";
+import { createSessionRecoveryState, type SessionRecoveryState } from "./session-recovery.ts";
 import type { OwnerToolDefinition, WorkerToolDefinition } from "./tool-definition.ts";
 import type { PendingWriteStep } from "./write-retry.ts";
 
@@ -102,21 +103,16 @@ export interface WorkerRuntime {
 	readonly pendingWrites: Map<string, PendingWriteStep>;
 	/** Timer driving deferred write retries, or null when `pendingWrites` is empty. */
 	writeRetryTimer: NodeJS.Timeout | null;
+	/** Session recovery and registry load state. */
+	readonly recovery: SessionRecoveryState;
 	/** How long a stop waits for the pane list to show the pane gone. */
 	stopConfirm: { attempts: number; intervalMs: number };
 	/**
 	 * The bound of the wait for the proof that a worker took its task.
-	 *
-	 * The launch waits this long for the evidence. It sends one Enter key
-	 * when the evidence stays absent, and it waits this long again.
 	 */
 	deliveryBound: DeliveryBound;
 	/**
 	 * The bound of the wait for the shell of a new pane.
-	 *
-	 * Herdr refuses to start a program in a pane whose shell is not ready.
-	 * The start waits for that shell and tries again. The bound is a
-	 * parameter of the runtime, so a test needs no long wait.
 	 */
 	agentStartBound: AgentStartBound;
 	/** Ids of the workers with a stop in flight. */
@@ -255,6 +251,7 @@ export function createRuntime(exec: RunFn = run): WorkerRuntime {
 		},
 		pendingWrites: new Map(),
 		writeRetryTimer: null,
+		recovery: createSessionRecoveryState(),
 		async runAction<T>(name: string, fn: () => Promise<T>): Promise<T> {
 			rt.pendingActions.add(name);
 			try {
@@ -298,6 +295,9 @@ export function createRuntime(exec: RunFn = run): WorkerRuntime {
 			rt.db = null;
 			rt.dbFile = null;
 			rt.pollPausedUntil = 0;
+			rt.recovery.registryLoaded = false;
+			rt.recovery.registryStateDir = null;
+			rt.recovery.restoredAlive = [];
 			runSnapshots = new WeakMap();
 		},
 		registerWorkerTool(definition) {

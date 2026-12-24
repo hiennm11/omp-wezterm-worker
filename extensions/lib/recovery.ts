@@ -84,11 +84,13 @@ export function reconcileAttempts(
 	sessionId: string | null,
 	now: number,
 	jobId?: string,
+	maxCreatedAt?: number,
 ): RecoveryOutcome[] {
 	const db = rt.openDb();
 	const outcomes: RecoveryOutcome[] = [];
 	for (const attempt of openAttempts(db)) {
 		if (jobId !== undefined && attempt.jobId !== jobId) continue;
+		if (maxCreatedAt !== undefined && attempt.createdAt > maxCreatedAt) continue;
 		const owner = readOwnership(db, taskKey(attempt.jobId)).owner;
 		if (!mayReconcileAttempt(attempt, owner, sessionId)) continue;
 		const worker = findWorkerForAttempt(attempt, workers);

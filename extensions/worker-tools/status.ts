@@ -5,10 +5,16 @@
 import { statSync } from "node:fs";
 
 import { formatRateLimit } from "../lib/claude-rate-limit.ts";
+import { databaseFile, type LifecycleDb } from "../lib/db.ts";
 import { hasSentDelivery } from "../lib/event-wake.ts";
 import { pendingEvents, type WorkerEvent } from "../lib/events.ts";
 import { isActive, type Job } from "../lib/job.ts";
 import { requestUsageOf } from "../lib/native-usage-report.ts";
+import {
+	ensureRegistryLoaded,
+	formatDatabaseAccessError,
+	isRegistryLoaded,
+} from "../lib/session-recovery.ts";
 import { formatStartupBlock } from "../lib/startup-block.ts";
 import { selectStatusJobs } from "../lib/status-list.ts";
 import { resultLines, type StatusRow, statusRow } from "../lib/status-row.ts";
@@ -123,11 +129,21 @@ export function registerStatusTool({ pi, rt }: ToolDeps): void {
 		}),
 		loadMode: "essential",
 		async execute(_id: string, params: { workerId?: string }) {
+			let db: LifecycleDb;
+			try {
+				if (!isRegistryLoaded(rt)) ensureRegistryLoaded(rt);
+				db = rt.openDb();
+			} catch (e) {
+				return reply(
+					formatDatabaseAccessError(rt, e),
+					{ databaseFile: databaseFile(rt.config.stateDir) },
+					true,
+				);
+			}
 			const all = [...rt.jobs.values()].sort((a, b) => b.createdAt - a.createdAt);
 			/* An event that nobody handled waits for the owner. The owner
 			   finds it here, because the acknowledgement needs the event
 			   id, and the event id lives nowhere else. */
-			const db = rt.openDb();
 			const pending = pendingEvents(db);
 			const pendingRunIds = new Set(pending.map((event) => event.runId ?? ""));
 			const selection = params.workerId

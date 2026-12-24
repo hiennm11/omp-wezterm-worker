@@ -142,3 +142,15 @@ At `session_shutdown`, the extension flushes only database steps and stops at it
 Shutdown never calls `sendToMainSession` for a delivery that did not start.
 The next start replays that delivery.
 See `docs/adr/0059-a-locked-database-delays-the-end-of-a-run.md`.
+
+Opening `lifecycle.db` reads `sqlite_master` first and takes no write lock when the schema is complete.
+If the database cannot open at extension load, the extension still registers all tools.
+Tools that read the registry retry the load and report the database file path on failure.
+At `session_start`, `session_switch`, and `session_branch`, each recovery step and each worker attachment runs separately.
+A non-lock error logs and does not stop later steps.
+A lock error stops the current pass after one lock wait and retries every 5000 ms until complete, switched, or shut down.
+Native re-attachment never stops a worker on a lock error and leaves no bridge or run state when it fails.
+Task release moves a row to `released` in one transaction so a lock never leaves a row at `releasing`.
+At a switch, locked releases queue in `write-retry.ts` pinned to the old session and generation.
+At `session_shutdown`, the first lock error skips later database writes, ignores any old poll pause, stops every monitor and timer, and closes the database.
+See `docs/adr/0060-the-recovery-of-a-session-survives-a-locked-database.md`.

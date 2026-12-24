@@ -220,6 +220,30 @@ export function beginRelease(
 }
 
 /**
+ * Move the ownership directly from active to released in one transaction.
+ *
+ * The caller must confirm that every external action has settled before
+ * calling this function. Running the check and the phase update in one
+ * transaction ensures a database lock can never leave a row at `releasing`.
+ */
+export function releaseOwnership(
+	db: LifecycleDb,
+	taskKey: string,
+	sessionId: string,
+	generation: number,
+	now: number,
+): AuthorityFailure {
+	return db.write(() => {
+		const authority = checkAuthority(db, taskKey, sessionId, generation);
+		if (!authority.ok) return authority;
+		db.handle
+			.prepare("UPDATE ownership SET phase = 'released', updated_at = ? WHERE task_key = ?")
+			.run(now, taskKey);
+		return { ok: true as const, generation };
+	});
+}
+
+/**
  * Move the ownership to the released phase.
  *
  * The caller must confirm that every external action has settled. The

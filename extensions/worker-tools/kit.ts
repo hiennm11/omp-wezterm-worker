@@ -3,10 +3,16 @@
  */
 
 import type { CommsResult, CommsSettings } from "../lib/comms-check.ts";
+import { databaseFile } from "../lib/db.ts";
 import type { ExtensionAPI } from "../lib/host.ts";
 import type { Job } from "../lib/job.ts";
 import type { Refusal } from "../lib/limits.ts";
 import type { WorkerRuntime } from "../lib/runtime.ts";
+import {
+	ensureRegistryLoaded,
+	formatDatabaseAccessError,
+	isRegistryLoaded,
+} from "../lib/session-recovery.ts";
 
 export interface ToolDeps {
 	pi: ExtensionAPI;
@@ -35,8 +41,23 @@ export function refusalReply(refusal: Refusal): ToolResult {
 
 /** The worker with this id, or the error reply that names the known ids. */
 export function findJob(rt: WorkerRuntime, workerId: string): { job: Job } | { error: ToolResult } {
-	const job = rt.jobs.get(workerId);
-	if (job) return { job };
+	const existing = rt.jobs.get(workerId);
+	if (existing) return { job: existing };
+	if (!isRegistryLoaded(rt)) {
+		try {
+			ensureRegistryLoaded(rt);
+		} catch (e) {
+			return {
+				error: reply(
+					formatDatabaseAccessError(rt, e),
+					{ databaseFile: databaseFile(rt.config.stateDir) },
+					true,
+				),
+			};
+		}
+		const loaded = rt.jobs.get(workerId);
+		if (loaded) return { job: loaded };
+	}
 	return { error: reply(`Unknown worker id: ${workerId}`, { known: [...rt.jobs.keys()] }, true) };
 }
 
