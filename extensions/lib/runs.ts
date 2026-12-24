@@ -70,10 +70,14 @@ export function persistRuns(
 			if (controlRefusal(owner, sessionId, job.id)) continue;
 			if (writeRun(db, job, snapshot)) written.push({ job, snapshot });
 		}
+		if (snapshots && written.length > 0) {
+			// Defer snapshot updates until the outermost transaction commits so a
+			// rollback never leaves a snapshot for a row the database does not hold.
+			db.onCommit(() => {
+				for (const { job, snapshot } of written) snapshots.set(job, snapshot);
+			});
+		}
 	});
-	if (snapshots) {
-		for (const { job, snapshot } of written) snapshots.set(job, snapshot);
-	}
 }
 
 /**

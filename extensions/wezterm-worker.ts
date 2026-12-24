@@ -45,6 +45,7 @@ import { reconcileStopIntents } from "./lib/stop-reconcile.ts";
 import { isSubagent, sessionStartLine } from "./lib/subagent.ts";
 import { leaseAnswerText } from "./lib/supervision.ts";
 import { registerWorkerBootstrap } from "./lib/worker-bootstrap.ts";
+import { flushWriteStepsOnShutdown } from "./lib/write-retry.ts";
 import { registerAckTool } from "./worker-tools/ack.ts";
 import { registerAnswerPermissionTool } from "./worker-tools/answer-permission.ts";
 import { registerCancelTool } from "./worker-tools/cancel.ts";
@@ -279,6 +280,14 @@ export default function weztermWorkerExtension(pi: ExtensionAPI) {
 		} catch (e) {
 			rt.errors.push(
 				`The release of the running tasks failed: ${e instanceof Error ? e.message : String(e)}`,
+			);
+		}
+
+		try {
+			flushWriteStepsOnShutdown(rt);
+		} catch (e) {
+			rt.errors.push(
+				`The waiting writes of the session could not be flushed: ${e instanceof Error ? e.message : String(e)}`,
 			);
 		}
 

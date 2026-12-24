@@ -113,3 +113,20 @@ worktree is gone from the disk is also kept, and the reason names the
 worktree. The branch is deleted with `git branch -D`, because a rebase merge
 leaves the branch unmerged for `git branch -d`. See
 `docs/adr/0031-prune-removes-the-work-that-is-already-merged.md`.
+
+## Database lock safety
+
+Multiple OMP processes share one SQLite file (`lifecycle.db`).
+Each connection sets `PRAGMA busy_timeout = 1000` so short writes wait up to 1 second instead of failing at once.
+After one lock error in a poll or a monitor action, all polls of that session pause for 5000 ms.
+
+The end of a run writes the status, the result event, and the run row in one transaction before any `await`.
+If that transaction hits a lock on a monitored run, memory rolls back and the pane stays open.
+A later poll tries again after the pause.
+A run without a monitor (such as a failed launch) keeps its final status in memory and queues its database write for retry.
+
+After a run commits and its monitor stops, group release, ledger close, final persist, and delivery run as named retry steps.
+A step that meets a lock retries every 5000 ms without blocking the next step.
+A lock after a successful send retries only `markSent` and never sends the result again in the same process.
+At `session_shutdown`, the extension tries every waiting step one last time before it closes the database.
+See `docs/adr/0059-a-locked-database-delays-the-end-of-a-run.md`.

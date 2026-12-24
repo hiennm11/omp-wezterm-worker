@@ -22,6 +22,7 @@ import {
 } from "./agy-startup.ts";
 import { settleCycleEvents } from "./cycle-event.ts";
 import { type CycleState, cycleInterventionCondition, nativeReportCondition } from "./cycle-state.ts";
+import { isDatabaseLockedError } from "./db.ts";
 import { isActive, type Job } from "./job.ts";
 import { completionBlockerOf } from "./ledger-sync.ts";
 import { finalizeJob, stopJob } from "./lifecycle.ts";
@@ -134,6 +135,7 @@ export function monitorAgyJob(rt: WorkerRuntime, job: Job, notify: (job: Job) =>
 			void deliverPendingAgyTask(rt, job, state)
 				.catch((e) => {
 					rt.errors.push(e instanceof Error ? e.message : String(e));
+					if (isDatabaseLockedError(e)) rt.pausePolls();
 				})
 				.finally(() => {
 					pendingDeliveryRead = false;
@@ -150,6 +152,7 @@ export function monitorAgyJob(rt: WorkerRuntime, job: Job, notify: (job: Job) =>
 			void watchAgyPermissionBox(rt, job, state, now)
 				.catch((e) => {
 					rt.errors.push(e instanceof Error ? e.message : String(e));
+					if (isDatabaseLockedError(e)) rt.pausePolls();
 				})
 				.finally(() => {
 					permissionRead = false;

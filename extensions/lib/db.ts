@@ -138,6 +138,19 @@ CREATE INDEX IF NOT EXISTS events_run ON events (run_id);
 CREATE INDEX IF NOT EXISTS attempts_job ON launch_attempts (job_id);
 `;
 
+/** How long each SQLite connection waits for a write lock, in milliseconds. */
+export const DB_BUSY_TIMEOUT_MS = 1000;
+
+/** True when an error reports that SQLite could not acquire a lock. */
+export function isDatabaseLockedError(error: unknown): boolean {
+	if (!error || typeof error !== "object") return false;
+	const err = error as { message?: string; code?: string };
+	const message = typeof err.message === "string" ? err.message.toLowerCase() : "";
+	return (
+		message.includes("database is locked") || message.includes("sqlite_busy") || err.code === "SQLITE_BUSY"
+	);
+}
+
 /**
  * The lifecycle database.
  *
@@ -148,6 +161,13 @@ export interface LifecycleDb {
 	readonly handle: DatabaseSync;
 	/** Run a function in a write transaction. */
 	write<T>(fn: () => T): T;
+	/**
+	 * Run a callback only after the enclosing write transaction commits.
+	 *
+	 * Outside a transaction the callback runs immediately. On rollback the
+	 * callback is discarded so in-memory caches never record rolled-back rows.
+	 */
+	onCommit(fn: () => void): void;
 	/** Read a value of the meta table, or null. */
 	meta(key: string): string | null;
 	/** Write a value of the meta table. */
@@ -164,6 +184,7 @@ export interface LifecycleDb {
 export function openDatabase(file: string): LifecycleDb {
 	mkdirSync(dirname(file), { recursive: true });
 	const handle = new DatabaseSync(file);
+	handle.exec(`PRAGMA busy_timeout = ${DB_BUSY_TIMEOUT_MS};`);
 	handle.exec("PRAGMA journal_mode = WAL;");
 	handle.exec("PRAGMA foreign_keys = ON;");
 	handle.exec("BEGIN IMMEDIATE;");
@@ -177,6 +198,7 @@ export function openDatabase(file: string): LifecycleDb {
 	}
 
 	let depth = 0;
+	const commitCallbacks: Array<() => void> = [];
 	const db: LifecycleDb = {
 		handle,
 		write(fn) {
@@ -192,11 +214,14 @@ export function openDatabase(file: string): LifecycleDb {
 			}
 			handle.exec("BEGIN IMMEDIATE;");
 			depth = 1;
+			let committed = false;
 			try {
 				const result = fn();
 				handle.exec("COMMIT;");
+				committed = true;
 				return result;
 			} catch (e) {
+				commitCallbacks.length = 0;
 				try {
 					handle.exec("ROLLBACK;");
 				} catch {
@@ -205,7 +230,15 @@ export function openDatabase(file: string): LifecycleDb {
 				throw e;
 			} finally {
 				depth = 0;
+				if (committed && commitCallbacks.length > 0) {
+					const callbacks = commitCallbacks.splice(0);
+					for (const cb of callbacks) cb();
+				}
 			}
+		},
+		onCommit(fn) {
+			if (depth > 0) commitCallbacks.push(fn);
+			else fn();
 		},
 		meta(key) {
 			const row = handle.prepare("SELECT value FROM meta WHERE key = ?").get(key) as

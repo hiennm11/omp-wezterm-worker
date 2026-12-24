@@ -11,7 +11,8 @@ import { backendLabel, isUnimplementedBackend, readBackend } from "./backend.ts"
 import { formatDeliveryNotes } from "./channel-delivery.ts";
 import type { ChannelNote } from "./channel-model.ts";
 import { readChannelNotes } from "./channel-store.ts";
-import { beginDelivery, markSent, markUncertain } from "./delivery.ts";
+import { isDatabaseLockedError } from "./db.ts";
+import { beginDelivery, type DeliveryAttempt, markSent, markUncertain } from "./delivery.ts";
 import { findEventByKey, recordResultEvent, resultEventKey } from "./events.ts";
 import { MAX_RESULT_CHARS } from "./handoff-note.ts";
 import type { Job } from "./job.ts";
@@ -23,6 +24,12 @@ import type { WorkerRuntime } from "./runtime.ts";
 import type { UsageReport } from "./usage.ts";
 import { formatUsage, jobUsage } from "./usage-report.ts";
 import { writeUnderAuthority } from "./write-authority.ts";
+import { runWriteStep, scheduleWriteStep } from "./write-retry.ts";
+
+/** The named write-retry step key for delivering a run's result. */
+export function deliveryWriteStepName(jobId: string): string {
+	return `deliver:${jobId}`;
+}
 
 const DELIVERY_HEAD_CHARS = 5000;
 const DELIVERY_TAIL_CHARS = MAX_RESULT_CHARS - DELIVERY_HEAD_CHARS;
@@ -95,72 +102,93 @@ export function formatDelivery(
 
 export function createDeliver(rt: WorkerRuntime): (job: Job) => void {
 	return (job) => {
-		/* A native worker reports its usage through its bridge. The OMP
-		   reader finds no transcript, so the native totals are the measured
-		   ones. A run of a backend that is not implemented has no bridge, so
-		   it uses the reading of OMP. The Antigravity CLI reports no token
-		   count, so every usage field of that run stays missing. */
-		const native = readBackend(job) !== "omp" && !isUnimplementedBackend(job);
-		const workerUsage =
-			readBackend(job) === "agy"
-				? agyUsageReport()
-				: native
-					? nativeJobUsageReport(job, rt.claudeStates.get(job.id) ?? null)
-					: jobUsage(job);
-		/* A native worker counts its cycles in its own state. The job holds
-		   the count of a finished run. */
-		const nativeCycles = native ? nativeRunCycles(rt, job) : 0;
-		/* A restart cut the counts of a native run. The delivery says that
-		   the counts start at the restart. */
-		const restored =
-			native &&
-			typeof (rt.claudeStates.get(job.id)?.usage.restoredAt ?? job.nativeUsage?.restoredAt) === "number";
-		const db = rt.openDb();
-		const attemptId = `del-${job.id}-${Date.now()}`;
-		const resultKey = resultEventKey(job.id);
-		/* The authority check and both writes share one transaction. Only a
-		   run that ended on its own has a result event. A cancelled run and a
-		   run whose stop is not confirmed have none, and their delivery keeps
-		   the id of the job. The event exists already when the run ended
-		   through finalizeJob. A run that ended on another path gets it here. */
-		const delivery = writeUnderAuthority(db, rt.sessionId, job.id, () => {
-			const ended = job.status === "completed" || job.status === "failed";
-			const event =
-				findEventByKey(db, resultKey) ?? (ended ? recordResultEvent(db, job.id, Date.now()) : null);
-			const text = formatDelivery(
-				job,
-				{
-					worker: workerUsage,
-					request: requestUsageOf(rt.jobs, rt.requestLaunches, rt.claudeStates),
-				},
-				nativeCycles,
-				restored,
-				event && job.pendingStop === null ? event.id : undefined,
-				readChannelNotes(job.sessionDir, "worker"),
-			);
-			const attempt = beginDelivery(
-				db,
-				attemptId,
-				event?.id ?? job.id,
-				generationOf(rt, job.id) ?? 0,
-				Date.now(),
-			);
-			return { text, attempt };
-		});
-		if (delivery.refused) {
-			rt.errors.push(`[wezterm-worker] The delivery of worker ${job.id} was refused: ${delivery.refusal}`);
-			return;
-		}
-		const { text } = delivery.value;
-		try {
-			const channel = rt.sendToMainSession(text);
+		const stepName = deliveryWriteStepName(job.id);
+		const execute = (rethrowSendError: boolean): void => {
+			/* A native worker reports its usage through its bridge. The OMP
+			   reader finds no transcript, so the native totals are the measured
+			   ones. A run of a backend that is not implemented has no bridge, so
+			   it uses the reading of OMP. The Antigravity CLI reports no token
+			   count, so every usage field of that run stays missing. */
+			const native = readBackend(job) !== "omp" && !isUnimplementedBackend(job);
+			const workerUsage =
+				readBackend(job) === "agy"
+					? agyUsageReport()
+					: native
+						? nativeJobUsageReport(job, rt.claudeStates.get(job.id) ?? null)
+						: jobUsage(job);
+			/* A native worker counts its cycles in its own state. The job holds
+			   the count of a finished run. */
+			const nativeCycles = native ? nativeRunCycles(rt, job) : 0;
+			/* A restart cut the counts of a native run. The delivery says that
+			   the counts start at the restart. */
+			const restored =
+				native &&
+				typeof (rt.claudeStates.get(job.id)?.usage.restoredAt ?? job.nativeUsage?.restoredAt) === "number";
+			const db = rt.openDb();
+			const attemptId = `del-${job.id}-${Date.now()}`;
+			const resultKey = resultEventKey(job.id);
+			/* The authority check and both writes share one transaction. Only a
+			   run that ended on its own has a result event. A cancelled run and a
+			   run whose stop is not confirmed have none, and their delivery keeps
+			   the id of the job. The event exists already when the run ended
+			   through finalizeJob. A run that ended on another path gets it here. */
+			let delivery: ReturnType<typeof writeUnderAuthority<{ text: string; attempt: DeliveryAttempt }>>;
+			try {
+				delivery = writeUnderAuthority(db, rt.sessionId, job.id, () => {
+					const ended = job.status === "completed" || job.status === "failed";
+					const event =
+						findEventByKey(db, resultKey) ?? (ended ? recordResultEvent(db, job.id, Date.now()) : null);
+					const text = formatDelivery(
+						job,
+						{
+							worker: workerUsage,
+							request: requestUsageOf(rt.jobs, rt.requestLaunches, rt.claudeStates),
+						},
+						nativeCycles,
+						restored,
+						event && job.pendingStop === null ? event.id : undefined,
+						readChannelNotes(job.sessionDir, "worker"),
+					);
+					const attempt = beginDelivery(
+						db,
+						attemptId,
+						event?.id ?? job.id,
+						generationOf(rt, job.id) ?? 0,
+						Date.now(),
+					);
+					return { text, attempt };
+				});
+			} catch (e) {
+				if (isDatabaseLockedError(e)) {
+					scheduleWriteStep(rt, stepName, () => execute(false));
+					return;
+				}
+				throw e;
+			}
+			if (delivery.refused) {
+				rt.errors.push(`[wezterm-worker] The delivery of worker ${job.id} was refused: ${delivery.refusal}`);
+				return;
+			}
+			const { text } = delivery.value;
+			let channel: "sendUserMessage" | "sendMessage" | "none";
+			try {
+				channel = rt.sendToMainSession(text);
+			} catch (e) {
+				// The host refused the message. The event stays pending, and the
+				// attempt stays uncertain.
+				const detail = e instanceof Error ? e.message : String(e);
+				runWriteStep(rt, `deliver-uncertain:${job.id}`, () => {
+					markUncertain(rt.openDb(), attemptId, detail, Date.now());
+				});
+				if (rethrowSendError) throw e;
+				rt.errors.push(detail);
+				return;
+			}
 			if (channel === "none") return;
-			markSent(db, attemptId, channel, Date.now());
-		} catch (e) {
-			// The host refused the message. The event stays pending, and the
-			// attempt stays uncertain.
-			markUncertain(db, attemptId, e instanceof Error ? e.message : String(e), Date.now());
-			throw e;
-		}
+			runWriteStep(rt, stepName, () => {
+				markSent(rt.openDb(), attemptId, channel, Date.now());
+			});
+		};
+		execute(true);
 	};
 }

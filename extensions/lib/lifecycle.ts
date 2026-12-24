@@ -12,17 +12,18 @@ import { agyBoundReportOf, agyRunBlocker } from "./agy-lifecycle.ts";
 import { clearHandover } from "./bridge-handover.ts";
 import { readCallLedger } from "./calls.ts";
 import type { BridgeState } from "./claude-bridge.ts";
-import { recordResultEvent } from "./events.ts";
 import { releaseExecutionByHolder } from "./groups.ts";
-import { failJob, type Job, type JobStatus, type PendingStop } from "./job.ts";
+import type { Job, JobStatus, PendingStop } from "./job.ts";
 import { closeLedger, completionBlockerOf, transcriptOf } from "./ledger-sync.ts";
 import { closePaneConfirmed, killPane, runtimeOf, unknownRuntimeRefusal } from "./pane.ts";
 import { reportsOfCycle } from "./report-binding.ts";
 import { reportState } from "./report-decision.ts";
 import { readReports } from "./report-store.ts";
+import { type CommitRunEndOptions, commitRunEnd } from "./run-end.ts";
 import type { WorkerRuntime } from "./runtime.ts";
-import { confirmStopIntent, failStopIntent, readStopIntent, recordStopIntent } from "./stop-intent.ts";
+import { failStopIntent, readStopIntent, recordStopIntent } from "./stop-intent.ts";
 import { inspectWorktree } from "./worktree.ts";
+import { runWriteStep } from "./write-retry.ts";
 
 /**
  * Close the worker's pane and record the final state.
@@ -49,17 +50,9 @@ export async function finalizeJob(
 	status: JobStatus,
 	error: string | null,
 	result: string | null,
+	options?: CommitRunEndOptions,
 ): Promise<void> {
-	job.status = status;
-	job.error = error;
-	job.result = result;
-	job.finishedAt = Date.now();
-	/* The result event comes with the status, before the first await. A reader
-	   that sees a finished run finds its event, so a cleanup cannot pass in
-	   the gap. A crash between this line and the persist leaves an event for a
-	   run that the database still holds as running. The key is stable, so the
-	   next finalize finds it. */
-	if (status === "completed" || status === "failed") recordResultEvent(rt.openDb(), job.id, job.finishedAt);
+	commitRunEnd(rt, job, status, error, result, options);
 	rt.stopMonitor(job.id);
 
 	// Close the pane this worker created. Only this pane id, never a sweep
@@ -75,7 +68,9 @@ export async function finalizeJob(
 	// pane is gone. A live pane can still write into the shared transcript,
 	// so the group stays held until the pane dies.
 	if (job.paneId === null || job.paneClosed) {
-		releaseExecutionByHolder(rt.openDb(), job.id, Date.now());
+		runWriteStep(rt, `group:${job.id}`, () => {
+			releaseExecutionByHolder(rt.openDb(), job.id, Date.now());
+		});
 	}
 
 	// A worker that did not complete may leave an execution open. The ledger
@@ -85,7 +80,9 @@ export async function finalizeJob(
 	// worker. A native worker writes no transcript, so the close of its
 	// ledger must not wait for one.
 	if (status !== "completed") {
-		closeLedger(rt.openDb(), job, Date.now());
+		runWriteStep(rt, `ledger:${job.id}`, () => {
+			closeLedger(rt.openDb(), job, Date.now());
+		});
 	}
 
 	// Record the dirty state now, so the status tool can say whether the kept
@@ -119,7 +116,9 @@ export async function finalizeJob(
 	   run ends with the worker, so the state goes with it. */
 	rt.agyStates.delete(job.id);
 
-	rt.persist();
+	runWriteStep(rt, `persist:${job.id}`, () => {
+		rt.persist();
+	});
 }
 
 /**
@@ -165,11 +164,10 @@ export async function stopJob(
 		// pane of the user is never touched.
 		const failure = job.paneId === null ? null : await closePaneConfirmed(rt, job);
 		if (failure === null) {
-			// finalizeJob must not close the pane a second time.
+			// finalizeJob must not close the pane a second time. Keep pendingStop
+			// until commitRunEnd succeeds so a lock rollback preserves the cancel.
 			job.paneClosed = true;
-			job.pendingStop = null;
-			confirmStopIntent(rt.openDb(), intentId, Date.now());
-			await finalizeJob(rt, job, status, error, job.result);
+			await finalizeJob(rt, job, status, error, job.result, { stopIntentId: intentId });
 			return { stopped: true, error: null };
 		}
 		job.pendingStop.failure = failure;
@@ -225,7 +223,6 @@ export async function cancelJob(rt: WorkerRuntime, job: Job, evidenceNote?: stri
 		if (readStopIntent(rt.openDb(), intentId)?.state === "pending") {
 			failStopIntent(rt.openDb(), intentId, Date.now());
 		}
-		job.pendingStop = null;
 		await finalizeJob(rt, job, "cancelled", attestedCancelReason(note), job.result);
 		return { stopped: true, error: null, unconfirmed: true, evidenceNote: note };
 	} finally {
@@ -253,25 +250,32 @@ export async function settleDetachedJob(rt: WorkerRuntime, job: Job): Promise<vo
 		const cycleStartAt = file === null ? null : readCallLedger(file).lastUserEntryAt;
 		const reports = readReports(job.sessionDir, job.id);
 		const { state, result } = reportState(reportsOfCycle(reports, cycleStartAt));
+		job.paneClosed = true;
 		if (state === "completed") {
 			const blocker = completionBlockerOf(db, job.id);
 			if (!blocker) {
-				job.paneClosed = true;
 				await finalizeJob(rt, job, "completed", null, result ?? "");
 				return;
 			}
-			failJob(job, `Worker pane was closed before this session re-attached. ${blocker}`);
-			releaseExecutionByHolder(db, job.id, Date.now());
-			rt.persist();
+			await finalizeJob(
+				rt,
+				job,
+				"failed",
+				`Worker pane was closed before this session re-attached. ${blocker}`,
+				job.result,
+			);
 			return;
 		}
-		failJob(job, "Worker pane was closed before this session re-attached");
-		releaseExecutionByHolder(db, job.id, Date.now());
-		rt.persist();
+		await finalizeJob(
+			rt,
+			job,
+			"failed",
+			"Worker pane was closed before this session re-attached",
+			job.result,
+		);
 		return;
 	}
 	job.paneClosed = true;
-	job.pendingStop = null;
 	await finalizeJob(rt, job, pending.status, pending.error, job.result);
 }
 
@@ -287,26 +291,27 @@ export async function settleDetachedAgyJob(rt: WorkerRuntime, job: Job): Promise
 	const pending = job.pendingStop;
 	if (pending !== null) {
 		job.paneClosed = true;
-		job.pendingStop = null;
 		await finalizeJob(rt, job, pending.status, pending.error, job.result);
 		return;
 	}
 	const db = rt.openDb();
 	closeLedger(db, job, Date.now());
 	const report = agyBoundReportOf(job.sessionDir, job.id);
+	job.paneClosed = true;
 	if (report?.state === "completed") {
 		const blocker = agyRunBlocker(rt.agyStates.get(job.id)) ?? completionBlockerOf(db, job.id);
 		if (!blocker) {
-			job.paneClosed = true;
 			await finalizeJob(rt, job, "completed", null, report.result ?? "");
 			return;
 		}
-		failJob(job, `Worker pane was closed before this session re-attached. ${blocker}`);
-		releaseExecutionByHolder(db, job.id, Date.now());
-		rt.persist();
+		await finalizeJob(
+			rt,
+			job,
+			"failed",
+			`Worker pane was closed before this session re-attached. ${blocker}`,
+			job.result,
+		);
 		return;
 	}
-	failJob(job, "Worker pane was closed before this session re-attached");
-	releaseExecutionByHolder(db, job.id, Date.now());
-	rt.persist();
+	await finalizeJob(rt, job, "failed", "Worker pane was closed before this session re-attached", job.result);
 }
