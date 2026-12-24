@@ -14,7 +14,7 @@ import { recordResultEvent } from "./events.ts";
 import type { Job, JobStatus } from "./job.ts";
 import type { WorkerRuntime } from "./runtime.ts";
 import { confirmStopIntent } from "./stop-intent.ts";
-import { scheduleWriteStep } from "./write-retry.ts";
+import { isPollPaused, scheduleWriteStep } from "./write-retry.ts";
 
 export interface CommitRunEndOptions {
 	/** Stop intent id to confirm inside the same end-of-run transaction. */
@@ -69,6 +69,13 @@ export function commitRunEnd(
 		});
 	};
 
+	if (!hasMonitor(rt, job.id) && isPollPaused(rt)) {
+		scheduleWriteStep(rt, `run-end:${job.id}`, () => {
+			writeDb();
+		});
+		return;
+	}
+
 	try {
 		writeDb();
 	} catch (e) {
@@ -81,6 +88,7 @@ export function commitRunEnd(
 			throw e;
 		}
 		if (isDatabaseLockedError(e)) {
+			rt.pausePolls();
 			scheduleWriteStep(rt, `run-end:${job.id}`, () => {
 				writeDb();
 			});
