@@ -16,7 +16,22 @@ import { taskKey } from "./owner.ts";
 import { readOwnership, releaseOwnership } from "./ownership.ts";
 import { releaseRunState } from "./release-state.ts";
 import type { WorkerRuntime } from "./runtime.ts";
-import { scheduleWriteStep } from "./write-retry.ts";
+import { scheduleWriteStep, stopWriteRetryTimer } from "./write-retry.ts";
+
+/** Build the write-retry step name for a deferred session release. */
+function releaseWriteStepName(jobId: string, sessionId: string, generation: number): string {
+	return `release:${encodeURIComponent(sessionId)}:${jobId}:${generation}`;
+}
+
+/** Remove waiting deferred release steps that belong to `sessionId`, keeping all other sessions. */
+export function clearPendingReleasesForSession(rt: WorkerRuntime, sessionId: string | null): void {
+	if (!sessionId) return;
+	const prefix = `release:${encodeURIComponent(sessionId)}:`;
+	for (const key of [...rt.pendingWrites.keys()]) {
+		if (key.startsWith(prefix)) rt.pendingWrites.delete(key);
+	}
+	if (rt.pendingWrites.size === 0) stopWriteRetryTimer(rt);
+}
 
 /** The longest wait for the external actions that already started. */
 export const RELEASE_WAIT_MS = 1000;
@@ -121,6 +136,49 @@ export interface ReleaseSessionOutcome {
 }
 
 /**
+ * Select the active task ids currently owned by this session and process.
+ *
+ * Uses read-only database queries so it works while another process holds the
+ * write lock. Shared by `releaseSessionTasks` and `releaseOwnedRunStates`.
+ */
+export function selectReleasableJobIds(rt: WorkerRuntime): string[] {
+	const db = rt.openDb();
+	const jobs = [...rt.jobs.values()];
+	const owners: ReleaseOwners = {};
+	for (const job of jobs) {
+		const owner = readOwnership(db, taskKey(job.id)).owner;
+		if (!owner) continue;
+		owners[job.id] = {
+			sessionId: owner.sessionId,
+			processId: owner.processId,
+			processStartedAt: owner.processStartedAt,
+			phase: owner.phase,
+		};
+	}
+	return releaseableJobIds(owners, jobs, rt.sessionId, rt.processId, rt.processStartedAt);
+}
+
+/**
+ * Close bridges and clear handovers only for tasks owned by this session and process.
+ *
+ * Called when shutdown hits a database lock before `releaseSessionTasks` runs.
+ */
+export async function releaseOwnedRunStates(rt: WorkerRuntime): Promise<void> {
+	const ids = selectReleasableJobIds(rt);
+	for (const id of ids) {
+		const job = rt.jobs.get(id);
+		if (!job) continue;
+		try {
+			await releaseRunState(rt, job);
+		} catch (e) {
+			rt.errors.push(
+				`The local release of worker ${id} failed: ${e instanceof Error ? e.message : String(e)}`,
+			);
+		}
+	}
+}
+
+/**
  * Release the running tasks of this session.
  *
  * Each row moves directly to `released` in one transaction after external
@@ -136,21 +194,9 @@ export async function releaseSessionTasks(
 	rt: WorkerRuntime,
 	options: { deferOnLock?: boolean } = {},
 ): Promise<ReleaseSessionOutcome> {
-	const db = rt.openDb();
-	const jobs = [...rt.jobs.values()];
-	const owners: ReleaseOwners = {};
-	for (const job of jobs) {
-		const owner = readOwnership(db, taskKey(job.id)).owner;
-		if (!owner) continue;
-		owners[job.id] = {
-			sessionId: owner.sessionId,
-			processId: owner.processId,
-			processStartedAt: owner.processStartedAt,
-			phase: owner.phase,
-		};
-	}
-	const ids = releaseableJobIds(owners, jobs, rt.sessionId, rt.processId, rt.processStartedAt);
+	const ids = selectReleasableJobIds(rt);
 	if (ids.length === 0) return { released: [], deferred: [], targeted: [], locked: false };
+	const db = rt.openDb();
 
 	const unsettled = await awaitSettledActions(rt, RELEASE_WAIT_MS);
 	if (unsettled.length > 0) {
@@ -168,7 +214,7 @@ export async function releaseSessionTasks(
 		if (!options.deferOnLock) return;
 		scheduleWriteStep(
 			rt,
-			`release:${id}:${sessionId}:${generation}`,
+			releaseWriteStepName(id, sessionId, generation),
 			() => {
 				releaseOwnership(rt.openDb(), taskKey(id), sessionId, generation, Date.now());
 			},

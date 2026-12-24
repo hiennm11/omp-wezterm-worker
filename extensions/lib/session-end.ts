@@ -10,11 +10,9 @@
 
 import { isDatabaseLockedError } from "./db.ts";
 import type { EventCtx } from "./host.ts";
-import { isActive } from "./job.ts";
-import { releaseRunState } from "./release-state.ts";
 import type { WorkerRuntime } from "./runtime.ts";
 import { stopSessionRecovery } from "./session-recovery.ts";
-import { releaseSessionTasks } from "./session-release.ts";
+import { releaseOwnedRunStates, releaseSessionTasks } from "./session-release.ts";
 import { isSubagent } from "./subagent.ts";
 import { flushWriteStepsOnShutdown, stopWriteRetryTimer } from "./write-retry.ts";
 
@@ -52,15 +50,12 @@ export async function endSession(
 
 	if (locked) {
 		skipped.push("release");
-		for (const job of rt.jobs.values()) {
-			if (!isActive(job)) continue;
-			try {
-				await releaseRunState(rt, job);
-			} catch (e) {
-				rt.errors.push(
-					`The local release of worker ${job.id} failed: ${e instanceof Error ? e.message : String(e)}`,
-				);
-			}
+		try {
+			await releaseOwnedRunStates(rt);
+		} catch (e) {
+			rt.errors.push(
+				`The local release of owned workers failed: ${e instanceof Error ? e.message : String(e)}`,
+			);
 		}
 	} else {
 		try {

@@ -20,6 +20,7 @@ import { recoverTask } from "./recover-task.ts";
 import { reconcileAttempts } from "./recovery.ts";
 import { loadRunsByIds } from "./runs.ts";
 import type { WorkerRuntime } from "./runtime.ts";
+import { clearPendingReleasesForSession } from "./session-release.ts";
 import { reconcileStopIntents } from "./stop-reconcile.ts";
 import { leaseAnswerText } from "./supervision.ts";
 
@@ -56,21 +57,24 @@ interface RecoveryPlan {
 export interface SessionRecoveryState {
 	registryLoaded: boolean;
 	registryStateDir: string | null;
+	boundStateDir: string | null;
 	restoredAlive: Job[];
 	timer: NodeJS.Timeout | null;
-	running: boolean;
+	runningEpoch: number | null;
+	inFlight: Promise<void> | null;
 	epoch: number;
 	plan: RecoveryPlan | null;
 }
 
-/** Create the initial recovery state held by `WorkerRuntime`. */
 export function createSessionRecoveryState(): SessionRecoveryState {
 	return {
 		registryLoaded: false,
 		registryStateDir: null,
+		boundStateDir: null,
 		restoredAlive: [],
 		timer: null,
-		running: false,
+		runningEpoch: null,
+		inFlight: null,
 		epoch: 0,
 		plan: null,
 	};
@@ -120,34 +124,23 @@ export function stopSessionRecovery(rt: WorkerRuntime): void {
 
 function drainErrorsTo(rt: WorkerRuntime, logError?: (message: string) => void): void {
 	if (!logError) return;
-	for (const message of rt.errors.splice(0)) {
-		logError(`[wezterm-worker] ${message}`);
-	}
+	for (const message of rt.errors.splice(0)) logError(`[wezterm-worker] ${message}`);
 }
 
 function attachCandidateIds(rt: WorkerRuntime, mode: "start" | "switch"): string[] {
-	if (mode === "start") {
-		return rt.recovery.restoredAlive.map((job) => job.id);
-	}
+	if (mode === "start") return rt.recovery.restoredAlive.map((job) => job.id);
 	const ids = new Set<string>();
-	for (const job of rt.jobs.values()) {
-		if (job.status === "running") ids.add(job.id);
-	}
-	for (const job of rt.recovery.restoredAlive) {
-		if (job.status === "running") ids.add(job.id);
-	}
+	for (const job of rt.jobs.values()) if (job.status === "running") ids.add(job.id);
+	for (const job of rt.recovery.restoredAlive) if (job.status === "running") ids.add(job.id);
 	return [...ids];
 }
 
 function buildSteps(rt: WorkerRuntime, mode: "start" | "switch"): RecoveryStep[] {
-	const steps: RecoveryStep[] = [];
 	const loaded = isRegistryLoaded(rt);
-	if (!loaded) steps.push({ kind: "registry" });
+	const steps: RecoveryStep[] = loaded ? [] : [{ kind: "registry" }];
 	steps.push({ kind: "migrate" }, { kind: "attempts" });
 	if (loaded) {
-		for (const jobId of attachCandidateIds(rt, mode)) {
-			steps.push({ kind: "attach", jobId });
-		}
+		for (const jobId of attachCandidateIds(rt, mode)) steps.push({ kind: "attach", jobId });
 	}
 	steps.push({ kind: "stop-intents" }, { kind: "groups" }, { kind: "results" }, { kind: "events" });
 	return steps;
@@ -273,11 +266,21 @@ async function runSingleStep(rt: WorkerRuntime, plan: RecoveryPlan, step: Recove
 
 /** Run one recovery pass; called immediately on start/switch and on each retry tick. */
 export async function runRecoveryPass(rt: WorkerRuntime): Promise<void> {
-	if (rt.recovery.running) return;
 	const plan = rt.recovery.plan;
 	if (!plan) return;
 	const epoch = plan.epoch;
-	rt.recovery.running = true;
+
+	// Never run two passes concurrently. A retry for the same epoch skips if
+	// already running; a newer plan waits for the old pass to unwind first.
+	while (rt.recovery.inFlight !== null) {
+		if (rt.recovery.runningEpoch === epoch) return;
+		await rt.recovery.inFlight;
+		if (rt.recovery.epoch !== epoch || rt.recovery.plan !== plan) return;
+	}
+
+	const done = Promise.withResolvers<void>();
+	rt.recovery.inFlight = done.promise;
+	rt.recovery.runningEpoch = epoch;
 	try {
 		while (plan.steps.length > 0) {
 			if (rt.recovery.epoch !== epoch) return;
@@ -316,8 +319,12 @@ export async function runRecoveryPass(rt: WorkerRuntime): Promise<void> {
 			rt.recovery.plan = null;
 		}
 	} finally {
-		rt.recovery.running = false;
-		drainErrorsTo(rt, plan.options.logError);
+		if (rt.recovery.inFlight === done.promise) {
+			rt.recovery.inFlight = null;
+			rt.recovery.runningEpoch = null;
+		}
+		if (rt.recovery.epoch === epoch) drainErrorsTo(rt, plan.options.logError);
+		done.resolve();
 	}
 }
 
@@ -327,6 +334,9 @@ export async function startSessionRecovery(
 	options: SessionRecoveryOptions,
 ): Promise<void> {
 	stopSessionRecovery(rt);
+	// Drop any deferred switch-release steps queued for this same session so
+	// they cannot release tasks after the session switched back.
+	clearPendingReleasesForSession(rt, rt.sessionId);
 	const epoch = rt.recovery.epoch;
 	rt.recovery.plan = {
 		epoch,
