@@ -24,7 +24,7 @@ import type { WorkerRuntime } from "./runtime.ts";
 import type { UsageReport } from "./usage.ts";
 import { formatUsage, jobUsage } from "./usage-report.ts";
 import { writeUnderAuthority } from "./write-authority.ts";
-import { runWriteStep, scheduleWriteStep } from "./write-retry.ts";
+import { isPollPaused, runWriteStep, scheduleWriteStep } from "./write-retry.ts";
 
 /** The named write-retry step key for delivering a run's result. */
 export function deliveryWriteStepName(jobId: string): string {
@@ -103,7 +103,7 @@ export function formatDelivery(
 export function createDeliver(rt: WorkerRuntime): (job: Job) => void {
 	return (job) => {
 		const stepName = deliveryWriteStepName(job.id);
-		const execute = (rethrowSendError: boolean): void => {
+		const execute = (rethrowSendError: boolean, fromRetry: boolean): void => {
 			/* A native worker reports its usage through its bridge. The OMP
 			   reader finds no transcript, so the native totals are the measured
 			   ones. A run of a backend that is not implemented has no bridge, so
@@ -160,7 +160,9 @@ export function createDeliver(rt: WorkerRuntime): (job: Job) => void {
 				});
 			} catch (e) {
 				if (isDatabaseLockedError(e)) {
-					scheduleWriteStep(rt, stepName, () => execute(false));
+					if (fromRetry) throw e;
+					rt.pausePolls();
+					scheduleWriteStep(rt, stepName, () => execute(false, true), "deliver");
 					return;
 				}
 				throw e;
@@ -185,10 +187,28 @@ export function createDeliver(rt: WorkerRuntime): (job: Job) => void {
 				return;
 			}
 			if (channel === "none") return;
-			runWriteStep(rt, stepName, () => {
+			const markSentStep = () => {
 				markSent(rt.openDb(), attemptId, channel, Date.now());
-			});
+			};
+			if (fromRetry) {
+				try {
+					markSentStep();
+				} catch (e) {
+					if (isDatabaseLockedError(e)) {
+						rt.pausePolls();
+						scheduleWriteStep(rt, stepName, markSentStep, "db");
+						throw e;
+					}
+					rt.errors.push(e instanceof Error ? e.message : String(e));
+				}
+				return;
+			}
+			runWriteStep(rt, stepName, markSentStep, "db");
 		};
-		execute(true);
+		if (isPollPaused(rt)) {
+			scheduleWriteStep(rt, stepName, () => execute(false, true), "deliver");
+			return;
+		}
+		execute(true, false);
 	};
 }

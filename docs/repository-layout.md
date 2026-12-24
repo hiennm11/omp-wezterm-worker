@@ -399,6 +399,7 @@ omp-wezterm-worker/
 │   ├── db-lock-monitors.test.ts    database lock handling for short locks and all three monitors
 │   ├── db-lock-lifecycle.test.ts   database lock handling for cancel, gone pane, pause and launch
 │   ├── db-lock-delivery.test.ts    database lock handling for delivery retry and shutdown flush
+│   ├── db-lock-defects.test.ts     bounded lock waits during pause/retry and shutdown delivery safety
 │   └── handoff.test.ts             the handoff note generator, read-only source and CLI script
 ├── docs/
 │   ├── usage.md                 the parameters of a spawn and the tasks of a worker

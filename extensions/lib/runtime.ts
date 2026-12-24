@@ -22,6 +22,7 @@ import { type PaneRuntime, selectPaneRuntime, workspaceOf } from "./pane-runtime
 import { type RunFn, type RunResult, run } from "./process.ts";
 import { loadRuns, persistRuns } from "./runs.ts";
 import type { OwnerToolDefinition, WorkerToolDefinition } from "./tool-definition.ts";
+import type { PendingWriteStep } from "./write-retry.ts";
 
 /** How long all polls of the session pause after one lock error, in milliseconds. */
 export const POLL_LOCK_PAUSE_MS = 5000;
@@ -98,7 +99,7 @@ export interface WorkerRuntime {
 	/** Pause all polls of this session for `POLL_LOCK_PAUSE_MS` after a lock error. */
 	pausePolls: () => void;
 	/** Named post-end write steps waiting to retry after a database lock error. */
-	readonly pendingWrites: Map<string, () => void>;
+	readonly pendingWrites: Map<string, PendingWriteStep>;
 	/** Timer driving deferred write retries, or null when `pendingWrites` is empty. */
 	writeRetryTimer: NodeJS.Timeout | null;
 	/** How long a stop waits for the pane list to show the pane gone. */
@@ -296,6 +297,7 @@ export function createRuntime(exec: RunFn = run): WorkerRuntime {
 			rt.db?.close();
 			rt.db = null;
 			rt.dbFile = null;
+			rt.pollPausedUntil = 0;
 			runSnapshots = new WeakMap();
 		},
 		registerWorkerTool(definition) {

@@ -116,17 +116,23 @@ leaves the branch unmerged for `git branch -d`. See
 
 ## Database lock safety
 
-Multiple OMP processes share one SQLite file (`lifecycle.db`).
-Each connection sets `PRAGMA busy_timeout = 1000` so short writes wait up to 1 second instead of failing at once.
-After one lock error in a poll or a monitor action, all polls of that session pause for 5000 ms.
+Two or more OMP sessions share one SQLite file (`lifecycle.db`).
+Each connection sets `PRAGMA busy_timeout = 1000` so short writes wait up to 1 second.
+One lock error starts a 5000 ms pause for that session.
+That rule covers a poll, a monitor action, a write step, and an unmonitored run end.
+During the pause, a new write step or a new delivery queues without a database call.
 
-The end of a run writes the status, the result event, and the run row in one transaction before any `await`.
+The end of a run commits the status, the result event, and the run row in one transaction.
 If that transaction hits a lock on a monitored run, memory rolls back and the pane stays open.
 A later poll tries again after the pause.
-A run without a monitor (such as a failed launch) keeps its final status in memory and queues its database write for retry.
+A run without a monitor keeps its final status in memory and queues its database write for retry.
 
-After a run commits and its monitor stops, group release, ledger close, final persist, and delivery run as named retry steps.
-A step that meets a lock retries every 5000 ms without blocking the next step.
-A lock after a successful send retries only `markSent` and never sends the result again in the same process.
-At `session_shutdown`, the extension tries every waiting step one last time before it closes the database.
+After a run commits and its monitor stops, later steps run through a named retry map.
+Those steps are group release, ledger close, final persist, and delivery.
+A retry round runs every 5000 ms and ignores the pause.
+The round stops at its first lock error and keeps the other steps in order.
+A lock after a send retries only `markSent` and never sends the result again in that session.
+At `session_shutdown`, the extension flushes only database steps and stops at its first lock error.
+Shutdown never calls `sendToMainSession` for a delivery that did not start.
+The next start replays that delivery.
 See `docs/adr/0059-a-locked-database-delays-the-end-of-a-run.md`.
