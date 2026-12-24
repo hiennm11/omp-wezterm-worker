@@ -809,6 +809,18 @@ _Avoid_: Handoff, Brief, Summary
 Another CLI session, such as `agy` or `claude`, that reads a handoff note after the main session runs out of tokens. It is read-only and holds no authority over any worker.
 _Avoid_: Handoff, Replacement session, New main session
 
+**Database lock wait**:
+The fixed 1000 ms `PRAGMA busy_timeout` that each SQLite connection sets before every other statement. It absorbs short cross-process write locks without losing a write. See ADR 0059.
+_Avoid_: Lock timeout, busy retry
+
+**Poll pause**:
+The 5000 ms window during which every poll callback of a session skips work after one database lock error. It reduces lock contention across processes. See ADR 0059.
+_Avoid_: Backoff, cooldown
+
+**Deferred write step**:
+A named database write step that runs after a run ends and retries every 5000 ms on a lock error. At `session_shutdown`, the extension tries every waiting step one last time before it closes the database. See ADR 0059.
+_Avoid_: Pending write, background flush
+
 ## Eval terms
 
 **Experiment**:

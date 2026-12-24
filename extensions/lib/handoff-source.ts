@@ -12,7 +12,7 @@ import { DatabaseSync } from "node:sqlite";
 
 import { readBackend } from "./backend.ts";
 import { readChannelNotes } from "./channel-store.ts";
-import { databaseFile } from "./db.ts";
+import { databaseFile, isDatabaseLockedError } from "./db.ts";
 import { toEvent, type WorkerEvent } from "./events.ts";
 import { readPromotedFacts } from "./facts-store.ts";
 import {
@@ -91,15 +91,6 @@ function transcriptMatchesCwd(transcriptPath: string, sessionsDir: string, cwd: 
 	const bucket = basename(parent);
 	const expected = cwdBucketName(cwd);
 	return process.platform === "win32" ? bucket.toLowerCase() === expected.toLowerCase() : bucket === expected;
-}
-
-function isDatabaseLockedError(error: unknown): boolean {
-	if (!error || typeof error !== "object") return false;
-	const err = error as { message?: string; code?: string };
-	const message = typeof err.message === "string" ? err.message.toLowerCase() : "";
-	return (
-		message.includes("database is locked") || message.includes("sqlite_busy") || err.code === "SQLITE_BUSY"
-	);
 }
 
 export function openReadOnlyDatabase(file: string): DatabaseSync {

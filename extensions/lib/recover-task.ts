@@ -13,12 +13,14 @@
  * that ended at or after that time.
  */
 
+import { deliveryWriteStepName } from "./deliver.ts";
 import { deliveriesOfEvent } from "./delivery.ts";
 import { expireStaleEvents } from "./event-expiry.ts";
 import { findEventByKey, readHandling, resultEventId, resultEventKey } from "./events.ts";
 import type { Job } from "./job.ts";
 import { generationOf } from "./owner.ts";
 import type { WorkerRuntime } from "./runtime.ts";
+import { hasPendingWrite } from "./write-retry.ts";
 
 /** The key of the mark that holds the time of the first recovery. */
 const REPLAY_MARK = "delivery_replay_since";
@@ -56,6 +58,10 @@ export function replayUndelivered(
 	const sent = new Set<string>();
 	const owned = jobs.filter((job) => generationOf(rt, job.id) !== null);
 	for (const job of owned) {
+		if (hasPendingWrite(rt, deliveryWriteStepName(job.id))) {
+			sent.add(job.id);
+			continue;
+		}
 		const resultEvent = findEventByKey(db, resultEventKey(job.id));
 		if (resultEvent && readHandling(db, resultEvent.id)) {
 			sent.add(job.id);

@@ -14,7 +14,7 @@ import type { AgyRunState } from "./agy-run-state.ts";
 import type { BridgeState } from "./claude-bridge.ts";
 import type { ClaudeRunState } from "./claude-run-state.ts";
 import { DEFAULT_CONFIG, type WorkerConfig } from "./config.ts";
-import { databaseFile, type LifecycleDb, openDatabase } from "./db.ts";
+import { databaseFile, isDatabaseLockedError, type LifecycleDb, openDatabase } from "./db.ts";
 import { LAYOUT_APPLY_VERB, runLayoutApply } from "./herdr-layout.ts";
 import type { Job } from "./job.ts";
 import { DEFAULT_DELIVERY_BOUND, type DeliveryBound } from "./launch-delivery.ts";
@@ -22,6 +22,9 @@ import { type PaneRuntime, selectPaneRuntime, workspaceOf } from "./pane-runtime
 import { type RunFn, type RunResult, run } from "./process.ts";
 import { loadRuns, persistRuns } from "./runs.ts";
 import type { OwnerToolDefinition, WorkerToolDefinition } from "./tool-definition.ts";
+
+/** How long all polls of the session pause after one lock error, in milliseconds. */
+export const POLL_LOCK_PAUSE_MS = 5000;
 
 /**
  * Managed timers.
@@ -90,6 +93,14 @@ export interface WorkerRuntime {
 	/** Start a poll. A throw inside the callback is recorded and the poll keeps running. */
 	startInterval: (fn: () => void, ms: number) => NodeJS.Timeout;
 	stopMonitor: (jobId: string) => void;
+	/** Epoch ms until which poll callbacks skip work after a database lock error. */
+	pollPausedUntil: number;
+	/** Pause all polls of this session for `POLL_LOCK_PAUSE_MS` after a lock error. */
+	pausePolls: () => void;
+	/** Named post-end write steps waiting to retry after a database lock error. */
+	readonly pendingWrites: Map<string, () => void>;
+	/** Timer driving deferred write retries, or null when `pendingWrites` is empty. */
+	writeRetryTimer: NodeJS.Timeout | null;
 	/** How long a stop waits for the pane list to show the pane gone. */
 	stopConfirm: { attempts: number; intervalMs: number };
 	/**
@@ -236,6 +247,13 @@ export function createRuntime(exec: RunFn = run): WorkerRuntime {
 		bridges: new Map(),
 		claudeStates: new Map(),
 		agyStates: new Map(),
+		pollPausedUntil: 0,
+		pausePolls() {
+			const until = Date.now() + POLL_LOCK_PAUSE_MS;
+			if (until > rt.pollPausedUntil) rt.pollPausedUntil = until;
+		},
+		pendingWrites: new Map(),
+		writeRetryTimer: null,
 		async runAction<T>(name: string, fn: () => Promise<T>): Promise<T> {
 			rt.pendingActions.add(name);
 			try {
@@ -298,11 +316,13 @@ export function createRuntime(exec: RunFn = run): WorkerRuntime {
 		git: (cwd, args) => exec("git", args, cwd),
 		startInterval(fn, ms) {
 			return rt.timers.setInterval(() => {
+				if (Date.now() < rt.pollPausedUntil) return;
 				try {
 					fn();
 				} catch (e) {
 					// A failed poll must never end the session.
 					rt.errors.push(e instanceof Error ? e.message : String(e));
+					if (isDatabaseLockedError(e)) rt.pausePolls();
 				}
 			}, ms);
 		},

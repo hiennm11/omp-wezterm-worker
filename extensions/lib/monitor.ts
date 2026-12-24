@@ -13,6 +13,7 @@ import { checkRateLimit } from "./claude-rate-limit.ts";
 import { claudeBoundReport, claudeCompletionBlocker } from "./claude-run-state.ts";
 import { settleCycleEvents } from "./cycle-event.ts";
 import { type CycleState, cycleInterventionCondition, readCycleState } from "./cycle-state.ts";
+import { isDatabaseLockedError } from "./db.ts";
 import { checkDialogStall, type DialogWatchState, watchOmpDialogStall } from "./dialog-stall.ts";
 import { isActive, type Job, type JobStatus, type PendingStop } from "./job.ts";
 import { completionBlockerOf, syncExecutions } from "./ledger-sync.ts";
@@ -317,6 +318,10 @@ export function monitorNativeJob(rt: WorkerRuntime, job: Job, notify: (job: Job)
 			startupRead = true;
 			void checkStartupBlock(rt, job, state, now)
 				.then(() => checkDialogStall(rt, job, state, dialogWatch, now))
+				.catch((e) => {
+					rt.errors.push(e instanceof Error ? e.message : String(e));
+					if (isDatabaseLockedError(e)) rt.pausePolls();
+				})
 				.finally(() => {
 					startupRead = false;
 				});

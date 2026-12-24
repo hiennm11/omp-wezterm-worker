@@ -6,13 +6,14 @@
  */
 
 import type { Job } from "./job.ts";
-import { appendReport } from "./report-store.ts";
+import { appendReport, readReports } from "./report-store.ts";
 
 /**
  * Save the report of a native run beside the run.
  *
  * The report is the evidence of the completion. A report that cannot be
- * written does not stop the run, because the file is a convenience.
+ * written does not stop the run, because the file is a convenience. A retry
+ * after a database lock must not append a second identical report.
  */
 export function persistNativeReport(
 	job: Job,
@@ -20,6 +21,17 @@ export function persistNativeReport(
 ): void {
 	if (report.state !== "completed") return;
 	try {
+		const existing = readReports(job.sessionDir, job.id);
+		if (
+			existing.some(
+				(entry) =>
+					entry.state === "completed" &&
+					(entry.cycleId ?? null) === report.cycleId &&
+					entry.result === report.result,
+			)
+		) {
+			return;
+		}
 		appendReport(job.sessionDir, {
 			runId: job.id,
 			cycleId: report.cycleId,

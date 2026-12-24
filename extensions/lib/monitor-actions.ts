@@ -13,6 +13,7 @@
 
 import { randomUUID } from "node:crypto";
 
+import { isDatabaseLockedError } from "./db.ts";
 import { monitorVerdict } from "./monitor-authority.ts";
 import { taskKey } from "./owner.ts";
 import { readOwnership } from "./ownership.ts";
@@ -25,9 +26,8 @@ import type { WorkerRuntime } from "./runtime.ts";
  * skipped action writes nothing and notifies nothing. The next tick decides
  * again.
  *
- * The name of the action names the task and the run of the action. The random
- * part keeps the names of two polls of one task apart, because two polls can
- * run at the same time.
+ * The promise never rejects: any error is recorded in `rt.errors`, and a
+ * database lock error starts the session poll pause.
  */
 export async function runMonitorAction(
 	rt: WorkerRuntime,
@@ -35,9 +35,14 @@ export async function runMonitorAction(
 	action: () => Promise<void>,
 ): Promise<void> {
 	const name = `monitor:${jobId}:${randomUUID()}`;
-	await rt.runAction(name, async () => {
-		const owner = readOwnership(rt.openDb(), taskKey(jobId)).owner;
-		if (monitorVerdict(owner, rt.sessionId) !== "act") return;
-		await action();
-	});
+	try {
+		await rt.runAction(name, async () => {
+			const owner = readOwnership(rt.openDb(), taskKey(jobId)).owner;
+			if (monitorVerdict(owner, rt.sessionId) !== "act") return;
+			await action();
+		});
+	} catch (e) {
+		rt.errors.push(e instanceof Error ? e.message : String(e));
+		if (isDatabaseLockedError(e)) rt.pausePolls();
+	}
 }

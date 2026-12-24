@@ -104,6 +104,8 @@ omp-wezterm-worker/
 │   │   ├── startup-trust.ts     folder trust rules and startup dialog answering for native runs
 │   │   ├── dialog-stall.ts      dialog stall detection on Herdr for OMP and Claude Code
 │   │   ├── lifecycle.ts         finishing and cancelling a worker
+│   │   ├── run-end.ts           the transactional end of a run with rollback on lock
+│   │   ├── write-retry.ts       retrying named database writes after a lock error
 │   │   ├── steer.ts             steering a running worker
 │   │   ├── deliver.ts           delivering a result to the main session
 │   │   ├── db.ts                the lifecycle database
@@ -393,6 +395,10 @@ omp-wezterm-worker/
 │   ├── dialog-stall.test.ts        the blocked-state dialog_stall rule for OMP and Claude Code
 │   ├── worker-policy.test.ts       the shared shell policy matcher rules
 │   ├── policy-omp.test.ts          the generated OMP policy hook and argv flag
+│   ├── db-lock-helpers.ts          shared helpers for database lock tests
+│   ├── db-lock-monitors.test.ts    database lock handling for short locks and all three monitors
+│   ├── db-lock-lifecycle.test.ts   database lock handling for cancel, gone pane, pause and launch
+│   ├── db-lock-delivery.test.ts    database lock handling for delivery retry and shutdown flush
 │   └── handoff.test.ts             the handoff note generator, read-only source and CLI script
 ├── docs/
 │   ├── usage.md                 the parameters of a spawn and the tasks of a worker
