@@ -31,7 +31,7 @@ export interface ClaudeRunState {
 	backgroundSettlements: number;
 	/** The permission requests that no result resolved. */
 	openApprovals: Map<string, string>;
-	/** The permission requests that the run resolved. */
+	/** The resolved calls whose permission events still wait to be resolved in the database. */
 	resolvedApprovals: Map<string, string>;
 	/** The instructions that the owner accepted and that no cycle carries yet. */
 	pendingInstructions: Map<string, string>;

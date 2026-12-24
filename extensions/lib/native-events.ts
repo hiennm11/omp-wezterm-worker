@@ -92,7 +92,7 @@ export function recordNativeEvents(
 			now,
 		);
 	}
-	for (const callId of state.resolvedApprovals.keys()) {
+	for (const callId of [...state.resolvedApprovals.keys()]) {
 		const evidenceId = `approval-${callId}`;
 		resolveObsoleteEvent(
 			rt.openDb(),
@@ -102,6 +102,7 @@ export function recordNativeEvents(
 			"The person resolved the permission request in the pane.",
 			now,
 		);
+		state.resolvedApprovals.delete(callId);
 	}
 }
 

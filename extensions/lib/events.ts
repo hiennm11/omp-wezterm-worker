@@ -76,6 +76,8 @@ export function createEvent(
 	actionable: boolean,
 	now: number,
 ): { event: WorkerEvent; created: boolean } {
+	const existingBefore = findEventByKey(db, key);
+	if (existingBefore) return { event: existingBefore, created: false };
 	return db.write(() => {
 		const existing = findEventByKey(db, key);
 		if (existing) return { event: existing, created: false };
@@ -249,6 +251,9 @@ export function resolveObsoleteEvent(
 	now: number,
 ): WorkerEvent | null {
 	const key = eventKey(runId, evidenceId, condition);
+	const existing = findEventByKey(db, key);
+	if (!existing) return null;
+	if (readHandling(db, existing.id)) return existing;
 	return db.write(() => {
 		const event = findEventByKey(db, key);
 		if (!event) return null;

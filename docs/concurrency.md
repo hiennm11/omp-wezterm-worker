@@ -122,6 +122,12 @@ One lock error starts a 5000 ms pause for that session.
 That rule covers a poll, a monitor action, a write step, and an unmonitored run end.
 During the pause, a new write step or a new delivery queues without a database call.
 
+Idempotent write functions read first before they open a write transaction.
+If no row must change, the function returns without a write lock.
+Inside the transaction, the function checks the row again so a second process cannot overwrite or duplicate it.
+The Claude Code monitor removes each resolved call from its waiting map only after the database step succeeds.
+A poll without new data opens no write transaction and does not wait for a lock.
+
 The end of a run commits the status, the result event, and the run row in one transaction.
 If that transaction hits a lock on a monitored run, memory rolls back and the pane stays open.
 A later poll tries again after the pause.
