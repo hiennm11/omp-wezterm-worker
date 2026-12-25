@@ -155,7 +155,12 @@ export function statusRow(
 		currentTool: removed ? null : j.currentTool,
 		turns,
 		turnsText: turnsLabel(turns, restored),
-		editsText: editsText(backend, j.editCalls, turnsLabel(turns, restored)),
+		editsText: editsText(backend, j.editCalls, turnsLabel(turns, restored), {
+			status,
+			startedAt: j.startedAt ?? j.createdAt,
+			now,
+			restored,
+		}),
 		usage: measured,
 		steers: j.steers,
 		timeoutMs: j.timeoutMs,
