@@ -110,6 +110,7 @@ process.env.HERDR_PANE_ID = "w1:p1";
 process.env.HERDR_TAB_ID = "w1:t1";
 process.env.HERDR_SOCKET_PATH = join(root, "fake-herdr.sock");
 delete process.env.WEZTERM_PANE;
+delete process.env.WEZTERM_UNIX_SOCKET;
 
 process.on("exit", () => {
 	// Keep the failed exit code even if node --test resets it after a caught error.

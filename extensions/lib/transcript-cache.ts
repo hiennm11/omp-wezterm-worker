@@ -111,8 +111,9 @@ export function readTranscriptCached(
 /** Remove all cached transcript entries belonging to one worker run. */
 export function evictJobTranscripts(
 	cache: TranscriptCache,
-	job: { sessionFile: string | null; sessionDir: string },
+	job: { sessionFile: string | null; sessionDir: string } | undefined,
 ): void {
+	if (!job) return;
 	if (job.sessionFile) cache.delete(job.sessionFile);
 	if (cache.size === 0) return;
 	const dir = resolve(job.sessionDir);

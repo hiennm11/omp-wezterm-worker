@@ -339,13 +339,10 @@ export function createRuntime(exec: RunFn = run): WorkerRuntime {
 		},
 		stopMonitor(jobId) {
 			for (const key of [jobId, `${jobId}:reports`]) {
-				const timer = rt.monitors.get(key);
-				if (!timer) continue;
-				clearInterval(timer);
+				clearInterval(rt.monitors.get(key));
 				rt.monitors.delete(key);
 			}
-			const job = rt.jobs.get(jobId);
-			if (job) evictJobTranscripts(rt.transcriptCache, job);
+			evictJobTranscripts(rt.transcriptCache, rt.jobs.get(jobId));
 		},
 	};
 	return rt;
