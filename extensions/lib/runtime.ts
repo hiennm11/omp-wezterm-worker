@@ -23,6 +23,7 @@ import { type RunFn, type RunResult, run } from "./process.ts";
 import { loadRuns, persistRuns } from "./runs.ts";
 import { createSessionRecoveryState, type SessionRecoveryState } from "./session-recovery.ts";
 import type { OwnerToolDefinition, WorkerToolDefinition } from "./tool-definition.ts";
+import { isProcessAlive } from "./wezterm-instance.ts";
 import type { PendingWriteStep } from "./write-retry.ts";
 
 /** How long all polls of the session pause after one lock error, in milliseconds. */
@@ -78,6 +79,8 @@ export interface WorkerRuntime {
 	 * arguments of the caller are the arguments of the CLI.
 	 */
 	wezterm: (args: string[], env?: NodeJS.ProcessEnv) => Promise<RunResult>;
+	isProcessAlive: (pid: number) => boolean;
+	readonly verifiedWeztermJobs: Set<string>;
 	/**
 	 * The pane runtime of this process, or null when no runtime exists.
 	 *
@@ -244,6 +247,7 @@ export function createRuntime(exec: RunFn = run): WorkerRuntime {
 		bridges: new Map(),
 		claudeStates: new Map(),
 		agyStates: new Map(),
+		verifiedWeztermJobs: new Set(),
 		pollPausedUntil: 0,
 		pausePolls() {
 			const until = Date.now() + POLL_LOCK_PAUSE_MS;
@@ -315,6 +319,7 @@ export function createRuntime(exec: RunFn = run): WorkerRuntime {
 			return exec(rt.config.herdrBin, args, undefined, env);
 		},
 		wezterm: async (args, env) => exec(rt.config.weztermBin, ["cli", ...args], undefined, env),
+		isProcessAlive,
 		git: (cwd, args) => exec("git", args, cwd),
 		startInterval(fn, ms) {
 			return rt.timers.setInterval(() => {

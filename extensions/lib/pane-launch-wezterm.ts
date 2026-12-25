@@ -17,6 +17,7 @@ import { killPane } from "./pane.ts";
 import { weztermPaneId } from "./pane-id.ts";
 import { describeFailure } from "./process.ts";
 import type { WorkerRuntime } from "./runtime.ts";
+import { recordWeztermInstance, weztermSocketEnv } from "./wezterm-instance.ts";
 
 /**
  * Start a program in a new WezTerm pane.
@@ -55,6 +56,8 @@ export async function launchWezterm(
 	job.status = "running";
 	job.startedAt = Date.now();
 	job.paneClosed = false;
+	const instance = await recordWeztermInstance(rt, job, env);
+	const socketEnv = weztermSocketEnv(instance);
 
 	/* The launch waits for the proof that the worker took its task. A
 	   launch without the proof fails, because the success message of a
@@ -69,7 +72,7 @@ export async function launchWezterm(
 	}
 
 	// Record which tab and window the pane landed in, so the user can find it.
-	const listing = await rt.wezterm(["list", "--format", "json"]);
+	const listing = await rt.wezterm(["list", "--format", "json"], socketEnv);
 	if (listing.code === 0) {
 		try {
 			const panes = JSON.parse(listing.stdout) as Array<{
@@ -93,7 +96,7 @@ export async function launchWezterm(
 	// whatever the user is running.
 	if (job.placement === "tab") {
 		const title = `${backendLabel(readBackend(job))} worker ${job.id}`;
-		await rt.wezterm(["set-tab-title", "--pane-id", paneId, title]);
+		await rt.wezterm(["set-tab-title", "--pane-id", paneId, title], socketEnv);
 	}
 	return null;
 }

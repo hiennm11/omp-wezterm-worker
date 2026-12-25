@@ -29,7 +29,7 @@ the worker. The worker holds the contract and takes its task.
 | The reminder | One instruction of the owner gets one reminder when a cycle ends without a report, as ADR 0028 says. |
 | The resume | A resume starts the program with the flag `--conversation` and the id of the conversation of the source run. The resume uses the same session directory and it sends no task. A resume keeps the backend and the history of its source run. On WezTerm the follow-up message travels in the argv of the program, the way the task of a spawn travels. |
 | The proof of a resume | The text of the follow-up message in the field `lastUserInput` of a hook of the resumed session proves the delivery. The same hook names the conversation of the source run. A resume without a message proves its delivery with the conversation that a hook of the resumed session named. A resume that proves nothing fails. A resume without a message on WezTerm is refused, because the program fires no hook when it resumes a conversation without a prompt. |
-| The stop | A stop kills only the pane of the selected worker. The pane list confirms the stop. |
+| The stop | A stop kills only the pane of the selected worker. On WezTerm, every pane command checks the recorded WezTerm instance first and sends no command to a dead or unknown instance. The pane list confirms the stop, or a dead WezTerm instance confirms it. |
 | The cleanup | The cleanup keeps the dirty work and the native history of the conversation. |
 | The release | A release keeps the worker running and gives the authority away. |
 | The takeover | The new owner starts a new bridge, and the worker finds it through the handover file. |

@@ -41,13 +41,14 @@ function worker(): Job {
 		status: "running",
 		paneId: "7",
 		runtime: "wezterm",
+		weztermInstance: { socket: null, processId: null, processStartedAt: null },
 	};
 }
 
 /** A runtime whose WezTerm answers with the given fake. */
 function runtimeWith(fake: WeztermFake): WorkerRuntime {
 	const rt = createRuntime(async () => ({ code: 0, stdout: "", stderr: "" }));
-	rt.wezterm = async (args) => fake.answer(args);
+	rt.wezterm = async (args, env) => fake.answer(args, env);
 	rt.paneRuntime = "wezterm";
 	return rt;
 }

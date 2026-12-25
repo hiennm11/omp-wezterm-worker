@@ -19,6 +19,14 @@ has no runtime, and the extension never guesses one for it. Every pane call
 of a worker goes through this runtime.
 _Avoid_: Pane program, terminal, backend
 
+**WezTerm instance**:
+The WezTerm GUI process that owns a worker pane, recorded at launch by its
+`WEZTERM_UNIX_SOCKET` path, its process id, and its process start time. Every
+WezTerm command for a job targets that recorded socket after checking that the
+process is still the same live program. A dead or replaced process marks the
+pane `gone` without sending a command. See ADR 0063.
+_Avoid_: WezTerm session, WezTerm server, socket handle
+
 **Main session**:
 The OMP session that spawned the worker and receives its events.
 _Avoid_: Parent session, host session
