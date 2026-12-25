@@ -5,9 +5,10 @@
  * own. The root sits in the temp folder of the machine. The module removes
  * the root when the process exits.
  *
- * The test proves the two facts that the root gives to a test. A test that
- * asks for a temp directory gets one inside the root. The root is gone when
- * the process that made it exits.
+ * The test proves the temp root cleanup and the default-database guard. A test
+ * that asks for a temp directory gets one inside the root. The root is gone
+ * when the process that made it exits. Opening a database inside the default
+ * state directory throws and fails the process even when caught.
  */
 
 import assert from "node:assert/strict";
@@ -59,12 +60,15 @@ function withFakeHome(fn: (fakeHome: string) => void): void {
 }
 
 function fakeHomeEnv(fakeHome: string, targetDb: string): NodeJS.ProcessEnv {
-	return {
+	const env: NodeJS.ProcessEnv = {
 		...process.env,
 		USERPROFILE: fakeHome,
 		HOME: fakeHome,
 		TARGET_DB: targetDb,
 	};
+	// Remove NODE_TEST_CONTEXT so a nested `node --test` child does not skip running files.
+	delete env.NODE_TEST_CONTEXT;
+	return env;
 }
 
 test("a test that imports the temp root writes its temp files under the temp root", () => {
@@ -125,13 +129,18 @@ test("a caught default database open still fails a node --test process", () => {
 		const dbFile = join(defaultStateDir, "lifecycle.db");
 		const testFile = join(fakeHome, "caught.test.mjs");
 		writeFileSync(testFile, CAUGHT_OPEN_TEST, "utf8");
-		const child = spawnSync(
-			process.execPath,
-			["--test", "--import", "./tests/temp-root.ts", testFile],
-			{ cwd: ROOT, encoding: "utf8", env: fakeHomeEnv(fakeHome, dbFile) },
-		);
+		const child = spawnSync(process.execPath, ["--test", "--import", "./tests/temp-root.ts", testFile], {
+			cwd: ROOT,
+			encoding: "utf8",
+			env: fakeHomeEnv(fakeHome, dbFile),
+		});
+		const output = `${child.stdout}\n${child.stderr}`;
+		const escapedDbFile = dbFile.replaceAll("\\", "\\\\");
 		assert.notEqual(child.status, 0, "a caught guard error must still fail node --test");
-		assert.ok(child.stderr.includes(dbFile), `stderr must name the file: ${child.stderr}`);
+		assert.ok(
+			output.includes(dbFile) || output.includes(escapedDbFile),
+			`output must name the file: ${output}`,
+		);
 	});
 });
 
