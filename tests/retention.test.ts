@@ -14,7 +14,12 @@ import {
 	reserveExecution,
 } from "../extensions/lib/groups.ts";
 import { freshRunState, type Job } from "../extensions/lib/job.ts";
-import { isSafeSessionChild, MS_PER_DAY, runRetentionPlan } from "../extensions/lib/retention.ts";
+import {
+	ABANDONED_DISPOSING_MS,
+	isSafeSessionChild,
+	MS_PER_DAY,
+	runRetentionPlan,
+} from "../extensions/lib/retention.ts";
 import { persistRuns } from "../extensions/lib/runs.ts";
 import { confirmStopIntent, recordStopIntent } from "../extensions/lib/stop-intent.ts";
 import { runRetention } from "../scripts/retention.ts";
@@ -23,15 +28,19 @@ const NOW = 1_750_000_000_000;
 const OLD = NOW - 40 * MS_PER_DAY;
 const RECENT = NOW - 5 * MS_PER_DAY;
 
-function makeState(prefix: string, init?: (db: LifecycleDb, stateDir: string) => void): string {
-	const stateDir = mkdtempSync(join(tmpdir(), prefix));
-	mkdirSync(join(stateDir, "sessions"), { recursive: true });
+function withDb<T>(stateDir: string, fn: (db: LifecycleDb) => T): T {
 	const db = openDatabase(databaseFile(stateDir));
 	try {
-		init?.(db, stateDir);
+		return fn(db);
 	} finally {
 		db.close();
 	}
+}
+
+function makeState(prefix: string, init?: (db: LifecycleDb, stateDir: string) => void): string {
+	const stateDir = mkdtempSync(join(tmpdir(), prefix));
+	mkdirSync(join(stateDir, "sessions"), { recursive: true });
+	withDb(stateDir, (db) => init?.(db, stateDir));
 	return stateDir;
 }
 
@@ -84,8 +93,7 @@ function runCli(argv: string[]) {
 
 test("dry run changes no file and no database row and prints total size", () => {
 	const stateDir = makeState("ret-dry-", (db, dir) => {
-		const sDir = addRun(db, dir, "old-1");
-		createGroup(db, "g-old-1", sDir, OLD);
+		createGroup(db, "g-old-1", addRun(db, dir, "old-1"), OLD);
 	});
 	const res = runCli(["--state-dir", stateDir, "--older-than-days", "30"]);
 	assert.equal(res.code, 0, res.err);
@@ -93,13 +101,11 @@ test("dry run changes no file and no database row and prints total size", () => 
 	assert.match(res.out, /delete/);
 	assert.match(res.out, /Total size:/);
 	assert.equal(existsSync(join(stateDir, "sessions", "old-1")), true);
-	const db = openDatabase(databaseFile(stateDir));
-	try {
-		const count = db.handle.prepare("SELECT COUNT(*) AS n FROM runs").get() as { n: number };
-		assert.equal(count.n, 1);
-	} finally {
-		db.close();
-	}
+	const count = withDb(
+		stateDir,
+		(db) => db.handle.prepare("SELECT COUNT(*) AS n FROM runs").get() as { n: number },
+	);
+	assert.equal(count.n, 1);
 });
 
 test("keeps directory for each keep condition of step 7 and unknown directory of step 8", () => {
@@ -107,36 +113,24 @@ test("keeps directory for each keep condition of step 7 and unknown directory of
 		addRun(db, dir, "r-running", { status: "running", finishedAt: OLD });
 		addRun(db, dir, "r-recent", { finishedAt: RECENT });
 		addRun(db, dir, "r-no-end", { status: "completed", finishedAt: null });
-
 		addRun(db, dir, "r-event");
 		recordResultEvent(db, "r-event", OLD);
-
 		addRun(db, dir, "r-stop");
 		recordStopIntent(db, "si-1", "r-stop", "cancelled", "stop", OLD);
-
 		const wtDir = join(dir, "worktrees", "wt-exists");
 		mkdirSync(wtDir, { recursive: true });
 		addRun(db, dir, "r-wt", { worktreePath: wtDir });
-
-		const gHeldDir = addRun(db, dir, "r-held");
-		createGroup(db, "g-held", gHeldDir, OLD);
+		createGroup(db, "g-held", addRun(db, dir, "r-held"), OLD);
 		reserveExecution(db, "g-held", "r-held", OLD);
-
-		const gUnkDir = addRun(db, dir, "r-gunk");
-		createGroup(db, "g-unk", gUnkDir, OLD);
+		createGroup(db, "g-unk", addRun(db, dir, "r-gunk"), OLD);
 		markExecutionUnknown(db, "g-unk", OLD);
-
-		const gDispDir = addRun(db, dir, "r-gdisp");
-		createGroup(db, "g-disp", gDispDir, OLD);
-		markDisposing(db, "g-disp", OLD);
-
+		createGroup(db, "g-disp", addRun(db, dir, "r-gdisp"), OLD);
+		markDisposing(db, "g-disp", NOW - 60_000);
 		addRun(db, dir, "r-codex", { backend: "codex" });
-
 		const orphanDir = join(dir, "sessions", "orphan-dir");
 		mkdirSync(orphanDir, { recursive: true });
 		writeFileSync(join(orphanDir, "note.txt"), "hello", "utf8");
 	});
-
 	const report = runRetentionPlan({ stateDir, olderThanDays: 30, apply: false, now: NOW });
 	const byName = new Map(report.entries.map((entry) => [entry.name, entry]));
 	for (const name of [
@@ -161,16 +155,13 @@ test("keeps directory for each keep condition of step 7 and unknown directory of
 
 test("apply removes only old eligible directory, keeps all run rows, and toggles disposing", () => {
 	const stateDir = makeState("ret-apply-", (db, dir) => {
-		const oldDir = addRun(db, dir, "old-ok");
-		createGroup(db, "g-old-ok", oldDir, OLD);
+		createGroup(db, "g-old-ok", addRun(db, dir, "old-ok"), OLD);
 		const ev = recordResultEvent(db, "old-ok", OLD);
 		recordHandling(db, ev.id, "accepted", "done", "owner-1", 1, OLD);
 		recordStopIntent(db, "si-done", "old-ok", "cancelled", "stop", OLD);
 		confirmStopIntent(db, "si-done", OLD);
-
 		addRun(db, dir, "new-keep", { finishedAt: RECENT });
 	});
-
 	let disposingDuringDelete = false;
 	const report = runRetentionPlan({
 		stateDir,
@@ -178,44 +169,31 @@ test("apply removes only old eligible directory, keeps all run rows, and toggles
 		apply: true,
 		now: NOW,
 		removeDir(dirPath) {
-			const checkDb = openDatabase(databaseFile(stateDir));
-			try {
-				disposingDuringDelete = readGroup(checkDb, "g-old-ok")?.disposing === true;
-			} finally {
-				checkDb.close();
-			}
+			disposingDuringDelete = withDb(stateDir, (db) => readGroup(db, "g-old-ok")?.disposing === true);
 			assert.equal(dirPath, join(stateDir, "sessions", "old-ok"));
 		},
 	});
 	assert.equal(disposingDuringDelete, true);
 	assert.equal(report.failedCount, 0);
-
-	// Now run real CLI with --apply to verify actual disk removal and preserved rows.
 	const res = runCli(["--state-dir", stateDir, "--older-than-days", "30", "--apply"]);
 	assert.equal(res.code, 0, res.err);
 	assert.equal(existsSync(join(stateDir, "sessions", "old-ok")), false);
 	assert.equal(existsSync(join(stateDir, "sessions", "new-keep")), true);
-
-	const db = openDatabase(databaseFile(stateDir));
-	try {
+	withDb(stateDir, (db) => {
 		const rows = db.handle.prepare("SELECT id FROM runs ORDER BY id").all() as Array<{ id: string }>;
 		assert.deepEqual(
 			rows.map((r) => r.id),
 			["new-keep", "old-ok"],
 		);
 		assert.equal(readGroup(db, "g-old-ok")?.disposing, false);
-	} finally {
-		db.close();
-	}
+	});
 });
 
 test("resume sharing a directory that ended yesterday keeps the directory", () => {
-	const yesterday = NOW - MS_PER_DAY;
 	const stateDir = makeState("ret-resume-", (db, dir) => {
 		addRun(db, dir, "run-1", { dirName: "shared-task", finishedAt: OLD });
-		addRun(db, dir, "run-2", { dirName: "shared-task", finishedAt: yesterday });
+		addRun(db, dir, "run-2", { dirName: "shared-task", finishedAt: NOW - MS_PER_DAY });
 	});
-
 	const res = runCli(["--state-dir", stateDir, "--older-than-days", "30", "--apply"]);
 	assert.equal(res.code, 0, res.err);
 	assert.equal(existsSync(join(stateDir, "sessions", "shared-task")), true);
@@ -229,25 +207,20 @@ test("junction inside sessions stays and its target stays, and outside path is r
 		const targetDir = join(dir, "outside-target");
 		mkdirSync(targetDir, { recursive: true });
 		writeFileSync(join(targetDir, "keep.txt"), "precious", "utf8");
-		const linkPath = join(dir, "sessions", "junc-dir");
-		symlinkSync(targetDir, linkPath, "junction");
+		symlinkSync(targetDir, join(dir, "sessions", "junc-dir"), "junction");
 		addRun(db, dir, "junc-run", { dirName: "junc-dir", finishedAt: OLD });
 	});
-
 	const res = runCli(["--state-dir", stateDir, "--older-than-days", "30", "--apply"]);
 	assert.equal(res.code, 0, res.err);
 	assert.equal(existsSync(join(stateDir, "sessions", "junc-dir")), true);
 	assert.equal(existsSync(join(stateDir, "outside-target", "keep.txt")), true);
-	const outsideCheck = isSafeSessionChild(join(stateDir, "sessions"), join(stateDir, "outside-target"));
-	assert.equal(outsideCheck.safe, false);
+	assert.equal(isSafeSessionChild(join(stateDir, "sessions"), join(stateDir, "outside-target")).safe, false);
 });
 
 test("new pending event between list and removal keeps the directory", () => {
 	const stateDir = makeState("ret-race-", (db, dir) => {
-		const sDir = addRun(db, dir, "race-1", { finishedAt: OLD });
-		createGroup(db, "g-race-1", sDir, OLD);
+		createGroup(db, "g-race-1", addRun(db, dir, "race-1", { finishedAt: OLD }), OLD);
 	});
-
 	const report = runRetentionPlan({
 		stateDir,
 		olderThanDays: 30,
@@ -255,8 +228,7 @@ test("new pending event between list and removal keeps the directory", () => {
 		now: NOW,
 		beforeRemove(entry) {
 			if (entry.name !== "race-1") return;
-			const db = openDatabase(databaseFile(stateDir));
-			try {
+			withDb(stateDir, (db) => {
 				createEvent(
 					db,
 					"ev-late",
@@ -268,31 +240,23 @@ test("new pending event between list and removal keeps the directory", () => {
 					true,
 					NOW,
 				);
-			} finally {
-				db.close();
-			}
+			});
 		},
 	});
-	const entry = report.entries.find((item) => item.name === "race-1");
-	assert.equal(entry?.decision, "keep");
+	assert.equal(report.entries.find((item) => item.name === "race-1")?.decision, "keep");
 	assert.equal(existsSync(join(stateDir, "sessions", "race-1")), true);
 });
 
 test("failed removal keeps group disposing, continues to next directory, and exits 1", () => {
 	const stateDir = makeState("ret-fail-", (db, dir) => {
-		const d1 = addRun(db, dir, "a-fail", { finishedAt: OLD });
-		createGroup(db, "g-a-fail", d1, OLD);
-		const d2 = addRun(db, dir, "b-ok", { finishedAt: OLD });
-		createGroup(db, "g-b-ok", d2, OLD);
+		createGroup(db, "g-a-fail", addRun(db, dir, "a-fail", { finishedAt: OLD }), OLD);
+		createGroup(db, "g-b-ok", addRun(db, dir, "b-ok", { finishedAt: OLD }), OLD);
 	});
-
 	const deleted: string[] = [];
-	const out: string[] = [];
-	const err: string[] = [];
 	const code = runRetention(["--state-dir", stateDir, "--older-than-days", "30", "--apply"], {
 		now: NOW,
-		stdout: (line) => out.push(line),
-		stderr: (line) => err.push(line),
+		stdout: () => {},
+		stderr: () => {},
 		removeDir(dirPath) {
 			if (dirPath.endsWith("a-fail")) throw new Error("EPERM: locked");
 			deleted.push(dirPath);
@@ -301,12 +265,74 @@ test("failed removal keeps group disposing, continues to next directory, and exi
 	assert.equal(code, 1);
 	assert.equal(deleted.length, 1);
 	assert.ok(deleted[0].endsWith("b-ok"));
-
-	const db = openDatabase(databaseFile(stateDir));
-	try {
+	withDb(stateDir, (db) => {
 		assert.equal(readGroup(db, "g-a-fail")?.disposing, true);
 		assert.equal(readGroup(db, "g-b-ok")?.disposing, false);
-	} finally {
-		db.close();
-	}
+	});
+});
+
+test("failed removal is kept while younger than 1h and removed once abandoned", () => {
+	const stateDir = makeState("ret-abandon-", (db, dir) => {
+		createGroup(db, "g-retry-1", addRun(db, dir, "retry-1", { finishedAt: OLD }), OLD);
+	});
+	const first = runRetentionPlan({
+		stateDir,
+		olderThanDays: 30,
+		apply: true,
+		now: NOW,
+		removeDir() {
+			throw new Error("EPERM: locked");
+		},
+	});
+	assert.equal(first.failedCount, 1);
+	assert.equal(existsSync(join(stateDir, "sessions", "retry-1")), true);
+	const young = runRetentionPlan({
+		stateDir,
+		olderThanDays: 30,
+		apply: true,
+		now: NOW + ABANDONED_DISPOSING_MS - 1,
+	});
+	assert.equal(young.entries[0].decision, "keep");
+	assert.equal(existsSync(join(stateDir, "sessions", "retry-1")), true);
+	const later = runRetentionPlan({
+		stateDir,
+		olderThanDays: 30,
+		apply: true,
+		now: NOW + ABANDONED_DISPOSING_MS,
+	});
+	assert.equal(later.failedCount, 0);
+	assert.equal(later.entries[0].status, "deleted");
+	assert.equal(existsSync(join(stateDir, "sessions", "retry-1")), false);
+	assert.equal(
+		withDb(stateDir, (db) => readGroup(db, "g-retry-1")?.disposing),
+		false,
+	);
+});
+
+test("holder before transaction keeps directory and reservation after transaction is refused", () => {
+	const stateDir = makeState("ret-tx-", (db, dir) => {
+		createGroup(db, "g-held-tx", addRun(db, dir, "held-tx", { finishedAt: OLD }), OLD);
+		createGroup(db, "g-refuse-tx", addRun(db, dir, "refuse-tx", { finishedAt: OLD }), OLD);
+	});
+	const reserveResults: Array<ReturnType<typeof reserveExecution>> = [];
+	const report = runRetentionPlan({
+		stateDir,
+		olderThanDays: 30,
+		apply: true,
+		now: NOW,
+		beforeRemove(entry) {
+			if (entry.name === "held-tx") {
+				withDb(stateDir, (db) => reserveExecution(db, "g-held-tx", "late-holder", NOW));
+			}
+		},
+		removeDir(dirPath) {
+			if (dirPath.endsWith("refuse-tx")) {
+				reserveResults.push(withDb(stateDir, (db) => reserveExecution(db, "g-refuse-tx", "resume-run", NOW)));
+			}
+		},
+	});
+	assert.equal(report.entries.find((e) => e.name === "held-tx")?.decision, "keep");
+	assert.equal(existsSync(join(stateDir, "sessions", "held-tx")), true);
+	assert.equal(reserveResults.length, 1);
+	assert.equal(reserveResults[0].granted, false);
 });

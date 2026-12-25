@@ -17,6 +17,7 @@ import { clearDisposing, type ExecutionState, markDisposing } from "./groups.ts"
 
 export const DEFAULT_OLDER_THAN_DAYS = 30;
 export const MS_PER_DAY = 24 * 60 * 60 * 1000;
+export const ABANDONED_DISPOSING_MS = 60 * 60 * 1000;
 const TERMINAL = new Set(["completed", "failed", "cancelled"]);
 
 export interface RetentionRunInfo {
@@ -37,6 +38,7 @@ export interface RetentionGroupInfo {
 	executionHolder: string | null;
 	executionState: ExecutionState;
 	disposing: boolean;
+	updatedAt: number;
 }
 
 export interface SessionRetentionInput {
@@ -150,33 +152,28 @@ export function decideSessionRetention(
 			return keep(`group ${g.id} worktree exists on disk`);
 		if (g.executionHolder !== null) return keep(`group ${g.id} has holder ${g.executionHolder}`);
 		if (g.executionState === "unknown") return keep(`group ${g.id} state is unknown`);
-		if (g.disposing) return keep(`group ${g.id} is disposing`);
+		if (g.disposing && now - g.updatedAt < ABANDONED_DISPOSING_MS) return keep(`group ${g.id} is disposing`);
 	}
 	return { decision: "delete", reason: `older than ${olderThanDays}d`, ageMs };
 }
 
 function directorySizeBytes(dirPath: string): number {
 	let total = 0;
-	let names: string[];
 	try {
-		names = readdirSync(dirPath);
-	} catch {
-		return 0;
-	}
-	for (const name of names) {
-		try {
-			const full = join(dirPath, name);
-			const stat = lstatSync(full);
-			if (stat.isSymbolicLink()) continue;
-			total += stat.isDirectory() ? directorySizeBytes(full) : stat.isFile() ? stat.size : 0;
-		} catch {}
-	}
+		for (const name of readdirSync(dirPath)) {
+			try {
+				const full = join(dirPath, name);
+				const stat = lstatSync(full);
+				if (stat.isSymbolicLink()) continue;
+				total += stat.isDirectory() ? directorySizeBytes(full) : stat.isFile() ? stat.size : 0;
+			} catch {}
+		}
+	} catch {}
 	return total;
 }
 
 function queryIds(handle: DatabaseSync, sql: string): Set<string> {
-	const rows = handle.prepare(sql).all() as Array<{ run_id: string }>;
-	return new Set(rows.map((r) => String(r.run_id)));
+	return new Set((handle.prepare(sql).all() as Array<{ run_id: string }>).map((r) => String(r.run_id)));
 }
 
 function readDbSnapshot(handle: DatabaseSync): DbSnapshot {
@@ -188,7 +185,7 @@ function readDbSnapshot(handle: DatabaseSync): DbSnapshot {
 	const groupsByDir = new Map<string, RetentionGroupInfo[]>();
 	const groupsById = new Map<string, RetentionGroupInfo>();
 	const gSql =
-		"SELECT id, session_dir, worktree_path, execution_holder, execution_state, disposing FROM resource_groups";
+		"SELECT id, session_dir, worktree_path, execution_holder, execution_state, disposing, updated_at FROM resource_groups";
 	for (const row of handle.prepare(gSql).all() as Array<Record<string, unknown>>) {
 		const info: RetentionGroupInfo = {
 			id: String(row.id),
@@ -197,6 +194,7 @@ function readDbSnapshot(handle: DatabaseSync): DbSnapshot {
 			executionHolder: row.execution_holder === null ? null : String(row.execution_holder),
 			executionState: String(row.execution_state) as ExecutionState,
 			disposing: Number(row.disposing) !== 0,
+			updatedAt: Number(row.updated_at),
 		};
 		groupsById.set(info.id, info);
 		const key = norm(info.sessionDir);
@@ -256,15 +254,6 @@ function buildInput(
 	return { name, dirPath, isSafeChild, unsafeReason, runs, groups, existingWorktrees };
 }
 
-function isDirOrLink(path: string): boolean {
-	try {
-		const s = lstatSync(path);
-		return s.isDirectory() || s.isSymbolicLink();
-	} catch {
-		return false;
-	}
-}
-
 export function runRetentionPlan(options: RetentionOptions): RetentionReport {
 	const olderThanDays = options.olderThanDays ?? DEFAULT_OLDER_THAN_DAYS;
 	const apply = options.apply ?? false;
@@ -274,7 +263,14 @@ export function runRetentionPlan(options: RetentionOptions): RetentionReport {
 	const sessionsRoot = join(options.stateDir, "sessions");
 	const names = existsSync(sessionsRoot)
 		? readdirSync(sessionsRoot)
-				.filter((n) => isDirOrLink(join(sessionsRoot, n)))
+				.filter((n) => {
+					try {
+						const s = lstatSync(join(sessionsRoot, n));
+						return s.isDirectory() || s.isSymbolicLink();
+					} catch {
+						return false;
+					}
+				})
 				.sort()
 		: [];
 	const removeFn = options.removeDir ?? ((p: string) => rmSync(p, { recursive: true, force: false }));
@@ -308,16 +304,25 @@ export function runRetentionPlan(options: RetentionOptions): RetentionReport {
 			for (const entry of entries) {
 				if (entry.decision !== "delete") continue;
 				options.beforeRemove?.(entry);
-				const recheckInput = buildInput(sessionsRoot, entry.name, entry.dirPath, readDbSnapshot(rwDb.handle));
-				const recheck = decideSessionRetention(recheckInput, now, olderThanDays);
-				if (recheck.decision !== "delete") {
-					Object.assign(entry, { decision: "keep", reason: recheck.reason, status: "kept" });
-					continue;
-				}
-				for (const g of recheckInput.groups) markDisposing(rwDb, g.id, now);
+				const groups = rwDb.write(() => {
+					const recheckInput = buildInput(
+						sessionsRoot,
+						entry.name,
+						entry.dirPath,
+						readDbSnapshot(rwDb.handle),
+					);
+					const recheck = decideSessionRetention(recheckInput, now, olderThanDays);
+					if (recheck.decision !== "delete") {
+						Object.assign(entry, { decision: "keep", reason: recheck.reason, status: "kept" });
+						return null;
+					}
+					for (const g of recheckInput.groups) markDisposing(rwDb, g.id, now);
+					return recheckInput.groups;
+				});
+				if (!groups) continue;
 				try {
 					removeFn(entry.dirPath);
-					for (const g of recheckInput.groups) clearDisposing(rwDb, g.id, now);
+					for (const g of groups) clearDisposing(rwDb, g.id, now);
 					entry.status = "deleted";
 					deletedSizeBytes += entry.sizeBytes;
 				} catch (error) {
