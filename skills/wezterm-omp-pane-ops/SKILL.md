@@ -590,8 +590,10 @@ before you blame the load of the machine.
 
 **Ask for the first red test early.** One worker analysed for 62 minutes and
 made no commit. One steering message later it made a commit within 10 minutes.
-Put a time limit for the first test in the task. The deep analysis was still
-correct, so do not read a late commit as a wrong result.
+Put a time limit for the first test in the task. The status warns when a
+running OMP worker makes no edit call in 10 minutes. Read the status, then
+steer the worker one time. The deep analysis was still correct, so do not
+read a late commit as a wrong result.
 
 **Run one `npm run check` for a merge of several branches.** Merge the
 branches into one branch, resolve the conflicts, and run the check once on the
