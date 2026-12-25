@@ -291,3 +291,16 @@ the refusal adds one line before any findings. That line tells the writer to
 put each command, path, branch and identifier in backticks and keep its text.
 A refusal without findings also holds that line. See
 [configuration.md](configuration.md) for the modes and settings of the check.
+
+## Session retention
+
+Run `npm run retention` to inspect or remove old session directories under `<stateDir>/sessions`:
+
+```
+npm run retention -- --older-than-days 30
+npm run retention -- --older-than-days 30 --apply
+```
+
+Pass `--state-dir <path>` to target a specific state directory. Without `--apply`, the command opens `lifecycle.db` read-only and changes nothing. With `--apply`, it re-checks every rule before each removal, keeps every database row, and never removes a worktree or a branch.
+
+A removed transcript cannot be resumed and cannot be searched. See [ADR 0065](adr/0065-old-session-directories-go-by-hand.md).

@@ -81,6 +81,7 @@ omp-wezterm-worker/
 │   │   ├── cleanup-action.ts    the cleanup of one worker, with every gate
 │   │   ├── prune.ts             the decision of the prune
 │   │   ├── prune-report.ts      the report of the prune
+│   │   ├── retention.ts         the retention decision and database reads for old session directories
 │   │   ├── spawn.ts             starting and resuming a worker
 │   │   ├── spawn-backend.ts     routing a validated spawn to the chosen backend
 │   │   ├── spawn-claude.ts      starting a Claude Code worker
@@ -195,6 +196,7 @@ omp-wezterm-worker/
 │   ├── move-session.sh          relocate an OMP session into a project
 │   ├── move-session.ts          the move helper extension it loads
 │   ├── handoff.ts               the CLI script that writes a handoff note
+│   ├── retention.ts             the CLI script that lists or removes old session directories
 │   └── mixed-mutation.ts         the mutation check of the tests of the mixed backends
 ├── skills/
 │   └── wezterm-omp-pane-ops/
@@ -429,6 +431,7 @@ omp-wezterm-worker/
 │   ├── reported-failure.test.ts  settling failed launches so recovery sends no second message
 │   ├── expected-stop-loss.test.ts expected stops and unstarted runs create no execution_loss event
 │   ├── install-skills.test.ts    safe skill install and uninstall
+│   ├── retention.test.ts         session directory retention planning and removal
 │   └── handoff.test.ts             the handoff note generator, read-only source and CLI script
 │   ├── handoff.test.ts             the handoff note generator, read-only source and CLI script
 │   └── wezterm-instance.test.ts    WezTerm instance scoping, socket routing and process checks

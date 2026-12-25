@@ -814,6 +814,10 @@ _Avoid_: Measured usage, usage report
 The line `wake: not delivered` that `wezterm_worker_status` prints under a pending event when the table `deliveries` holds no attempt in the state `sent` for that event. Once a `sent` attempt exists, the mark goes away.
 _Avoid_: Refusal flag, failed wake column
 
+**Session retention**:
+The manual command `npm run retention` that lists or removes old session directories under `<stateDir>/sessions`. The default run is read-only. `--apply` deletes only directories whose runs all pass every keep rule, and it keeps every database row, worktree and branch. See ADR 0065.
+_Avoid_: Auto-purge, database cleanup, transcript vacuum
+
 **Dialog stall**:
 The condition `dialog_stall` that a monitor raises on Herdr when an OMP or Claude Code worker waits at a dialog without new activity. The rule lifts one event per silent period, resolves it when new activity arrives, and sends no key to the pane.
 _Avoid_: Auto-answer, permission request
