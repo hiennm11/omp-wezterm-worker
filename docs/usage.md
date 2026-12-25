@@ -282,3 +282,12 @@ later writes for other runs. Local changes to a finished run (such as
 `paneClosed` or `worktreeDirty`) and progress on a running run still reach the
 database. See
 [ADR 0044](adr/0044-a-session-writes-only-a-run-that-it-changed.md).
+
+## The communication check
+
+In `enforce` mode, the communication check refuses a spawn, steer or resume
+text that scores below the minimum score. After the score and minimum score,
+the refusal adds one line before any findings. That line tells the writer to
+put each command, path, branch and identifier in backticks and keep its text.
+A refusal without findings also holds that line. See
+[configuration.md](configuration.md) for the modes and settings of the check.

@@ -104,6 +104,8 @@ export function commsRefusalLine(result: CommsResult, settings: CommsSettings): 
 	const body = lines.length > 0 ? `\n${lines.join("\n")}` : "";
 	return (
 		`The communication check refused this text. The score is ${result.score}. ` +
-		`The minimum score is ${settings.minScore}.${body}`
+		`The minimum score is ${settings.minScore}.\n` +
+		"Put each command, path, branch and identifier in backticks, and do not change its text." +
+		body
 	);
 }
