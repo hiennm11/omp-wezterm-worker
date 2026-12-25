@@ -182,6 +182,7 @@ omp-wezterm-worker/
 │       └── roster.ts            the /wezterm-workers command
 ├── scripts/
 │   ├── _paths.sh                shared Windows-path helpers
+│   ├── _skills.sh               shared skill install and uninstall helpers
 │   ├── install.sh               link the plugin + write the config + install the skill
 │   ├── uninstall.sh             unlink + remove the config, state and skill
 │   ├── move-session.sh          relocate an OMP session into a project
@@ -418,6 +419,7 @@ omp-wezterm-worker/
 │   ├── deadline-result.test.ts   preserving a reported result at the deadline across all three backends
 │   ├── reported-failure.test.ts  settling failed launches so recovery sends no second message
 │   ├── expected-stop-loss.test.ts expected stops and unstarted runs create no execution_loss event
+│   ├── install-skills.test.ts    safe skill install and uninstall
 │   └── handoff.test.ts             the handoff note generator, read-only source and CLI script
 ├── docs/
 │   ├── usage.md                 the parameters of a spawn and the tasks of a worker
