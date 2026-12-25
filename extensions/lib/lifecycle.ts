@@ -11,7 +11,6 @@ import { join } from "node:path";
 import { agyBoundReportOf, agyRunBlocker } from "./agy-lifecycle.ts";
 import { deadlineReportedResult, persistClaudeReportForStop } from "./blocked-completion.ts";
 import { clearHandover } from "./bridge-handover.ts";
-import { readCallLedger } from "./calls.ts";
 import type { BridgeState } from "./claude-bridge.ts";
 import { releaseExecutionByHolder } from "./groups.ts";
 import type { Job, JobStatus, PendingStop } from "./job.ts";
@@ -23,6 +22,7 @@ import { readReports } from "./report-store.ts";
 import { type CommitRunEndOptions, commitRunEnd } from "./run-end.ts";
 import type { WorkerRuntime } from "./runtime.ts";
 import { failStopIntent, readStopIntent, recordStopIntent } from "./stop-intent.ts";
+import { evictJobTranscripts, readTranscriptCached } from "./transcript-cache.ts";
 import { inspectWorktree } from "./worktree.ts";
 import { runWriteStep } from "./write-retry.ts";
 
@@ -60,6 +60,7 @@ export async function finalizeJob(
 ): Promise<void> {
 	commitRunEnd(rt, job, status, error, result, options);
 	rt.stopMonitor(job.id);
+	evictJobTranscripts(rt.transcriptCache, job);
 
 	// Close the pane this worker created. Only this pane id, never a sweep
 	// over the pane list, so panes belonging to the user are never touched.
@@ -268,7 +269,8 @@ export async function settleDetachedJob(rt: WorkerRuntime, job: Job): Promise<vo
 		/* A report of an earlier cycle cannot finish this cycle. The
 		   transcript names the start of the current cycle. */
 		const file = transcriptOf(job);
-		const cycleStartAt = file === null ? null : readCallLedger(file).lastUserEntryAt;
+		const cycleStartAt =
+			file === null ? null : readTranscriptCached(rt.transcriptCache, file).ledger.lastUserEntryAt;
 		const reports = readReports(job.sessionDir, job.id);
 		const { state, result } = reportState(reportsOfCycle(reports, cycleStartAt));
 		job.paneClosed = true;

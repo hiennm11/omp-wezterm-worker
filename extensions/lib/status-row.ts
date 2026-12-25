@@ -18,7 +18,6 @@ import {
 	unimplementedRunRefusal,
 	unimplementedRunStatus,
 } from "./backend.ts";
-import { readCallLedger } from "./calls.ts";
 import { readChannelNotes } from "./channel-store.ts";
 import { cutDeliveryResult } from "./deliver.ts";
 import { factsSnapshotCount } from "./facts-snapshot.ts";
@@ -38,6 +37,7 @@ import type { WorkerRuntime } from "./runtime.ts";
 import { editsText } from "./status-edits.ts";
 import { pendingStopIntentOf } from "./stop-reconcile.ts";
 import { type LeaseAnswer, supervisionLine } from "./supervision.ts";
+import { readTranscriptCached } from "./transcript-cache.ts";
 import type { UsageReport } from "./usage.ts";
 
 /** The context size of the delivered result of a finished worker. */
@@ -258,7 +258,8 @@ function completionBlocker(rt: WorkerRuntime, job: Job): string | null {
 	/* A report of an earlier cycle cannot finish this cycle. The transcript
 	   names the start of the current cycle. */
 	const file = transcriptOf(job);
-	const cycleStartAt = file === null ? null : readCallLedger(file).lastUserEntryAt;
+	const cycleStartAt =
+		file === null ? null : readTranscriptCached(rt.transcriptCache, file).ledger.lastUserEntryAt;
 	const reports = readReports(job.sessionDir, job.id);
 	const { state } = reportState(reportsOfCycle(reports, cycleStartAt));
 	if (state !== "completed") return null;

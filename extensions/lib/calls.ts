@@ -97,14 +97,9 @@ interface Block {
 	text?: string;
 }
 
-/**
- * Read the calls of one transcript file.
- *
- * A file that cannot be read gives an empty ledger. A line that is not valid
- * JSON is skipped, because the file is written while it is read.
- */
-export function readCallLedger(file: string): CallLedger {
-	const ledger: CallLedger = {
+/** An empty call ledger for a missing or unreadable transcript. */
+export function emptyCallLedger(): CallLedger {
+	return {
 		calls: [],
 		backgroundResults: [],
 		turns: 0,
@@ -118,90 +113,121 @@ export function readCallLedger(file: string): CallLedger {
 		lastEntryId: null,
 		lastEntryAt: null,
 	};
+}
+
+/** Incremental collector that builds a `CallLedger` one parsed entry at a time. */
+export interface CallLedgerCollector {
+	push: (entry: unknown) => void;
+	result: () => CallLedger;
+}
+
+/** Create a collector that folds parsed transcript entries into one `CallLedger`. */
+export function createCallLedgerCollector(): CallLedgerCollector {
+	const ledger = emptyCallLedger();
+	const byCallId = new Map<string, ObservedCall>();
+	return {
+		push(rawEntry: unknown) {
+			if (!rawEntry || typeof rawEntry !== "object") return;
+			const entry = rawEntry as Entry;
+			ledger.lastEntryId = typeof entry.id === "string" ? entry.id : ledger.lastEntryId;
+			const entryAt = entryAtOf(entry);
+			if (typeof entry.timestamp === "number" || typeof entry.timestamp === "string") {
+				ledger.lastEntryAt = entryAt;
+			}
+			if (entry.type === "session" && typeof entry.id === "string") {
+				ledger.sessionId = entry.id;
+				return;
+			}
+			if (entry.type === "custom_message" && entry.customType === "async-result") {
+				ledger.backgroundResults.push(...backgroundResultsOf(entry.details));
+				return;
+			}
+			if (entry.type !== "message" || !entry.message) return;
+			const message = entry.message;
+			if (message.role === "user") {
+				ledger.userMessages += 1;
+				ledger.lastUserEntryId = entry.id ?? null;
+				ledger.lastUserText = userTextOf(message.content);
+				ledger.lastUserEntryAt = entryAt;
+				return;
+			}
+			if (message.role === "assistant") {
+				ledger.turns += 1;
+				const blocks = Array.isArray(message.content) ? (message.content as Block[]) : [];
+				let hasText = false;
+				let hasToolCall = false;
+				for (const block of blocks) {
+					if (block.type === "text") hasText = true;
+					if (block.type === "toolCall") hasToolCall = true;
+					if (block.type !== "toolCall" || !block.id) continue;
+					const call: ObservedCall = {
+						callId: block.id,
+						name: block.name ?? "?",
+						turn: ledger.turns,
+						settled: false,
+						jobId: null,
+						command: commandOf(block.arguments),
+					};
+					ledger.calls.push(call);
+					byCallId.set(block.id, call);
+				}
+				// A turn ends at a text block that holds no tool call. A turn that
+				// holds a tool call continues after the result of that call.
+				ledger.lastAssistantEndedTurn = hasText && !hasToolCall;
+				ledger.toolResultAfterLastAssistant = false;
+				return;
+			}
+			if (message.role === "toolResult") {
+				// The model thinks after the result of a call. The result is the
+				// last entry of the transcript while the model thinks.
+				if (ledger.turns > 0) ledger.toolResultAfterLastAssistant = true;
+				if (message.toolName === "wait") {
+					ledger.backgroundResults.push(...waitResultsOf(message.details));
+				}
+				// A read or a kill of a background job names the status of that
+				// job. A result of any other tool names no job.
+				ledger.backgroundResults.push(...procResultsOf(message.details));
+				if (!message.toolCallId) return;
+				const call = byCallId.get(message.toolCallId);
+				if (!call) return;
+				call.settled = true;
+				call.jobId = backgroundJobId(message.details);
+				// The result of the call that started a job names the end of that
+				// job when the call already returned.
+				ledger.backgroundResults.push(...callResultsOf(message.details));
+			}
+		},
+		result() {
+			return ledger;
+		},
+	};
+}
+
+/**
+ * Read the calls of one transcript file.
+ *
+ * A file that cannot be read gives an empty ledger. A line that is not valid
+ * JSON is skipped, because the file is written while it is read.
+ */
+export function readCallLedger(file: string): CallLedger {
+	const collector = createCallLedgerCollector();
 	let raw: string;
 	try {
 		raw = readFileSync(file, "utf8");
 	} catch {
-		return ledger;
+		return collector.result();
 	}
-	const byCallId = new Map<string, ObservedCall>();
 	for (const line of raw.split("\n")) {
 		if (!line.trim()) continue;
-		let entry: Entry;
+		let entry: unknown;
 		try {
-			entry = JSON.parse(line) as Entry;
+			entry = JSON.parse(line);
 		} catch {
 			continue;
 		}
-		ledger.lastEntryId = typeof entry.id === "string" ? entry.id : ledger.lastEntryId;
-		const entryAt = entryAtOf(entry);
-		if (typeof entry.timestamp === "number" || typeof entry.timestamp === "string") {
-			ledger.lastEntryAt = entryAt;
-		}
-		if (entry.type === "session" && typeof entry.id === "string") {
-			ledger.sessionId = entry.id;
-			continue;
-		}
-		if (entry.type === "custom_message" && entry.customType === "async-result") {
-			ledger.backgroundResults.push(...backgroundResultsOf(entry.details));
-			continue;
-		}
-		if (entry.type !== "message" || !entry.message) continue;
-		const message = entry.message;
-		if (message.role === "user") {
-			ledger.userMessages += 1;
-			ledger.lastUserEntryId = entry.id ?? null;
-			ledger.lastUserText = userTextOf(message.content);
-			ledger.lastUserEntryAt = entryAt;
-			continue;
-		}
-		if (message.role === "assistant") {
-			ledger.turns += 1;
-			const blocks = Array.isArray(message.content) ? (message.content as Block[]) : [];
-			let hasText = false;
-			let hasToolCall = false;
-			for (const block of blocks) {
-				if (block.type === "text") hasText = true;
-				if (block.type === "toolCall") hasToolCall = true;
-				if (block.type !== "toolCall" || !block.id) continue;
-				const call: ObservedCall = {
-					callId: block.id,
-					name: block.name ?? "?",
-					turn: ledger.turns,
-					settled: false,
-					jobId: null,
-					command: commandOf(block.arguments),
-				};
-				ledger.calls.push(call);
-				byCallId.set(block.id, call);
-			}
-			// A turn ends at a text block that holds no tool call. A turn that
-			// holds a tool call continues after the result of that call.
-			ledger.lastAssistantEndedTurn = hasText && !hasToolCall;
-			ledger.toolResultAfterLastAssistant = false;
-			continue;
-		}
-		if (message.role === "toolResult") {
-			// The model thinks after the result of a call. The result is the
-			// last entry of the transcript while the model thinks.
-			if (ledger.turns > 0) ledger.toolResultAfterLastAssistant = true;
-			if (message.toolName === "wait") {
-				ledger.backgroundResults.push(...waitResultsOf(message.details));
-			}
-			// A read or a kill of a background job names the status of that
-			// job. A result of any other tool names no job.
-			ledger.backgroundResults.push(...procResultsOf(message.details));
-			if (!message.toolCallId) continue;
-			const call = byCallId.get(message.toolCallId);
-			if (!call) continue;
-			call.settled = true;
-			call.jobId = backgroundJobId(message.details);
-			// The result of the call that started a job names the end of that
-			// job when the call already returned.
-			ledger.backgroundResults.push(...callResultsOf(message.details));
-		}
+		collector.push(entry);
 	}
-	return ledger;
+	return collector.result();
 }
 
 /**

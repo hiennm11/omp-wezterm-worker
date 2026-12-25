@@ -6,14 +6,11 @@
  * so a test can check a timeout without a real pane.
  */
 
-import { statSync } from "node:fs";
-
 import {
 	type BlockedCompletionState,
 	watchLedgerBlockedCompletion,
 	watchNativeBlockedCompletion,
 } from "./blocked-completion.ts";
-import { readCallLedger } from "./calls.ts";
 import { checkRateLimit } from "./claude-rate-limit.ts";
 import { claudeBoundReport } from "./claude-run-state.ts";
 import { settleCycleEvents } from "./cycle-event.ts";
@@ -37,7 +34,8 @@ import { isReminderMessage, settleMissingReport } from "./report-reminder.ts";
 import { readReports } from "./report-store.ts";
 import type { WorkerRuntime } from "./runtime.ts";
 import { checkStartupBlock } from "./startup-block.ts";
-import { listSessionFiles, type SessionSummary, summarizeSession } from "./transcript.ts";
+import { listSessionFiles, type SessionSummary } from "./transcript.ts";
+import { evictJobTranscripts, readTranscriptCached, type TranscriptCache } from "./transcript-cache.ts";
 
 /**
  * How long a worker may take to write its first transcript line before the
@@ -68,13 +66,13 @@ export function deadlineMessage(job: Job, now: number): string | null {
  * A new transcript file, or a change in its size, means the worker did
  * something. Returns null while the worker has written no transcript yet.
  */
-export function observeTranscript(job: Job, now: number): SessionSummary | null {
+export function observeTranscript(job: Job, now: number, cache?: TranscriptCache): SessionSummary | null {
 	const files = listSessionFiles(job.sessionDir);
 	if (files.length === 0) return null;
 	const file = files[0];
 	const previousFile = job.sessionFile;
 	job.sessionFile = file;
-	const summary = summarizeSession(file);
+	const { summary, size } = readTranscriptCached(cache ?? new Map(), file);
 	job.currentTool = summary.currentTool;
 	job.turns = summary.turns;
 	job.editCalls = summary.editCalls;
@@ -82,14 +80,9 @@ export function observeTranscript(job: Job, now: number): SessionSummary | null 
 		job.lastActivityAt = now;
 		return summary;
 	}
-	try {
-		const size = statSync(file).size;
-		if (size !== job.lastTranscriptSize) {
-			job.lastActivityAt = now;
-			job.lastTranscriptSize = size;
-		}
-	} catch {
-		// The transcript vanished mid-read; the next poll handles it.
+	if (size !== null && size !== job.lastTranscriptSize) {
+		job.lastActivityAt = now;
+		job.lastTranscriptSize = size;
 	}
 	return summary;
 }
@@ -131,16 +124,20 @@ export function monitorJob(rt: WorkerRuntime, job: Job, notify: (job: Job) => vo
 	let blockedCompletion: BlockedCompletionState | null = null;
 	const watchPane = createPaneWatch(rt, job, notify);
 	const { end, stop } = monitorTerminators(rt, job, notify);
+	const halt = () => {
+		rt.stopMonitor(job.id);
+		evictJobTranscripts(rt.transcriptCache, job);
+	};
 
 	const tick = () => {
 		if (!isActive(job)) {
-			rt.stopMonitor(job.id);
+			halt();
 			return;
 		}
 		// A monitor without the authority must not end the worker.
 		const verdict = monitorVerdict(readOwnership(rt.openDb(), taskKey(job.id)).owner, rt.sessionId);
 		if (verdict === "stop") {
-			rt.stopMonitor(job.id);
+			halt();
 			return;
 		}
 		if (verdict === "wait") return;
@@ -152,7 +149,7 @@ export function monitorJob(rt: WorkerRuntime, job: Job, notify: (job: Job) => vo
 		const deadline = deadlineMessage(job, now);
 		if (deadline) return stop("failed", deadline);
 
-		const summary = observeTranscript(job, now);
+		const summary = observeTranscript(job, now, rt.transcriptCache);
 		if (summary === null) {
 			// No transcript yet. If the pane is gone the worker process exited
 			// during startup; wait out the grace period before declaring it.
@@ -190,13 +187,13 @@ export function monitorJob(rt: WorkerRuntime, job: Job, notify: (job: Job) => vo
 	 */
 	const reportTick = () => {
 		if (!isActive(job)) {
-			rt.stopMonitor(job.id);
+			halt();
 			return;
 		}
 		// A monitor without the authority must not end the worker.
 		const verdict = monitorVerdict(readOwnership(rt.openDb(), taskKey(job.id)).owner, rt.sessionId);
 		if (verdict === "stop") {
-			rt.stopMonitor(job.id);
+			halt();
 			return;
 		}
 		if (verdict === "wait") return;
@@ -208,7 +205,7 @@ export function monitorJob(rt: WorkerRuntime, job: Job, notify: (job: Job) => vo
 
 		const file = job.sessionFile ?? listSessionFiles(job.sessionDir)[0];
 		if (!file) return;
-		const ledger = readCallLedger(file);
+		const { ledger } = readTranscriptCached(rt.transcriptCache, file);
 		const reports = readReports(job.sessionDir, job.id);
 		/* A report of an earlier cycle cannot finish this cycle. The filter
 		   keeps it out of the decision. */

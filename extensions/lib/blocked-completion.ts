@@ -9,7 +9,6 @@
 
 import { agyBoundReportOf } from "./agy-lifecycle.ts";
 import { readBackend } from "./backend.ts";
-import { readCallLedger } from "./calls.ts";
 import { type ClaudeRunState, claudeBoundReport, claudeCompletionBlocker } from "./claude-run-state.ts";
 import { raiseEvent } from "./event-wake.ts";
 import { eventKey, eventsOfRun, readHandling, recordHandling } from "./events.ts";
@@ -20,6 +19,7 @@ import { reportsOfCycle } from "./report-binding.ts";
 import { reportState } from "./report-decision.ts";
 import { readReports } from "./report-store.ts";
 import type { WorkerRuntime } from "./runtime.ts";
+import { readTranscriptCached } from "./transcript-cache.ts";
 
 /** How long a completion report may stay blocked before the owner wakes. */
 export const COMPLETION_BLOCKED_MS = 120_000;
@@ -197,7 +197,8 @@ export function deadlineReportedResult(rt: WorkerRuntime, job: Job): string | nu
 		return report?.state === "completed" && report.cycleId !== null ? (report.result ?? "") : null;
 	}
 	const file = transcriptOf(job);
-	const cycleStartAt = file === null ? null : readCallLedger(file).lastUserEntryAt;
+	const cycleStartAt =
+		file === null ? null : readTranscriptCached(rt.transcriptCache, file).ledger.lastUserEntryAt;
 	const { state, result } = reportState(reportsOfCycle(readReports(job.sessionDir, job.id), cycleStartAt));
 	return state === "completed" ? (result ?? "") : null;
 }

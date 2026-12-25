@@ -2,14 +2,13 @@
  * wezterm_worker_status
  */
 
-import { statSync } from "node:fs";
-
 import { formatRateLimit } from "../lib/claude-rate-limit.ts";
 import { databaseFile, type LifecycleDb } from "../lib/db.ts";
 import { hasSentDelivery } from "../lib/event-wake.ts";
 import { pendingEvents, type WorkerEvent } from "../lib/events.ts";
 import { isActive, type Job } from "../lib/job.ts";
 import { requestUsageOf } from "../lib/native-usage-report.ts";
+import type { WorkerRuntime } from "../lib/runtime.ts";
 import {
 	ensureRegistryLoaded,
 	formatDatabaseAccessError,
@@ -18,7 +17,8 @@ import {
 import { formatStartupBlock } from "../lib/startup-block.ts";
 import { selectStatusJobs } from "../lib/status-list.ts";
 import { resultLines, type StatusRow, statusRow } from "../lib/status-row.ts";
-import { listSessionFiles, summarizeSession } from "../lib/transcript.ts";
+import { listSessionFiles } from "../lib/transcript.ts";
+import { readTranscriptCached } from "../lib/transcript-cache.ts";
 import { formatUsage, jobUsage, requestWorkerIds } from "../lib/usage-report.ts";
 import { reply, type ToolDeps } from "./kit.ts";
 
@@ -29,23 +29,18 @@ const STATUS_FINISHED_LIMIT = 10;
  * Re-read the transcript so the reported activity is current rather than the
  * value from the last monitor tick.
  */
-function refreshActivity(job: Job, now: number): void {
+function refreshActivity(rt: WorkerRuntime, job: Job, now: number): void {
 	if (!isActive(job)) return;
 	const files = listSessionFiles(job.sessionDir);
 	if (files.length === 0) return;
-	const summary = summarizeSession(files[0]);
+	const { summary, size } = readTranscriptCached(rt.transcriptCache, files[0]);
 	job.sessionFile = files[0];
 	job.currentTool = summary.currentTool;
 	job.turns = summary.turns;
 	job.editCalls = summary.editCalls;
-	try {
-		const size = statSync(files[0]).size;
-		if (size !== job.lastTranscriptSize) {
-			job.lastActivityAt = now;
-			job.lastTranscriptSize = size;
-		}
-	} catch {
-		/* the transcript is being written; the next poll retries */
+	if (size !== null && size !== job.lastTranscriptSize) {
+		job.lastActivityAt = now;
+		job.lastTranscriptSize = size;
 	}
 }
 
@@ -160,7 +155,7 @@ export function registerStatusTool({ pi, rt }: ToolDeps): void {
 				);
 			}
 			const now = Date.now();
-			for (const job of jobs) refreshActivity(job, now);
+			for (const job of jobs) refreshActivity(rt, job, now);
 			/* The lease of the session explains why a task stays read-only.
 			   The probe answers once for the whole list. */
 			const lease = rt.sessionId === null ? null : await rt.sessionLeaseHeld(rt.sessionId);

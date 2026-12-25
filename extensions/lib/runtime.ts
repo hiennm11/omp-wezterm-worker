@@ -24,6 +24,7 @@ import { loadRuns, persistRuns } from "./runs.ts";
 import { createSessionRecoveryState, type SessionRecoveryState } from "./session-recovery.ts";
 import type { OwnerToolDefinition, WorkerToolDefinition } from "./tool-definition.ts";
 import { isProcessAlive } from "./wezterm-instance.ts";
+import { evictJobTranscripts, type TranscriptCache } from "./transcript-cache.ts";
 import type { PendingWriteStep } from "./write-retry.ts";
 
 /** How long all polls of the session pause after one lock error, in milliseconds. */
@@ -204,6 +205,8 @@ export interface WorkerRuntime {
 	 * calls and the activity of the run.
 	 */
 	readonly agyStates: Map<string, AgyRunState>;
+	/** Parsed transcript cache, keyed by file path. */
+	readonly transcriptCache: TranscriptCache;
 }
 
 /**
@@ -248,6 +251,7 @@ export function createRuntime(exec: RunFn = run): WorkerRuntime {
 		claudeStates: new Map(),
 		agyStates: new Map(),
 		verifiedWeztermJobs: new Set(),
+		transcriptCache: new Map(),
 		pollPausedUntil: 0,
 		pausePolls() {
 			const until = Date.now() + POLL_LOCK_PAUSE_MS;
@@ -334,15 +338,14 @@ export function createRuntime(exec: RunFn = run): WorkerRuntime {
 			}, ms);
 		},
 		stopMonitor(jobId) {
-			/* A worker has two polls: the transcript poll and the report
-			   poll. Both must stop, or the report poll of a finished
-			   worker keeps reading the reports of a run that ended. */
 			for (const key of [jobId, `${jobId}:reports`]) {
 				const timer = rt.monitors.get(key);
 				if (!timer) continue;
 				clearInterval(timer);
 				rt.monitors.delete(key);
 			}
+			const job = rt.jobs.get(jobId);
+			if (job) evictJobTranscripts(rt.transcriptCache, job);
 		},
 	};
 	return rt;
