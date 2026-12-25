@@ -13,8 +13,10 @@
  *
  * The script `test:unit` loads this module with `--import`. The module also
  * guards `DatabaseSync` so no unit test can open a database inside the default
- * state directory. The integration tests do not load it. They start real
- * programs that need the normal temp folder of the machine.
+ * state directory, and sets a fixed fake Herdr environment so unit tests pass
+ * outside a terminal without reaching a real Herdr server. The integration
+ * tests do not load it. They start real programs that need the normal temp
+ * folder of the machine.
  */
 
 import { mkdtempSync, rmSync, writeSync } from "node:fs";
@@ -99,6 +101,15 @@ process.env.TMPDIR = root;
    restores them. */
 delete process.env.OMP_WORKER_SESSION_DIR;
 delete process.env.PI_SESSION_FILE;
+
+/* Give each unit test one fixed fake Herdr environment, so tests pass outside
+   a terminal and cannot reach a real Herdr server. */
+process.env.HERDR_ENV = "1";
+process.env.HERDR_WORKSPACE_ID = "w1";
+process.env.HERDR_PANE_ID = "w1:p1";
+process.env.HERDR_TAB_ID = "w1:t1";
+process.env.HERDR_SOCKET_PATH = join(root, "fake-herdr.sock");
+delete process.env.WEZTERM_PANE;
 
 process.on("exit", () => {
 	// Keep the failed exit code even if node --test resets it after a caught error.

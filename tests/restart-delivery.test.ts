@@ -23,7 +23,7 @@ import { acquireOwnership } from "../extensions/lib/ownership.ts";
 import { appendReport } from "../extensions/lib/report-store.ts";
 import { persistRuns } from "../extensions/lib/runs.ts";
 import { writeTranscript } from "./execution-helpers.ts";
-import { createHost, sessionContext } from "./harness.ts";
+import { createHost, RUNTIME, sessionContext } from "./harness.ts";
 
 /** The session that owns the workers of the tests. */
 const SESSION = "session-restart";
@@ -103,6 +103,19 @@ function statusOf(stateDir: string, runId: string): string | null {
 	return row?.status ?? null;
 }
 
+/** Stub `RUNTIME.herdr` so `pane list` reports no open panes and never calls a real Herdr server. */
+function withEmptyHerdrPanes<T>(fn: () => Promise<T>): Promise<T> {
+	const origHerdr = RUNTIME.herdr;
+	RUNTIME.herdr = async (args) => ({
+		code: 0,
+		stdout: args[0] === "pane" && args[1] === "list" ? JSON.stringify({ result: { panes: [] } }) : "",
+		stderr: "",
+	});
+	return fn().finally(() => {
+		RUNTIME.herdr = origHerdr;
+	});
+}
+
 test("a new main session delivers the result of a worker that lost its pane", async () => {
 	const stateDir = mkdtempSync(join(tmpdir(), "wt-restart-"));
 	const cwd = stateDir;
@@ -110,7 +123,9 @@ test("a new main session delivers the result of a worker that lost its pane", as
 
 	const host = createHost({ stateDir, cwd, sessionId: SESSION });
 	try {
-		await host.fire("session_start", sessionContext(cwd, SESSION));
+		await withEmptyHerdrPanes(async () => {
+			await host.fire("session_start", sessionContext(cwd, SESSION));
+		});
 
 		assert.equal(statusOf(stateDir, WORKER), "failed", "the worker did not end as failed");
 		const deliveries = deliveriesOf(stateDir, WORKER);
@@ -231,7 +246,9 @@ test("hypothesis B: a worker that completed on disk while the owner process was 
 
 	const host = createHost({ stateDir, cwd, sessionId: SESSION });
 	try {
-		await host.fire("session_start", sessionContext(cwd, SESSION));
+		await withEmptyHerdrPanes(async () => {
+			await host.fire("session_start", sessionContext(cwd, SESSION));
+		});
 
 		assert.equal(statusOf(stateDir, WORKER), "completed");
 		const deliveries = deliveriesOf(stateDir, WORKER);
