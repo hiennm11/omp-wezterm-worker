@@ -46,6 +46,10 @@ the directory starts with `wt-run-`. The module points `TEMP`, `TMP` and
 The module removes the directory when the process exits, so a test that never
 removes its temp files leaves nothing behind.
 
+The module also guards `DatabaseSync` from `node:sqlite`. It refuses each open
+of a database file inside the default state directory. It writes one line to
+the standard error output, sets a failed exit code and throws an error.
+
 The integration tests do not load the module. They start real programs that
 need the normal temp folder of the machine.
 
@@ -71,7 +75,7 @@ breaks a test.
 | `monitor-pane-gone.test.ts` | A worker with a transcript and a gone pane leaves the active set on a tick. An unreadable pane list does not settle the worker. A finished worker is not read and not changed by the pane check. |
 | `supervision.test.ts` | An active task that this process owns and no monitor watches shows `NOT SUPERVISED`. An active task that another session or process owns shows `read-only here` with the session and the process. A read-only row names the answer of the lease and the process id. A watched task, a finished worker and a missing ownership row show no line. The status tool prints the line. |
 | `architecture.test.ts` | No source file exceeds 350 lines. The `lib/` folder never imports the entry or `worker-tools/`. Only `lib/process.ts` starts a child process. Only the entry creates the runtime. |
-| `temp-root.test.ts` | A test that imports the temp root writes its temp files under the root. The root is gone when the process that made it exits. |
+| `temp-root.test.ts` | A test that imports the temp root writes its temp files under the root. The root is gone when the process that made it exits. An open of a database inside the default state directory throws, names the file and fails the test process even when a catch block hides the error. An open in a temporary directory or a sibling folder with the same prefix works. |
 | `limits.test.ts` | One active worker blocks a launch at the default limit. A worker with an unconfirmed stop still counts. A launch that failed before its pane existed does not count. A worker session cannot launch a worker. A user prompt resets the request count. |
 | `usage.test.ts` | A number comes only from a transcript. A model call without usage makes the count partial. A transcript without usage shows unknown. A resumed worker counts only what came after the resume. The request total adds the workers of the request. |
 | `nested.integration.test.ts` | A real worker cannot launch a worker and opens no pane. A second spawn is refused while one worker is active. |

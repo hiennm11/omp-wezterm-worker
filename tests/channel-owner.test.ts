@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
 import { createDeliver } from "../extensions/lib/deliver.ts";
 import { createRuntime } from "../extensions/lib/runtime.ts";
@@ -36,7 +39,9 @@ test("the main session owns the channel when its factory run comes second", asyn
 });
 
 test("createDeliver sends to the runtime channel instead of the factory host", () => {
+	const stateDir = mkdtempSync(join(tmpdir(), "wt-channel-owner-"));
 	const rt = createRuntime();
+	rt.config = { ...rt.config, stateDir };
 	const delivered: string[] = [];
 	const job = makeJob(rt.config.stateDir, "wz-channel");
 	rt.sendToMainSession = (text) => {
@@ -48,5 +53,6 @@ test("createDeliver sends to the runtime channel instead of the factory host", (
 		assert.equal(delivered.length, 1);
 	} finally {
 		rt.closeDb();
+		rmSync(stateDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
 	}
 });
