@@ -109,12 +109,16 @@ function readCycle() {
 		return null;
 	}
 	if (!parsed || typeof parsed.cycleId !== "string" || !parsed.cycleId) return null;
-	return {
+	const cycle = {
 		cycleId: parsed.cycleId,
 		startedAt: typeof parsed.startedAt === "number" ? parsed.startedAt : 0,
 		closedAt: typeof parsed.closedAt === "number" ? parsed.closedAt : null,
 		input: typeof parsed.input === "string" ? parsed.input : "",
 	};
+	if (typeof parsed.stopError === "string" && parsed.stopError.length > 0) {
+		cycle.stopError = parsed.stopError;
+	}
+	return cycle;
 }
 
 /** Write the instruction cycle of the run. */
@@ -149,10 +153,13 @@ function cycleForInput(text) {
 }
 
 /** Close the instruction cycle of the run. */
-function closeCycle() {
+function closeCycle(stopError) {
 	const current = readCycle();
 	if (!current || current.closedAt !== null) return current;
 	const closed = { ...current, closedAt: Date.now() };
+	if (typeof stopError === "string" && stopError.length > 0) {
+		closed.stopError = stopError;
+	}
 	writeCycle(closed);
 	return closed;
 }
@@ -262,7 +269,7 @@ async function main() {
 		cycle = cycleForInput(text);
 	}
 	if (event === "Stop" && payload.fullyIdle === true) {
-		cycle = closeCycle();
+		cycle = closeCycle(payload.error);
 	}
 	await observe(`agy.${event.toLowerCase()}`, observationPayload(event, payload, cycle));
 	if (event === "SessionStart") {

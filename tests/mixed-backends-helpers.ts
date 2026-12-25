@@ -13,7 +13,14 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { readAgyCycle } from "../extensions/lib/agy-cycle.ts";
 import type { TestHost } from "./harness.ts";
+
+/** Whether a program is available on PATH. */
+export function hasProgram(name: string): boolean {
+	const probe = spawnSync(name, ["--version"], { windowsHide: true, encoding: "utf8" });
+	return probe.status === 0 || probe.status === 1;
+}
 
 /** The wait for both workers to end. */
 export const FINISH_WAIT_MS = 300_000;
@@ -76,6 +83,12 @@ export async function readRow(host: TestHost, workerId: string): Promise<Row | n
 	const status = "status" in row && typeof row.status === "string" ? row.status : "unknown";
 	const backend = "backend" in row && typeof row.backend === "string" ? row.backend : "unknown";
 	return { status, backend };
+}
+
+/** Format the final status rows of the OMP and Antigravity workers with any stop error. */
+export function agyRowsText(ompRow: Row | null, agyRow: Row | null, stateDir: string, agyId: string): string {
+	const stopError = readAgyCycle(join(stateDir, "sessions", agyId))?.stopError ?? null;
+	return `omp=${JSON.stringify(ompRow)} agy=${JSON.stringify(agyRow)} stopError=${JSON.stringify(stopError)}`;
 }
 
 /** The changed paths of a checkout. */

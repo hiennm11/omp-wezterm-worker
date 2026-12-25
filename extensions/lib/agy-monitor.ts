@@ -12,6 +12,7 @@
 
 import { type AgyCycle, readAgyCycle } from "./agy-cycle.ts";
 import { watchAgyPermissionBox } from "./agy-permission-watch.ts";
+import { agyRateLimitDecision, resolveOlderAgyRateLimits } from "./agy-rate-limit.ts";
 import { agyBoundReport } from "./agy-report.ts";
 import type { AgyRunState } from "./agy-run-state.ts";
 import {
@@ -21,6 +22,7 @@ import {
 	resolveAgyStartupBlock,
 } from "./agy-startup.ts";
 import { type BlockedCompletionState, watchLedgerBlockedCompletion } from "./blocked-completion.ts";
+import { recordRateLimit } from "./claude-rate-limit.ts";
 import { settleCycleEvents } from "./cycle-event.ts";
 import { type CycleState, cycleInterventionCondition, nativeReportCondition } from "./cycle-state.ts";
 import { isDatabaseLockedError } from "./db.ts";
@@ -174,6 +176,10 @@ export function monitorAgyJob(rt: WorkerRuntime, job: Job, notify: (job: Job) =>
 		const reports = readReports(job.sessionDir, job.id);
 		const bound = agyBoundReport(reports, cycle?.cycleId ?? null);
 
+		if (cycle !== null) {
+			resolveOlderAgyRateLimits(rt.openDb(), job.id, cycle.cycleId, now);
+		}
+
 		const cycleState = agyCycleState(cycle, state, now, job.id);
 		const condition = cycleInterventionCondition(
 			cycleState,
@@ -182,7 +188,10 @@ export function monitorAgyJob(rt: WorkerRuntime, job: Job, notify: (job: Job) =>
 			nativeReportCondition(bound, cycleState),
 		);
 		const payload = condition === "needs_input" ? (bound?.needs ?? null) : null;
-		if (!bound && cycle !== null && cycle.closedAt !== null && condition === null) {
+		const rateLimit = !bound ? agyRateLimitDecision(cycle) : null;
+		if (rateLimit !== null && cycle !== null) {
+			recordRateLimit(rt, job.id, cycle.cycleId, rateLimit, now);
+		} else if (!bound && cycle !== null && cycle.closedAt !== null && condition === null) {
 			/* The cycle ended without a report. The worker gets one reminder,
 			   as ADR 0028 says. The owner wakes when the reminder fails. */
 			settleMissingReport(rt, job, cycleState, now);

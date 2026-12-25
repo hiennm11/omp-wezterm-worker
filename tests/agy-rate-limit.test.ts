@@ -38,6 +38,8 @@ const QUOTA_ERROR =
 	"RESOURCE_EXHAUSTED (code 429): Individual quota reached. " +
 	"Please upgrade your subscription to increase your limits. Resets in 1h33m16s.";
 
+const QUOTA_DURATION_MS = (1 * 3600 + 33 * 60 + 16) * 1000;
+
 function agyJob(sessionDir: string) {
 	return { ...runningJob(sessionDir), backend: "agy" as const, bypassPermissions: true, timeoutMs: 600_000 };
 }
@@ -53,6 +55,17 @@ function runHook(sessionDir: string, payload: Record<string, unknown>): void {
 		encoding: "utf8",
 	});
 	assert.equal(result.status, 0, result.stderr);
+}
+
+function startMonitor(stateDir: string, sessionDir: string) {
+	const env = fakeRuntime(stateDir);
+	const job = agyJob(sessionDir);
+	const state = createAgyRunState(job.id);
+	state.sessionStarted = true;
+	env.rt.jobs.set(job.id, job);
+	env.rt.agyStates.set(job.id, state);
+	monitorAgyJob(env.rt, job, () => {});
+	return { ...env, job };
 }
 
 test("hook.cjs writes stopError and closedAt to the cycle file in one write", () => {
@@ -109,10 +122,9 @@ test("agyRateLimitDecision parses the exact 2026-12-25 quota error and reset tim
 		note: false,
 		stopError: QUOTA_ERROR,
 	};
-	const decision = agyRateLimitDecision(cycle);
-	assert.deepEqual(decision, {
+	assert.deepEqual(agyRateLimitDecision(cycle), {
 		limited: true,
-		resetsAt: closedAt + (1 * 3600 + 33 * 60 + 16) * 1000,
+		resetsAt: closedAt + QUOTA_DURATION_MS,
 		rateLimitType: null,
 		apiErrorStatus: 429,
 	});
@@ -120,7 +132,7 @@ test("agyRateLimitDecision parses the exact 2026-12-25 quota error and reset tim
 
 test("agyRateLimitDecision handles quota errors without a reset time or with minutes and seconds", () => {
 	const closedAt = 1_700_000_000_000;
-	const noTime: AgyCycle = {
+	const base: AgyCycle = {
 		cycleId: "agy-c1",
 		startedAt: closedAt - 1_000,
 		closedAt,
@@ -128,29 +140,26 @@ test("agyRateLimitDecision handles quota errors without a reset time or with min
 		note: false,
 		stopError: "RESOURCE_EXHAUSTED (code 429): Individual quota reached.",
 	};
-	assert.deepEqual(agyRateLimitDecision(noTime), {
+	assert.deepEqual(agyRateLimitDecision(base), {
 		limited: true,
 		resetsAt: null,
 		rateLimitType: null,
 		apiErrorStatus: 429,
 	});
-
-	const minSec: AgyCycle = {
-		...noTime,
-		stopError: "RESOURCE_EXHAUSTED (code 429): Individual quota reached. Resets in 12m34s.",
-	};
-	assert.deepEqual(agyRateLimitDecision(minSec), {
-		limited: true,
-		resetsAt: closedAt + (12 * 60 + 34) * 1000,
-		rateLimitType: null,
-		apiErrorStatus: 429,
-	});
-
-	assert.equal(
-		agyRateLimitDecision({ ...noTime, stopError: "transport error: connection reset" }),
-		null,
+	assert.deepEqual(
+		agyRateLimitDecision({
+			...base,
+			stopError: "RESOURCE_EXHAUSTED (code 429): Individual quota reached. Resets in 12m34s.",
+		}),
+		{
+			limited: true,
+			resetsAt: closedAt + (12 * 60 + 34) * 1000,
+			rateLimitType: null,
+			apiErrorStatus: 429,
+		},
 	);
-	assert.equal(agyRateLimitDecision({ ...noTime, closedAt: null }), null);
+	assert.equal(agyRateLimitDecision({ ...base, stopError: "transport error: connection reset" }), null);
+	assert.equal(agyRateLimitDecision({ ...base, closedAt: null }), null);
 });
 
 test("monitorAgyJob sends one rate_limited event, no reminder, no missing_report, and keeps running", async () => {
@@ -158,11 +167,8 @@ test("monitorAgyJob sends one rate_limited event, no reminder, no missing_report
 	const sessionDir = join(stateDir, "sessions", "wz-1");
 	mkdirSync(sessionDir, { recursive: true });
 	const clock = fakeClock();
-	const { rt, tick, prompts, wakes } = fakeRuntime(stateDir);
+	const { rt, tick, prompts, wakes, job } = startMonitor(stateDir, sessionDir);
 	try {
-		const job = agyJob(sessionDir);
-		const state = createAgyRunState(job.id);
-		state.sessionStarted = true;
 		writeCycle(sessionDir, {
 			cycleId: "agy-c1",
 			startedAt: START,
@@ -171,10 +177,6 @@ test("monitorAgyJob sends one rate_limited event, no reminder, no missing_report
 			note: false,
 			stopError: QUOTA_ERROR,
 		});
-		rt.jobs.set(job.id, job);
-		rt.agyStates.set(job.id, state);
-		monitorAgyJob(rt, job, () => {});
-
 		tick();
 		await flush();
 		clock.advance(MISSING_REPORT_GRACE_MS + 1_000);
@@ -186,7 +188,7 @@ test("monitorAgyJob sends one rate_limited event, no reminder, no missing_report
 		assert.equal(events[0]?.condition, "rate_limited");
 		assert.equal(events[0]?.id, "ev-wz-1-rate-limit-agy-c1-rate_limited");
 		assert.deepEqual(JSON.parse(events[0]?.payload ?? "{}"), {
-			resetsAt: START + (1 * 3600 + 33 * 60 + 16) * 1000,
+			resetsAt: START + QUOTA_DURATION_MS,
 			rateLimitType: null,
 			apiErrorStatus: 429,
 		});
@@ -206,11 +208,8 @@ test("monitorAgyJob still sends a reminder for a Stop error without RESOURCE_EXH
 	const sessionDir = join(stateDir, "sessions", "wz-1");
 	mkdirSync(sessionDir, { recursive: true });
 	const clock = fakeClock();
-	const { rt, tick, prompts } = fakeRuntime(stateDir);
+	const { rt, tick, prompts, job } = startMonitor(stateDir, sessionDir);
 	try {
-		const job = agyJob(sessionDir);
-		const state = createAgyRunState(job.id);
-		state.sessionStarted = true;
 		writeCycle(sessionDir, {
 			cycleId: "agy-c1",
 			startedAt: START,
@@ -219,18 +218,11 @@ test("monitorAgyJob still sends a reminder for a Stop error without RESOURCE_EXH
 			note: false,
 			stopError: "transport error: connection reset",
 		});
-		rt.jobs.set(job.id, job);
-		rt.agyStates.set(job.id, state);
-		monitorAgyJob(rt, job, () => {});
-
 		tick();
 		await flush();
 
 		assert.equal(prompts.length, 1);
-		assert.equal(
-			eventsOfRun(rt.openDb(), job.id).filter((e) => e.condition === "rate_limited").length,
-			0,
-		);
+		assert.equal(eventsOfRun(rt.openDb(), job.id).filter((e) => e.condition === "rate_limited").length, 0);
 	} finally {
 		clock.restore();
 		rt.closeDb();
@@ -243,11 +235,8 @@ test("monitorAgyJob lets a bound report in the same cycle win and complete the r
 	const sessionDir = join(stateDir, "sessions", "wz-1");
 	mkdirSync(sessionDir, { recursive: true });
 	const clock = fakeClock();
-	const { rt, tick } = fakeRuntime(stateDir);
+	const { rt, tick, job } = startMonitor(stateDir, sessionDir);
 	try {
-		const job = agyJob(sessionDir);
-		const state = createAgyRunState(job.id);
-		state.sessionStarted = true;
 		writeCycle(sessionDir, {
 			cycleId: "agy-c1",
 			startedAt: START,
@@ -266,18 +255,11 @@ test("monitorAgyJob lets a bound report in the same cycle win and complete the r
 			needs: null,
 			detail: null,
 		});
-		rt.jobs.set(job.id, job);
-		rt.agyStates.set(job.id, state);
-		monitorAgyJob(rt, job, () => {});
-
 		tick();
 		await flush();
 
 		assert.equal(job.status, "completed");
-		assert.equal(
-			eventsOfRun(rt.openDb(), job.id).filter((e) => e.condition === "rate_limited").length,
-			0,
-		);
+		assert.equal(eventsOfRun(rt.openDb(), job.id).filter((e) => e.condition === "rate_limited").length, 0);
 	} finally {
 		clock.restore();
 		rt.closeDb();
@@ -291,12 +273,9 @@ test("a new cycle resolves rate_limited in the same monitor and after a restart"
 		const sessionDir = join(stateDir, "sessions", "wz-1");
 		mkdirSync(sessionDir, { recursive: true });
 		const clock = fakeClock();
-		const first = fakeRuntime(stateDir);
-		let second: ReturnType<typeof fakeRuntime> | null = null;
+		const first = startMonitor(stateDir, sessionDir);
+		let second: ReturnType<typeof startMonitor> | null = null;
 		try {
-			const job = agyJob(sessionDir);
-			const state = createAgyRunState(job.id);
-			state.sessionStarted = true;
 			writeCycle(sessionDir, {
 				cycleId: "agy-c1",
 				startedAt: START,
@@ -305,13 +284,11 @@ test("a new cycle resolves rate_limited in the same monitor and after a restart"
 				note: false,
 				stopError: QUOTA_ERROR,
 			});
-			first.rt.jobs.set(job.id, job);
-			first.rt.agyStates.set(job.id, state);
-			monitorAgyJob(first.rt, job, () => {});
-
 			first.tick();
 			await flush();
-			const raised = eventsOfRun(first.rt.openDb(), job.id).filter((e) => e.condition === "rate_limited");
+			const raised = eventsOfRun(first.rt.openDb(), first.job.id).filter(
+				(e) => e.condition === "rate_limited",
+			);
 			assert.equal(raised.length, 1);
 			assert.equal(pendingEvents(first.rt.openDb()).length, 1);
 
@@ -322,16 +299,9 @@ test("a new cycle resolves rate_limited in the same monitor and after a restart"
 				input: "continue",
 				note: false,
 			});
-
 			if (restart) {
 				first.rt.closeDb();
-				second = fakeRuntime(stateDir);
-				const restoredJob = agyJob(sessionDir);
-				const restoredState = createAgyRunState(restoredJob.id);
-				restoredState.sessionStarted = true;
-				second.rt.jobs.set(restoredJob.id, restoredJob);
-				second.rt.agyStates.set(restoredJob.id, restoredState);
-				monitorAgyJob(second.rt, restoredJob, () => {});
+				second = startMonitor(stateDir, sessionDir);
 				second.tick();
 				await flush();
 				assert.equal(pendingEvents(second.rt.openDb()).length, 0);
