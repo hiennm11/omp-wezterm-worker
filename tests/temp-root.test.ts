@@ -62,6 +62,7 @@ const READ_PANE_ENV = [
 	"	HERDR_SOCKET_PATH: process.env.HERDR_SOCKET_PATH ?? null,",
 	"	socketExists: process.env.HERDR_SOCKET_PATH ? existsSync(process.env.HERDR_SOCKET_PATH) : null,",
 	"	WEZTERM_PANE: process.env.WEZTERM_PANE ?? null,",
+	"	WEZTERM_UNIX_SOCKET: process.env.WEZTERM_UNIX_SOCKET ?? null,",
 	"	tempRoot: tmpdir(),",
 	"}));",
 ].join("\n");
@@ -203,6 +204,7 @@ function assertFakeHerdrEnv(env: NodeJS.ProcessEnv): void {
 		HERDR_SOCKET_PATH: string | null;
 		socketExists: boolean | null;
 		WEZTERM_PANE: string | null;
+		WEZTERM_UNIX_SOCKET: string | null;
 		tempRoot: string;
 	};
 	assert.equal(seen.HERDR_ENV, "1");
@@ -210,6 +212,7 @@ function assertFakeHerdrEnv(env: NodeJS.ProcessEnv): void {
 	assert.equal(seen.HERDR_PANE_ID, "w1:p1");
 	assert.equal(seen.HERDR_TAB_ID, "w1:t1");
 	assert.equal(seen.WEZTERM_PANE, null);
+	assert.equal(seen.WEZTERM_UNIX_SOCKET, null);
 	assert.ok(seen.HERDR_SOCKET_PATH, "HERDR_SOCKET_PATH must be set");
 	assert.equal(
 		dirname(seen.HERDR_SOCKET_PATH),
@@ -228,6 +231,7 @@ test("temp-root replaces caller Herdr and WezTerm variables with the fixed fake 
 		HERDR_TAB_ID: "w99:t99",
 		HERDR_SOCKET_PATH: "/real/herdr.sock",
 		WEZTERM_PANE: "42",
+		WEZTERM_UNIX_SOCKET: "/real/gui-sock-42",
 	});
 });
 

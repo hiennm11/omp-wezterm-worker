@@ -54,8 +54,8 @@ The module also sets a fixed fake Herdr environment for the test process. It
 sets `HERDR_ENV` to `1`, `HERDR_WORKSPACE_ID` to `w1`, `HERDR_PANE_ID` to
 `w1:p1` and `HERDR_TAB_ID` to `w1:t1`. It sets `HERDR_SOCKET_PATH` to a file
 inside the temp root that does not exist, so no unit test can reach a real
-Herdr server. It deletes `WEZTERM_PANE`, `OMP_WORKER_SESSION_DIR` and
-`PI_SESSION_FILE`. With this fake environment, `npm run test:unit` passes in a
+Herdr server. It deletes `WEZTERM_PANE`, `WEZTERM_UNIX_SOCKET`,
+`OMP_WORKER_SESSION_DIR` and `PI_SESSION_FILE`. With this fake environment, `npm run test:unit` passes in a
 plain terminal and in CI.
 
 The integration tests do not load the module. They start real programs that
