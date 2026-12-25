@@ -23,7 +23,8 @@ export type EventCondition =
 	| "permission_box"
 	| "startup_blocked"
 	| "dialog_stall"
-	| "rate_limited";
+	| "rate_limited"
+	| "completion_blocked";
 
 /** One worker event. */
 export interface WorkerEvent {

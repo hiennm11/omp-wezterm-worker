@@ -8,15 +8,20 @@
 
 import { statSync } from "node:fs";
 
+import {
+	type BlockedCompletionState,
+	watchLedgerBlockedCompletion,
+	watchNativeBlockedCompletion,
+} from "./blocked-completion.ts";
 import { readCallLedger } from "./calls.ts";
 import { checkRateLimit } from "./claude-rate-limit.ts";
-import { claudeBoundReport, claudeCompletionBlocker } from "./claude-run-state.ts";
+import { claudeBoundReport } from "./claude-run-state.ts";
 import { settleCycleEvents } from "./cycle-event.ts";
 import { type CycleState, cycleInterventionCondition, readCycleState } from "./cycle-state.ts";
 import { isDatabaseLockedError } from "./db.ts";
 import { checkDialogStall, type DialogWatchState, watchOmpDialogStall } from "./dialog-stall.ts";
 import { isActive, type Job, type JobStatus, type PendingStop } from "./job.ts";
-import { completionBlockerOf, syncExecutions } from "./ledger-sync.ts";
+import { syncExecutions } from "./ledger-sync.ts";
 import { finalizeJob, stopJob } from "./lifecycle.ts";
 import { runMonitorAction } from "./monitor-actions.ts";
 import { monitorVerdict } from "./monitor-authority.ts";
@@ -89,6 +94,25 @@ export function observeTranscript(job: Job, now: number): SessionSummary | null 
 	return summary;
 }
 
+function monitorTerminators(rt: WorkerRuntime, job: Job, notify: (job: Job) => void) {
+	const end = (status: JobStatus, error: string | null, result: string | null) => {
+		void runMonitorAction(rt, job.id, async () => {
+			await finalizeJob(rt, job, status, error, result);
+			notify(job);
+		});
+	};
+	// Notify on a confirmed stop and on the first unconfirmed attempt. A
+	// failure that is already reported is not delivered again.
+	const stop = (status: PendingStop["status"], error: string) => {
+		void runMonitorAction(rt, job.id, async () => {
+			const hadFailure = job.pendingStop?.failure != null;
+			const outcome = await stopJob(rt, job, status, error);
+			if (outcome.stopped || !hadFailure) notify(job);
+		});
+	};
+	return { end, stop };
+}
+
 /**
  * Poll the worker session file until its turn completes, then report back.
  * `notify` delivers the result into the main session.
@@ -104,24 +128,9 @@ export function monitorJob(rt: WorkerRuntime, job: Job, notify: (job: Job) => vo
 	// cycle closed, so the settling time can be measured.
 	const cycleStates = new Map<string, CycleState>();
 	const dialogWatch: DialogWatchState = { lastReadAt: null };
+	let blockedCompletion: BlockedCompletionState | null = null;
 	const watchPane = createPaneWatch(rt, job, notify);
-
-	const end = (status: JobStatus, error: string | null, result: string | null) => {
-		void runMonitorAction(rt, job.id, async () => {
-			await finalizeJob(rt, job, status, error, result);
-			notify(job);
-		});
-	};
-
-	// Notify on a confirmed stop and on the first unconfirmed attempt. A
-	// failure that is already reported is not delivered again.
-	const stop = (status: PendingStop["status"], error: string) => {
-		void runMonitorAction(rt, job.id, async () => {
-			const hadFailure = job.pendingStop?.failure != null;
-			const outcome = await stopJob(rt, job, status, error);
-			if (outcome.stopped || !hadFailure) notify(job);
-		});
-	};
+	const { end, stop } = monitorTerminators(rt, job, notify);
 
 	const tick = () => {
 		if (!isActive(job)) {
@@ -226,12 +235,10 @@ export function monitorJob(rt: WorkerRuntime, job: Job, notify: (job: Job) => vo
 		}
 		watchOmpDialogStall(rt, job, cycle, dialogWatch, now);
 
-		// A completion report ends the worker. The outstanding execution rows
-		// of the run can block it.
-		if (decision.state === "completed") {
-			if (completionBlockerOf(db, job.id)) return;
-			end("completed", null, decision.result ?? "");
-		}
+		const completed = decision.state === "completed";
+		const watch = watchLedgerBlockedCompletion(rt, job, cycle.evidenceId, completed, blockedCompletion, now);
+		blockedCompletion = watch.state;
+		if (completed && !watch.blocked) end("completed", null, decision.result ?? "");
 	};
 
 	rt.monitors.set(job.id, rt.startInterval(tick, rt.config.pollMs));
@@ -253,22 +260,9 @@ export function monitorNativeJob(rt: WorkerRuntime, job: Job, notify: (job: Job)
 	let startupRead = false;
 	const dialogWatch: DialogWatchState = { lastReadAt: null };
 	let previousCycle: CycleState | null = null;
+	let blockedCompletion: BlockedCompletionState | null = null;
 	const watchPane = createPaneWatch(rt, job, notify);
-
-	const end = (status: JobStatus, error: string | null, result: string | null) => {
-		void runMonitorAction(rt, job.id, async () => {
-			await finalizeJob(rt, job, status, error, result);
-			notify(job);
-		});
-	};
-
-	const stop = (status: PendingStop["status"], error: string) => {
-		void runMonitorAction(rt, job.id, async () => {
-			const hadFailure = job.pendingStop?.failure != null;
-			const outcome = await stopJob(rt, job, status, error);
-			if (outcome.stopped || !hadFailure) notify(job);
-		});
-	};
+	const { end, stop } = monitorTerminators(rt, job, notify);
 
 	const tick = () => {
 		if (!isActive(job)) {
@@ -329,17 +323,19 @@ export function monitorNativeJob(rt: WorkerRuntime, job: Job, notify: (job: Job)
 
 		const report = claudeBoundReport(state);
 		previousCycle = settleClaudeCycleEvents(rt, job, state, report, previousCycle, now);
-		if (report?.state !== "completed") return;
+		const completed = report?.state === "completed";
+		const watch = watchNativeBlockedCompletion(
+			rt,
+			job,
+			state,
+			previousCycle.evidenceId,
+			completed,
+			blockedCompletion,
+			now,
+		);
+		blockedCompletion = watch.state;
+		if (!completed || watch.blocked) return;
 
-		/* The work that the worker still owes blocks the completion. The
-		   open rows of the run block it too, because a native call that
-		   never settles leaves no transcript behind. */
-		const blocker = claudeCompletionBlocker(state);
-		if (blocker) return;
-		if (completionBlockerOf(rt.openDb(), job.id)) return;
-
-		/* The report is the evidence of the completion. It stays beside the
-		   run, so a recovery and a later reader find it. */
 		persistNativeReport(job, report);
 		end("completed", null, report.result ?? "");
 	};

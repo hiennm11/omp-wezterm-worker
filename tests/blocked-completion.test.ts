@@ -55,6 +55,14 @@ function writeCycle(sessionDir: string, cycle: AgyCycle): void {
 	writeFileSync(join(sessionDir, AGY_CYCLE_FILE), JSON.stringify(cycle), "utf8");
 }
 
+function observe(
+	state: ReturnType<typeof createClaudeRunState>,
+	source: Parameters<typeof applyObservation>[1]["source"],
+	payload: Record<string, unknown>,
+) {
+	applyObservation(state, { backend: "claude", runId: state.runId, sessionId: "s1", source, payload });
+}
+
 function addCompletedReport(sessionDir: string, runId: string, cycleId: string | null, result = "done") {
 	appendReport(sessionDir, {
 		runId,
@@ -225,41 +233,11 @@ test("Claude Code monitor raises completion_blocked after 120s and skips it whil
 	try {
 		const job = { ...runningJob(sessionDir), backend: "claude" as const };
 		const state = createClaudeRunState(job.id);
-		applyObservation(state, {
-			backend: "claude",
-			runId: job.id,
-			sessionId: "s1",
-			source: "session.start",
-			payload: { sessionId: "s1" },
-		});
-		applyObservation(state, {
-			backend: "claude",
-			runId: job.id,
-			sessionId: "s1",
-			source: "turn.start",
-			payload: { turnId: "turn-1" },
-		});
-		applyObservation(state, {
-			backend: "claude",
-			runId: job.id,
-			sessionId: "s1",
-			source: "tool.call.opened",
-			payload: { callId: "call-perm", tool: "Bash" },
-		});
-		applyObservation(state, {
-			backend: "claude",
-			runId: job.id,
-			sessionId: "s1",
-			source: "tool.check",
-			payload: { callId: "call-perm", tool: "Bash", decision: "ask" },
-		});
-		applyObservation(state, {
-			backend: "claude",
-			runId: job.id,
-			sessionId: "s1",
-			source: "report",
-			payload: { cycleId: "turn-1", state: "completed", result: "done" },
-		});
+		observe(state, "session.start", { sessionId: "s1" });
+		observe(state, "turn.start", { turnId: "turn-1" });
+		observe(state, "tool.call.opened", { callId: "call-perm", tool: "Bash" });
+		observe(state, "tool.check", { callId: "call-perm", tool: "Bash", decision: "ask" });
+		observe(state, "report", { cycleId: "turn-1", state: "completed", result: "done" });
 		rt.jobs.set(job.id, job);
 		rt.claudeStates.set(job.id, state);
 		monitorNativeJob(rt, job, () => {});
@@ -273,13 +251,7 @@ test("Claude Code monitor raises completion_blocked after 120s and skips it whil
 		assert.equal(job.status, "running");
 
 		// Resolve permission request; turn is still open, so claudeCompletionBlocker now starts the clock.
-		applyObservation(state, {
-			backend: "claude",
-			runId: job.id,
-			sessionId: "s1",
-			source: "tool.call.settled",
-			payload: { callId: "call-perm" },
-		});
+		observe(state, "tool.call.settled", { callId: "call-perm" });
 		tick();
 		await flush();
 		clock.advance(COMPLETION_BLOCKED_MS - 1);
@@ -319,7 +291,18 @@ test("Antigravity CLI monitor raises completion_blocked after 120s and settles w
 			note: false,
 		});
 		addCompletedReport(sessionDir, job.id, "agy-c1", "agy-done");
-		openExecution(rt.openDb(), "ex-agy-1", job.id, "tool", "run_command", "call-agy-1", null, "t1", "n", START);
+		openExecution(
+			rt.openDb(),
+			"ex-agy-1",
+			job.id,
+			"tool",
+			"run_command",
+			"call-agy-1",
+			null,
+			"t1",
+			"n",
+			START,
+		);
 		rt.jobs.set(job.id, job);
 		rt.agyStates.set(job.id, state);
 		monitorAgyJob(rt, job, () => {});

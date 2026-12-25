@@ -6,13 +6,13 @@ import { test } from "node:test";
 import { AGY_CYCLE_FILE, type AgyCycle } from "../extensions/lib/agy-cycle.ts";
 import { monitorAgyJob } from "../extensions/lib/agy-monitor.ts";
 import { createAgyRunState } from "../extensions/lib/agy-run-state.ts";
+import { agyUsageReport } from "../extensions/lib/agy-usage.ts";
 import { applyObservation, createClaudeRunState } from "../extensions/lib/claude-run-state.ts";
 import { formatDelivery } from "../extensions/lib/deliver.ts";
 import { MAX_RESULT_CHARS } from "../extensions/lib/handoff-note.ts";
 import { cancelJob, settleDetachedAgyJob, settleDetachedJob, stopJob } from "../extensions/lib/lifecycle.ts";
 import { monitorJob, monitorNativeJob } from "../extensions/lib/monitor.ts";
 import { appendReport } from "../extensions/lib/report-store.ts";
-import { agyUsageReport } from "../extensions/lib/agy-usage.ts";
 import { registerResultTool } from "../extensions/worker-tools/result.ts";
 import { writeTranscript } from "./execution-helpers.ts";
 import {
@@ -57,6 +57,14 @@ function herdrWithPanes(alive: () => boolean) {
 		}
 		return { code: 0, stdout: "", stderr: "" };
 	};
+}
+
+function observe(
+	state: ReturnType<typeof createClaudeRunState>,
+	source: Parameters<typeof applyObservation>[1]["source"],
+	payload: Record<string, unknown>,
+) {
+	applyObservation(state, { backend: "claude", runId: state.runId, sessionId: "s1", source, payload });
 }
 
 function addReport(
@@ -121,20 +129,8 @@ test("Claude Code deadline keeps reported result across second attempt and detac
 		rt.herdr = herdrWithPanes(() => paneAlive);
 		const job = { ...runningJob(sessionDir), backend: "claude" as const, timeoutMs: 60_000 };
 		const state = createClaudeRunState(job.id);
-		applyObservation(state, {
-			backend: "claude",
-			runId: job.id,
-			sessionId: "s1",
-			source: "turn.start",
-			payload: { turnId: "turn-1" },
-		});
-		applyObservation(state, {
-			backend: "claude",
-			runId: job.id,
-			sessionId: "s1",
-			source: "report",
-			payload: { cycleId: "turn-1", state: "completed", result: "CLAUDE-RESULT" },
-		});
+		observe(state, "turn.start", { turnId: "turn-1" });
+		observe(state, "report", { cycleId: "turn-1", state: "completed", result: "CLAUDE-RESULT" });
 		rt.jobs.set(job.id, job);
 		rt.claudeStates.set(job.id, state);
 		monitorNativeJob(rt, job, () => {});
@@ -146,13 +142,35 @@ test("Claude Code deadline keeps reported result across second attempt and detac
 		assert.equal(job.status, "running");
 		assert.ok(job.pendingStop !== null);
 
-		// Simulate restart: in-memory state is gone, pane is gone, settleDetachedJob finishes pending stop.
-		rt.claudeStates.delete(job.id);
+		// Second attempt in the same process succeeds when the pane closes.
 		paneAlive = false;
-		await settleDetachedJob(rt, job);
+		tick();
+		await flush();
 		assert.equal(job.status, "failed");
 		assert.match(job.error ?? "", /timed out after 60s/);
 		assert.equal(job.result, "CLAUDE-RESULT");
+
+		// Detached restart: in-memory state is gone, pane is gone, settleDetachedJob uses persisted report.
+		const job2 = {
+			...runningJob(sessionDir),
+			id: "wz-detached",
+			backend: "claude" as const,
+			pendingStop: { status: "failed" as const, error: "Worker timed out after 60s", failure: "busy" },
+		};
+		const state2 = createClaudeRunState(job2.id);
+		observe(state2, "turn.start", { turnId: "turn-2" });
+		observe(state2, "report", { cycleId: "turn-2", state: "completed", result: "CLAUDE-DETACHED" });
+		rt.jobs.set(job2.id, job2);
+		rt.claudeStates.set(job2.id, state2);
+		paneAlive = true;
+		await stopJob(rt, job2, "failed", "Worker timed out after 60s");
+		assert.equal(job2.status, "running");
+		rt.claudeStates.delete(job2.id);
+		paneAlive = false;
+		await settleDetachedJob(rt, job2);
+		assert.equal(job2.status, "failed");
+		assert.match(job2.error ?? "", /timed out after 60s/);
+		assert.equal(job2.result, "CLAUDE-DETACHED");
 	} finally {
 		clock.restore();
 		rt.closeDb();
@@ -240,27 +258,9 @@ test("deadline without a report or with an older cycle report gives no result, a
 		// Claude older cycle report
 		const claudeJob = { ...runningJob(sessionDir), id: "wz-c", backend: "claude" as const };
 		const cState = createClaudeRunState(claudeJob.id);
-		applyObservation(cState, {
-			backend: "claude",
-			runId: claudeJob.id,
-			sessionId: "s1",
-			source: "turn.start",
-			payload: { turnId: "t1" },
-		});
-		applyObservation(cState, {
-			backend: "claude",
-			runId: claudeJob.id,
-			sessionId: "s1",
-			source: "report",
-			payload: { cycleId: "t1", state: "completed", result: "STALE-CLAUDE" },
-		});
-		applyObservation(cState, {
-			backend: "claude",
-			runId: claudeJob.id,
-			sessionId: "s1",
-			source: "turn.start",
-			payload: { turnId: "t2" },
-		});
+		observe(cState, "turn.start", { turnId: "t1" });
+		observe(cState, "report", { cycleId: "t1", state: "completed", result: "STALE-CLAUDE" });
+		observe(cState, "turn.start", { turnId: "t2" });
 		rt.jobs.set(claudeJob.id, claudeJob);
 		rt.claudeStates.set(claudeJob.id, cState);
 		await stopJob(rt, claudeJob, "failed", "Worker timed out after 60s");

@@ -70,7 +70,9 @@ export function formatDelivery(
 			? `${pending.error}. The stop is not confirmed: ${pending.failure ?? "unknown reason"}. The worker may still run. Call wezterm_worker_cancel to retry.`
 			: job.status === "completed"
 				? cutDeliveryResult(job.result ?? "", job.id)
-				: (job.error ?? job.status);
+				: job.status === "failed" && job.result !== null
+					? `${job.error ?? job.status}\n\nThe worker reported this result before the stop:\n\n${cutDeliveryResult(job.result, job.id)}`
+					: (job.error ?? job.status);
 	const meta = [
 		`cwd: ${job.cwd}`,
 		`backend: ${backendLabel(readBackend(job))}`,

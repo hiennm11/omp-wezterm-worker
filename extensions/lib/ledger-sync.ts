@@ -106,17 +106,28 @@ export function completionBlockerOf(db: LifecycleDb, runId: string): string | nu
 }
 
 /**
- * The names of the rows that hold a background job.
+ * The names of the blocking rows of a run.
  *
- * A name holds the job id and the command of the call that started the job.
- * A row of another kind names no job, so it holds no name.
+ * A background row names its job id and command. A row without a job id names
+ * its tool and call id, so the owner sees which open call blocks completion.
  */
 function namedRows(rows: ExecutionRecord[]): string[] {
 	const named: string[] = [];
 	for (const row of rows) {
-		if (row.jobId === null) continue;
-		const command = commandOfStartEvidence(row.startEvidence);
-		named.push(command === null ? row.jobId : `${row.jobId} (${command})`);
+		if (row.jobId !== null) {
+			const command = commandOfStartEvidence(row.startEvidence);
+			named.push(command === null ? row.jobId : `${row.jobId} (${command})`);
+			continue;
+		}
+		if (row.toolName !== null && row.callId !== null) {
+			named.push(`${row.toolName} (${row.callId})`);
+		} else if (row.callId !== null) {
+			named.push(row.callId);
+		} else if (row.toolName !== null) {
+			named.push(row.toolName);
+		} else {
+			named.push(row.id);
+		}
 	}
 	return named;
 }

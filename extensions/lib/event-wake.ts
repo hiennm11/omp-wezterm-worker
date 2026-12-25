@@ -30,6 +30,7 @@ import {
 	type WorkerEvent,
 } from "./events.ts";
 import { generationOf } from "./owner.ts";
+import { formatCompletionBlocked } from "./report-decision.ts";
 import type { WorkerRuntime } from "./runtime.ts";
 import { writeUnderAuthority } from "./write-authority.ts";
 import { hasPendingWrite, isPollPaused, runWriteStep, scheduleWriteStep } from "./write-retry.ts";
@@ -135,6 +136,7 @@ export function formatWake(event: WorkerEvent, worker: EventWorker, now: number)
 		`The condition is ${event.condition}. The run time is ${seconds} seconds. The event id is ${event.id}.`,
 	];
 	if (event.condition === "rate_limited") lines.push(formatRateLimit(event.payload));
+	if (event.condition === "completion_blocked") lines.push(formatCompletionBlocked(event.payload));
 	if (event.condition === "execution_loss") lines.push(formatExecutionLoss(event.payload));
 	if (event.condition === "dialog_stall") {
 		const dialog = formatDialogStall(event.payload);

@@ -53,6 +53,7 @@ omp-wezterm-worker/
 │   │   ├── handoff-source.ts    the read-only data reader for a handoff note
 │   │   ├── report-binding.ts    the binding of a report to its instruction cycle
 │   │   ├── report-decision.ts   the decision that the reports produce
+│   │   ├── blocked-completion.ts waking the owner on a blocked completion and reading deadline results
 │   │   ├── report-reminder.ts   the reminder for a cycle without a report
 │   │   ├── usage.ts             the measured token usage of a worker
 │   │   ├── usage-report.ts      the usage report of a worker and the missing fields
@@ -410,6 +411,8 @@ omp-wezterm-worker/
 │   ├── startup-lock-reattach.test.ts native re-attachment, event wake and shutdown timer stop under a lock
 │   ├── startup-lock-switch-shutdown.test.ts session switch, single-transaction release and bounded shutdown
 │   ├── startup-lock-defects.test.ts regression tests for switch overlap, switch-back release, shutdown isolation and second load
+│   ├── blocked-completion.test.ts the completion_blocked event across all three monitors
+│   ├── deadline-result.test.ts   preserving a reported result at the deadline across all three backends
 │   └── handoff.test.ts             the handoff note generator, read-only source and CLI script
 ├── docs/
 │   ├── usage.md                 the parameters of a spawn and the tasks of a worker

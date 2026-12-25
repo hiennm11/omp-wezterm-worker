@@ -825,6 +825,10 @@ _Avoid_: Pending write, background flush
 The ordered steps that restore supervision at `session_start`, `session_switch`, and `session_branch`. Each step and each worker runs separately. A non-lock error logs and does not stop later steps. A lock error stops the pass after one lock wait and retries every 5000 ms until complete, switched, or shut down. See ADR 0060.
 _Avoid_: Startup loop, boot sync
 
+**Blocked completion**:
+The condition `completion_blocked` that a monitor raises after 120 seconds when a `completed` report of the current cycle cannot finish because an execution row or native turn stays open. The wake names the blocker and tells the owner to steer or cancel the worker. See ADR 0061.
+_Avoid_: Stuck completion, silent block
+
 ## Eval terms
 
 **Experiment**:

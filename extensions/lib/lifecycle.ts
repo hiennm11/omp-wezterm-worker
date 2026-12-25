@@ -9,6 +9,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { agyBoundReportOf, agyRunBlocker } from "./agy-lifecycle.ts";
+import { deadlineReportedResult, persistClaudeReportForStop } from "./blocked-completion.ts";
 import { clearHandover } from "./bridge-handover.ts";
 import { readCallLedger } from "./calls.ts";
 import type { BridgeState } from "./claude-bridge.ts";
@@ -160,6 +161,7 @@ export async function stopJob(
 		// reconciles it before it steers, resumes, or cleans up.
 		const intentId = `stop-${job.id}`;
 		recordStopIntent(rt.openDb(), intentId, job.id, status, error, Date.now());
+		if (status === "failed") persistClaudeReportForStop(rt, job);
 		// The stop closes only the pane that this extension created, so a
 		// pane of the user is never touched.
 		const failure = job.paneId === null ? null : await closePaneConfirmed(rt, job);
@@ -167,7 +169,8 @@ export async function stopJob(
 			// finalizeJob must not close the pane a second time. Keep pendingStop
 			// until commitRunEnd succeeds so a lock rollback preserves the cancel.
 			job.paneClosed = true;
-			await finalizeJob(rt, job, status, error, job.result, { stopIntentId: intentId });
+			const result = status === "failed" ? (deadlineReportedResult(rt, job) ?? job.result) : job.result;
+			await finalizeJob(rt, job, status, error, result, { stopIntentId: intentId });
 			return { stopped: true, error: null };
 		}
 		job.pendingStop.failure = failure;
@@ -276,7 +279,8 @@ export async function settleDetachedJob(rt: WorkerRuntime, job: Job): Promise<vo
 		return;
 	}
 	job.paneClosed = true;
-	await finalizeJob(rt, job, pending.status, pending.error, job.result);
+	const result = pending.status === "failed" ? (deadlineReportedResult(rt, job) ?? job.result) : job.result;
+	await finalizeJob(rt, job, pending.status, pending.error, result);
 }
 
 /**
@@ -291,7 +295,8 @@ export async function settleDetachedAgyJob(rt: WorkerRuntime, job: Job): Promise
 	const pending = job.pendingStop;
 	if (pending !== null) {
 		job.paneClosed = true;
-		await finalizeJob(rt, job, pending.status, pending.error, job.result);
+		const result = pending.status === "failed" ? (deadlineReportedResult(rt, job) ?? job.result) : job.result;
+		await finalizeJob(rt, job, pending.status, pending.error, result);
 		return;
 	}
 	const db = rt.openDb();
