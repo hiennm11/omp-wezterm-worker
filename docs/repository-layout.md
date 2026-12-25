@@ -4,6 +4,9 @@ This file holds the layout of the repository.
 
 ```text
 omp-wezterm-worker/
+├── .github/
+│   └── workflows/
+│       └── check.yml            the CI workflow for lint, typecheck and unit tests
 ├── extensions/
 │   ├── wezterm-worker.ts        the entry: wires the runtime, the events and the tools
 │   ├── lib/                     the worker lifecycle, with no tool schema
@@ -264,8 +267,8 @@ omp-wezterm-worker/
 ├── tests/
 │   ├── harness.ts               a test host for the extension
 │   ├── worker-processes.ts      the check for a worker process that still runs
-│   ├── temp-root.ts             the temp root of a test run and the default-database guard
-│   ├── temp-root.test.ts        the temp root and the default-database guard of a test run
+│   ├── temp-root.ts             the temp root, the default-database guard and the fake Herdr environment
+│   ├── temp-root.test.ts        the temp root, the default-database guard and the fake Herdr environment
 │   ├── claude-trust-helpers.ts  the answer to the trust dialog of Claude Code
 │   ├── fixtures/                the real texts that the tests read
 │   ├── transcript.test.ts       reading a transcript

@@ -50,8 +50,28 @@ The module also guards `DatabaseSync` from `node:sqlite`. It refuses each open
 of a database file inside the default state directory. It writes one line to
 the standard error output, sets a failed exit code and throws an error.
 
+The module also sets a fixed fake Herdr environment for the test process. It
+sets `HERDR_ENV` to `1`, `HERDR_WORKSPACE_ID` to `w1`, `HERDR_PANE_ID` to
+`w1:p1` and `HERDR_TAB_ID` to `w1:t1`. It sets `HERDR_SOCKET_PATH` to a file
+inside the temp root that does not exist, so no unit test can reach a real
+Herdr server. It deletes `WEZTERM_PANE`, `OMP_WORKER_SESSION_DIR` and
+`PI_SESSION_FILE`. With this fake environment, `npm run test:unit` passes in a
+plain terminal and in CI.
+
 The integration tests do not load the module. They start real programs that
 need the normal temp folder of the machine.
+
+## Continuous integration
+
+The workflow `.github/workflows/check.yml` runs on every pull request and on
+every push to `master`. It runs on `windows-latest` with Node 22. One job runs
+`npm run lint` and `npm run typecheck`. A second job runs `npm run test:unit`.
+Each job runs `npm ci` first.
+
+The workflow does not run `npm run ste100`, because the ste100 checker lives in
+a private repository. Run `npm run ste100` on the machine of the owner. The
+workflow also does not run the integration tests, because they need a real
+Herdr session.
 
 ## The essential tests
 
@@ -75,7 +95,7 @@ breaks a test.
 | `monitor-pane-gone.test.ts` | A worker with a transcript and a gone pane leaves the active set on a tick. An unreadable pane list does not settle the worker. A finished worker is not read and not changed by the pane check. |
 | `supervision.test.ts` | An active task that this process owns and no monitor watches shows `NOT SUPERVISED`. An active task that another session or process owns shows `read-only here` with the session and the process. A read-only row names the answer of the lease and the process id. A watched task, a finished worker and a missing ownership row show no line. The status tool prints the line. |
 | `architecture.test.ts` | No source file exceeds 350 lines. The `lib/` folder never imports the entry or `worker-tools/`. Only `lib/process.ts` starts a child process. Only the entry creates the runtime. |
-| `temp-root.test.ts` | A test that imports the temp root writes its temp files under the root. The root is gone when the process that made it exits. An open of a database inside the default state directory throws, names the file and fails the test process even when a catch block hides the error. An open in a temporary directory or a sibling folder with the same prefix works. |
+| `temp-root.test.ts` | A test that imports the temp root writes its temp files under the root. The root is gone when the process that made it exits. An open of a database inside the default state directory throws, names the file and fails the test process even when a catch block hides the error. An open in a temporary directory or a sibling folder with the same prefix works. The process sees the fixed fake Herdr environment and no `WEZTERM_PANE`, whether the caller sets other values or sets none. |
 | `limits.test.ts` | One active worker blocks a launch at the default limit. A worker with an unconfirmed stop still counts. A launch that failed before its pane existed does not count. A worker session cannot launch a worker. A user prompt resets the request count. |
 | `usage.test.ts` | A number comes only from a transcript. A model call without usage makes the count partial. A transcript without usage shows unknown. A resumed worker counts only what came after the resume. The request total adds the workers of the request. |
 | `nested.integration.test.ts` | A real worker cannot launch a worker and opens no pane. A second spawn is refused while one worker is active. |
