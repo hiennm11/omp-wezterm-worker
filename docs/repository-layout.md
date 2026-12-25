@@ -36,6 +36,7 @@ omp-wezterm-worker/
 │   │   ├── job.ts               the worker record and its run state
 │   │   ├── runs.ts              the worker runs in the database
 │   │   ├── transcript.ts        reading a worker's transcript
+│   │   ├── transcript-cache.ts  single-pass transcript parser and stat-keyed cache
 │   │   ├── calls.ts             the tool calls of a transcript, paired by id
 │   │   ├── background-jobs.ts   the background jobs that a transcript names
 │   │   ├── start-evidence.ts    the turn and the command that opened a row
@@ -266,6 +267,7 @@ omp-wezterm-worker/
 │   ├── claude-trust-helpers.ts  the answer to the trust dialog of Claude Code
 │   ├── fixtures/                the real texts that the tests read
 │   ├── transcript.test.ts       reading a transcript
+│   ├── transcript-cache.test.ts single-pass transcript cache and eviction
 │   ├── config.test.ts           the config file
 │   ├── registry.test.ts         the registry file
 │   ├── run-authority.test.ts    the authority of a write of a run

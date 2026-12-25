@@ -99,6 +99,76 @@ function toolCallNames(blocks: ContentBlock[]): string[] {
 	return blocks.filter((b) => b.type === "toolCall").map((b) => b.name ?? "?");
 }
 
+/** Incremental collector that builds a `SessionSummary` one parsed entry at a time. */
+export interface SummaryCollector {
+	push: (entry: unknown) => void;
+	result: () => SessionSummary;
+}
+
+/** Create a collector that folds parsed transcript entries into one `SessionSummary`. */
+export function createSummaryCollector(): SummaryCollector {
+	const summary = emptySummary();
+	return {
+		push(rawEntry: unknown) {
+			if (!rawEntry || typeof rawEntry !== "object") return;
+			const entry = rawEntry as { type?: string; message?: { role?: string; content?: ContentBlock[] } };
+			if (entry.type !== "message" || !entry.message) return;
+			const role = entry.message.role;
+			const blocks = Array.isArray(entry.message.content) ? entry.message.content : [];
+			if (role === "user") {
+				const text = blocks
+					.filter((b) => b.type === "text")
+					.map((b) => b.text ?? "")
+					.join("");
+				if (!text) return;
+				summary.userMessages.push(text);
+				// A new user message starts a fresh stretch of work. Turns
+				// counted before it belong to an earlier request, so the
+				// completion check looks only at what follows. Without this, a
+				// resumed worker would immediately report the previous
+				// request's answer as its new result.
+				summary.turnsSinceLastUser = 0;
+				summary.finalText = null;
+				summary.toolCallsSinceLastUser = 0;
+				summary.toolResultsSinceLastUser = 0;
+			} else if (role === "assistant") {
+				const text = blocks
+					.filter((b) => b.type === "text")
+					.map((b) => b.text ?? "")
+					.join("");
+				const calls = blocks.filter((b) => b.type === "toolCall").length;
+				summary.toolCalls += calls;
+				summary.toolCallsSinceLastUser += calls;
+				summary.editCalls += blocks.filter(
+					(b) => b.type === "toolCall" && CHANGE_TOOL_NAMES.includes(b.name ?? ""),
+				).length;
+				summary.turns += 1;
+				summary.turnsSinceLastUser += 1;
+				if (text) {
+					summary.assistantTexts.push(text);
+					summary.latestText = text;
+				}
+				// An assistant message that issues a tool call is not the end of the
+				// turn. Its text is a preamble ("I'll read that file."), so it must
+				// not be treated as the worker's answer. Only a text-only assistant
+				// message concludes a turn.
+				summary.finalText = calls === 0 && text ? text : null;
+				if (calls === 0 && text) summary.finalTextIndex = summary.turns;
+				// A tool call without its result means the worker is inside that
+				// tool right now. The result resets it.
+				summary.currentTool = calls > 0 ? toolCallNames(blocks).join(", ") : null;
+			} else if (role === "toolResult") {
+				summary.toolResults += 1;
+				summary.toolResultsSinceLastUser += 1;
+				summary.currentTool = null;
+			}
+		},
+		result() {
+			return summary;
+		},
+	};
+}
+
 /**
  * Summarize a transcript.
  *
@@ -106,73 +176,24 @@ function toolCallNames(blocks: ContentBlock[]): string[] {
  * being written while it is read, so a partial line is normal.
  */
 export function summarizeSession(file: string): SessionSummary {
-	const summary = emptySummary();
+	const collector = createSummaryCollector();
 	let raw: string;
 	try {
 		raw = readFileSync(file, "utf8");
 	} catch {
-		return summary;
+		return collector.result();
 	}
 	for (const line of raw.split("\n")) {
 		if (!line.trim()) continue;
-		let entry: { type?: string; message?: { role?: string; content?: ContentBlock[] } };
+		let entry: unknown;
 		try {
-			entry = JSON.parse(line) as typeof entry;
+			entry = JSON.parse(line);
 		} catch {
 			continue;
 		}
-		if (entry.type !== "message" || !entry.message) continue;
-		const role = entry.message.role;
-		const blocks = Array.isArray(entry.message.content) ? entry.message.content : [];
-		if (role === "user") {
-			const text = blocks
-				.filter((b) => b.type === "text")
-				.map((b) => b.text ?? "")
-				.join("");
-			if (!text) continue;
-			summary.userMessages.push(text);
-			// A new user message starts a fresh stretch of work. Turns
-			// counted before it belong to an earlier request, so the
-			// completion check looks only at what follows. Without this, a
-			// resumed worker would immediately report the previous
-			// request's answer as its new result.
-			summary.turnsSinceLastUser = 0;
-			summary.finalText = null;
-			summary.toolCallsSinceLastUser = 0;
-			summary.toolResultsSinceLastUser = 0;
-		} else if (role === "assistant") {
-			const text = blocks
-				.filter((b) => b.type === "text")
-				.map((b) => b.text ?? "")
-				.join("");
-			const calls = blocks.filter((b) => b.type === "toolCall").length;
-			summary.toolCalls += calls;
-			summary.toolCallsSinceLastUser += calls;
-			summary.editCalls += blocks.filter(
-				(b) => b.type === "toolCall" && CHANGE_TOOL_NAMES.includes(b.name ?? ""),
-			).length;
-			summary.turns += 1;
-			summary.turnsSinceLastUser += 1;
-			if (text) {
-				summary.assistantTexts.push(text);
-				summary.latestText = text;
-			}
-			// An assistant message that issues a tool call is not the end of the
-			// turn. Its text is a preamble ("I'll read that file."), so it must
-			// not be treated as the worker's answer. Only a text-only assistant
-			// message concludes a turn.
-			summary.finalText = calls === 0 && text ? text : null;
-			if (calls === 0 && text) summary.finalTextIndex = summary.turns;
-			// A tool call without its result means the worker is inside that
-			// tool right now. The result resets it.
-			summary.currentTool = calls > 0 ? toolCallNames(blocks).join(", ") : null;
-		} else if (role === "toolResult") {
-			summary.toolResults += 1;
-			summary.toolResultsSinceLastUser += 1;
-			summary.currentTool = null;
-		}
+		collector.push(entry);
 	}
-	return summary;
+	return collector.result();
 }
 
 /**

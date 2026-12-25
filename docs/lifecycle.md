@@ -66,6 +66,12 @@ when the blocker clears, the cycle changes or the report is no longer
 `completed`. See
 `docs/adr/0061-a-blocked-completion-wakes-the-owner.md`.
 
+**The monitor caches parsed transcripts by size and modification time.** The
+transcript poll and the report poll share one cache in `WorkerRuntime`. Each
+parse reads the file once and builds both the session summary and the call
+ledger. An unchanged file skips the read, and stopping the monitor removes the
+entry of that run.
+
 **A background job settles from the transcript.** A command that runs longer
 than 60 seconds moves to the background. The result of the call names the
 job. The transcript holds the end of the job in one of several shapes: the

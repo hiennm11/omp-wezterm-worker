@@ -1,5 +1,14 @@
 import assert from "node:assert/strict";
-import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import {
+	appendFileSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	statSync,
+	utimesSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -13,13 +22,58 @@ import { createRuntime } from "../extensions/lib/runtime.ts";
 import { emptySummary, summarizeSession } from "../extensions/lib/transcript.ts";
 import { readTranscriptCached, type TranscriptCache } from "../extensions/lib/transcript-cache.ts";
 
-function line(obj: unknown): string {
-	return `${JSON.stringify(obj)}\n`;
+const line = (obj: unknown) => `${JSON.stringify(obj)}\n`;
+const userLine = (id: string, ts: number, text: string) =>
+	line({ type: "message", id, timestamp: ts, message: { role: "user", content: [{ type: "text", text }] } });
+const textLine = (id: string, ts: number, text: string) =>
+	line({
+		type: "message",
+		id,
+		timestamp: ts,
+		message: { role: "assistant", content: [{ type: "text", text }] },
+	});
+const callLine = (id: string, ts: number, callId: string, name: string, args: Record<string, unknown> = {}) =>
+	line({
+		type: "message",
+		id,
+		timestamp: ts,
+		message: { role: "assistant", content: [{ type: "toolCall", id: callId, name, arguments: args }] },
+	});
+const resultLine = (id: string, ts: number, toolCallId: string, extra: Record<string, unknown> = {}) =>
+	line({ type: "message", id, timestamp: ts, message: { role: "toolResult", toolCallId, ...extra } });
+
+function countingFs() {
+	let reads = 0;
+	return {
+		get reads() {
+			return reads;
+		},
+		fs: {
+			stat: (path: string) => statSync(path),
+			read: (path: string) => {
+				reads += 1;
+				return readFileSync(path, "utf8");
+			},
+		},
+	};
 }
 
-function makeJob(dir: string, sessionDir: string): Job {
+function makeMonitorSetup(dir: string) {
+	const stateDir = join(dir, "state");
+	const sessionDir = join(dir, "session");
+	mkdirSync(stateDir, { recursive: true });
+	mkdirSync(sessionDir, { recursive: true });
+	const rt = createRuntime(async () => ({ code: 0, stdout: "[]", stderr: "" }));
+	rt.config.stateDir = stateDir;
+	const ticks: Array<() => void> = [];
+	rt.timers = {
+		setInterval(fn) {
+			ticks.push(fn);
+			return { unref() {} } as NodeJS.Timeout;
+		},
+	};
 	const now = Date.now();
-	return {
+	const job: Job = {
 		id: "wz-cache-1",
 		label: "cache-test",
 		task: "test",
@@ -56,32 +110,23 @@ function makeJob(dir: string, sessionDir: string): Job {
 		paneClosed: false,
 		editCalls: 0,
 	};
+	rt.jobs.set(job.id, job);
+	monitorJob(rt, job, () => {});
+	return { rt, job, sessionDir, ticks };
 }
 
 test("two reads of an unchanged file read the content once", () => {
 	const dir = mkdtempSync(join(tmpdir(), "wt-tcache-"));
 	try {
 		const file = join(dir, "session.jsonl");
-		writeFileSync(
-			file,
-			line({ type: "message", id: "u1", timestamp: 1000, message: { role: "user", content: [{ type: "text", text: "go" }] } }) +
-				line({ type: "message", id: "a1", timestamp: 2000, message: { role: "assistant", content: [{ type: "text", text: "done" }] } }),
-			"utf8",
-		);
+		writeFileSync(file, userLine("u1", 1000, "go") + textLine("a1", 2000, "done"), "utf8");
 		const cache: TranscriptCache = new Map();
-		let reads = 0;
-		const fs = {
-			stat: (path: string) => statSync(path),
-			read: (path: string) => {
-				reads += 1;
-				return readFileSync(path, "utf8");
-			},
-		};
+		const spy = countingFs();
 
-		const first = readTranscriptCached(cache, file, fs);
-		const second = readTranscriptCached(cache, file, fs);
+		const first = readTranscriptCached(cache, file, spy.fs);
+		const second = readTranscriptCached(cache, file, spy.fs);
 
-		assert.equal(reads, 1);
+		assert.equal(spy.reads, 1);
 		assert.equal(first.summary, second.summary);
 		assert.equal(first.ledger, second.ledger);
 		assert.equal(first.summary.finalText, "done");
@@ -94,48 +139,15 @@ test("two reads of an unchanged file read the content once", () => {
 test("an append causes one new parse and both monitor timers see the new entry", () => {
 	const dir = mkdtempSync(join(tmpdir(), "wt-tcache-"));
 	try {
-		const stateDir = join(dir, "state");
-		const sessionDir = join(dir, "session");
-		mkdirSync(stateDir, { recursive: true });
-		mkdirSync(sessionDir, { recursive: true });
+		const { rt, job, sessionDir, ticks } = makeMonitorSetup(dir);
 		const file = join(sessionDir, "session.jsonl");
-		writeFileSync(
-			file,
-			line({ type: "message", id: "u1", timestamp: 1000, message: { role: "user", content: [{ type: "text", text: "go" }] } }) +
-				line({
-					type: "message",
-					id: "a1",
-					timestamp: 2000,
-					message: { role: "assistant", content: [{ type: "toolCall", id: "c1", name: "read", arguments: {} }] },
-				}),
-			"utf8",
-		);
+		writeFileSync(file, userLine("u1", 1000, "go") + callLine("a1", 2000, "c1", "read"), "utf8");
 
 		const cache: TranscriptCache = new Map();
-		let reads = 0;
-		const fs = {
-			stat: (path: string) => statSync(path),
-			read: (path: string) => {
-				reads += 1;
-				return readFileSync(path, "utf8");
-			},
-		};
-		readTranscriptCached(cache, file, fs);
-		readTranscriptCached(cache, file, fs);
-		assert.equal(reads, 1);
-
-		const rt = createRuntime(async () => ({ code: 0, stdout: "[]", stderr: "" }));
-		rt.config.stateDir = stateDir;
-		const ticks: Array<() => void> = [];
-		rt.timers = {
-			setInterval(fn) {
-				ticks.push(fn);
-				return { unref() {} } as NodeJS.Timeout;
-			},
-		};
-		const job = makeJob(dir, sessionDir);
-		rt.jobs.set(job.id, job);
-		monitorJob(rt, job, () => {});
+		const spy = countingFs();
+		readTranscriptCached(cache, file, spy.fs);
+		readTranscriptCached(cache, file, spy.fs);
+		assert.equal(spy.reads, 1);
 
 		ticks[0]();
 		ticks[1]();
@@ -144,16 +156,11 @@ test("an append causes one new parse and both monitor timers see the new entry",
 		assert.equal(executionsOfRun(rt.openDb(), job.id)[0]?.state, "open");
 		assert.equal(rt.transcriptCache.has(file), true);
 
-		appendFileSync(
-			file,
-			line({ type: "message", id: "r1", timestamp: 3000, message: { role: "toolResult", toolCallId: "c1", content: [] } }) +
-				line({ type: "message", id: "a2", timestamp: 4000, message: { role: "assistant", content: [{ type: "text", text: "ok" }] } }),
-			"utf8",
-		);
+		appendFileSync(file, resultLine("r1", 3000, "c1") + textLine("a2", 4000, "ok"), "utf8");
 
-		readTranscriptCached(cache, file, fs);
-		readTranscriptCached(cache, file, fs);
-		assert.equal(reads, 2);
+		readTranscriptCached(cache, file, spy.fs);
+		readTranscriptCached(cache, file, spy.fs);
+		assert.equal(spy.reads, 2);
 
 		ticks[0]();
 		ticks[1]();
@@ -173,42 +180,25 @@ test("a rewrite with the same size and a new mtimeMs causes a new parse", () => 
 	const dir = mkdtempSync(join(tmpdir(), "wt-tcache-"));
 	try {
 		const file = join(dir, "session.jsonl");
-		const firstContent = line({
-			type: "message",
-			id: "a1",
-			timestamp: 1000,
-			message: { role: "assistant", content: [{ type: "text", text: "alpha" }] },
-		});
-		const secondContent = line({
-			type: "message",
-			id: "a1",
-			timestamp: 1000,
-			message: { role: "assistant", content: [{ type: "text", text: "bravo" }] },
-		});
+		const firstContent = textLine("a1", 1000, "alpha");
+		const secondContent = textLine("a1", 1000, "bravo");
 		assert.equal(Buffer.byteLength(firstContent), Buffer.byteLength(secondContent));
 
 		writeFileSync(file, firstContent, "utf8");
 		const cache: TranscriptCache = new Map();
-		let reads = 0;
-		const fs = {
-			stat: (path: string) => statSync(path),
-			read: (path: string) => {
-				reads += 1;
-				return readFileSync(path, "utf8");
-			},
-		};
+		const spy = countingFs();
 
-		const first = readTranscriptCached(cache, file, fs);
+		const first = readTranscriptCached(cache, file, spy.fs);
 		assert.equal(first.summary.finalText, "alpha");
-		assert.equal(reads, 1);
+		assert.equal(spy.reads, 1);
 
 		const oldTime = statSync(file).mtimeMs;
 		writeFileSync(file, secondContent, "utf8");
 		const nextTime = new Date(oldTime + 5000);
 		utimesSync(file, nextTime, nextTime);
 
-		const second = readTranscriptCached(cache, file, fs);
-		assert.equal(reads, 2);
+		const second = readTranscriptCached(cache, file, spy.fs);
+		assert.equal(spy.reads, 2);
 		assert.equal(second.summary.finalText, "bravo");
 	} finally {
 		rmSync(dir, { recursive: true, force: true });
@@ -221,31 +211,10 @@ test("summary and ledger equal summarizeSession and readCallLedger with cut and 
 		const file = join(dir, "session.jsonl");
 		const content = [
 			line({ type: "session", id: "sess-42", timestamp: 1000 }),
-			line({ type: "message", id: "u1", timestamp: 1100, message: { role: "user", content: [{ type: "text", text: "edit file" }] } }),
+			userLine("u1", 1100, "edit file"),
 			"{not valid json\n",
-			line({
-				type: "message",
-				id: "a1",
-				timestamp: 1200,
-				message: {
-					role: "assistant",
-					content: [
-						{ type: "text", text: "editing" },
-						{ type: "toolCall", id: "c1", name: "edit", arguments: { command: "apply" } },
-					],
-				},
-			}),
-			line({
-				type: "message",
-				id: "r1",
-				timestamp: 1300,
-				message: {
-					role: "toolResult",
-					toolCallId: "c1",
-					toolName: "edit",
-					details: { async: { jobId: "bg_1" } },
-				},
-			}),
+			callLine("a1", 1200, "c1", "edit", { command: "apply" }),
+			resultLine("r1", 1300, "c1", { toolName: "edit", details: { async: { jobId: "bg_1" } } }),
 			line({
 				type: "custom_message",
 				id: "bg1",
@@ -253,14 +222,12 @@ test("summary and ledger equal summarizeSession and readCallLedger with cut and 
 				customType: "async-result",
 				details: { jobId: "bg_1", status: "completed" },
 			}),
-			line({ type: "message", id: "a2", timestamp: 1500, message: { role: "assistant", content: [{ type: "text", text: "finished" }] } }),
+			textLine("a2", 1500, "finished"),
 			'{"type":"message","id":"cut","message":{"role":"assistant"',
 		].join("");
 		writeFileSync(file, content, "utf8");
 
-		const cache: TranscriptCache = new Map();
-		const cached = readTranscriptCached(cache, file);
-
+		const cached = readTranscriptCached(new Map(), file);
 		assert.deepEqual(cached.summary, summarizeSession(file));
 		assert.deepEqual(cached.ledger, readCallLedger(file));
 	} finally {
@@ -279,12 +246,7 @@ test("missing file gives empty values and a later file with that name is read", 
 		assert.deepEqual(missing.ledger, readCallLedger(file));
 		assert.equal(cache.has(file), false);
 
-		writeFileSync(
-			file,
-			line({ type: "message", id: "u1", timestamp: 1000, message: { role: "user", content: [{ type: "text", text: "hi" }] } }) +
-				line({ type: "message", id: "a1", timestamp: 2000, message: { role: "assistant", content: [{ type: "text", text: "hello" }] } }),
-			"utf8",
-		);
+		writeFileSync(file, userLine("u1", 1000, "hi") + textLine("a1", 2000, "hello"), "utf8");
 
 		const present = readTranscriptCached(cache, file);
 		assert.equal(present.summary.finalText, "hello");
@@ -299,11 +261,7 @@ test("stat is read before content so growth during read triggers a new parse on 
 	const dir = mkdtempSync(join(tmpdir(), "wt-tcache-"));
 	try {
 		const file = join(dir, "growing.jsonl");
-		writeFileSync(
-			file,
-			line({ type: "message", id: "u1", timestamp: 1000, message: { role: "user", content: [{ type: "text", text: "start" }] } }),
-			"utf8",
-		);
+		writeFileSync(file, userLine("u1", 1000, "start"), "utf8");
 		const cache: TranscriptCache = new Map();
 		const events: string[] = [];
 		let reads = 0;
@@ -316,13 +274,7 @@ test("stat is read before content so growth during read triggers a new parse on 
 				events.push("read");
 				reads += 1;
 				const content = readFileSync(path, "utf8");
-				if (reads === 1) {
-					appendFileSync(
-						path,
-						line({ type: "message", id: "a1", timestamp: 2000, message: { role: "assistant", content: [{ type: "text", text: "grew" }] } }),
-						"utf8",
-					);
-				}
+				if (reads === 1) appendFileSync(path, textLine("a1", 2000, "grew"), "utf8");
 				return content;
 			},
 		};
@@ -342,29 +294,9 @@ test("stat is read before content so growth during read triggers a new parse on 
 test("the end of a run removes its transcript cache entry", async () => {
 	const dir = mkdtempSync(join(tmpdir(), "wt-tcache-"));
 	try {
-		const stateDir = join(dir, "state");
-		const sessionDir = join(dir, "session");
-		mkdirSync(stateDir, { recursive: true });
-		mkdirSync(sessionDir, { recursive: true });
+		const { rt, job, sessionDir, ticks } = makeMonitorSetup(dir);
 		const file = join(sessionDir, "session.jsonl");
-		writeFileSync(
-			file,
-			line({ type: "message", id: "u1", timestamp: 1000, message: { role: "user", content: [{ type: "text", text: "go" }] } }),
-			"utf8",
-		);
-
-		const rt = createRuntime(async () => ({ code: 0, stdout: "[]", stderr: "" }));
-		rt.config.stateDir = stateDir;
-		const ticks: Array<() => void> = [];
-		rt.timers = {
-			setInterval(fn) {
-				ticks.push(fn);
-				return { unref() {} } as NodeJS.Timeout;
-			},
-		};
-		const job = makeJob(dir, sessionDir);
-		rt.jobs.set(job.id, job);
-		monitorJob(rt, job, () => {});
+		writeFileSync(file, userLine("u1", 1000, "go"), "utf8");
 
 		ticks[0]();
 		ticks[1]();
