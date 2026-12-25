@@ -528,9 +528,10 @@ The state of a native worker whose session did not start because an unanswerable
 _Avoid_: Dialog, permission request, idle worker
 
 **Rate limit**:
-The state of a Claude worker that reached the usage limit of its account. The
-worker stops its work, and the run stays running. The event `rate_limited`
-tells the owner. The owner decides to cancel the worker or to wait.
+The state of a Claude or Antigravity CLI worker that reached the usage limit of
+its account. The worker stops its work, and the run stays running. The event
+`rate_limited` tells the owner. The owner decides to cancel the worker or to
+wait.
 _Avoid_: Execution loss, startup block, failed worker
 
 **Stall**:

@@ -24,6 +24,7 @@ omp-wezterm-worker/
 │   │   ├── agy-permission-watch.ts the watch of the permission box of an Antigravity CLI worker
 │   │   ├── permission-answer.ts pure decisions for answering a permission box
 │   │   ├── agy-usage.ts         the usage of an Antigravity CLI worker
+│   │   ├── agy-rate-limit.ts    the rate limit decision and resolution of an Antigravity CLI worker
 │   │   ├── agy-monitor.ts       watching an Antigravity CLI worker
 │   │   ├── agy-conversation.ts  the conversation id of an Antigravity CLI run
 │   │   ├── agy-delivery.ts      the delivery proof of an Antigravity CLI worker
@@ -331,6 +332,7 @@ omp-wezterm-worker/
 │   ├── startup-auto-answer.test.ts automatic startup dialog answering on launch, resume and monitor
 │   ├── claude-api-error.test.ts the API error in the transcript of a Claude session
 │   ├── claude-rate-limit.test.ts the rate limit event of a native worker
+│   ├── agy-rate-limit.test.ts   the rate limit hook, decision and monitor rules of an Antigravity CLI worker
 │   ├── claude-rate-limit-text.test.ts the text of the rate limit event
 │   ├── claude-mod-rate-limit.test.ts the path of the transcript in the Claude Code mod
 │   ├── wait-result.test.ts      the settlement of a background job that a wait result names

@@ -63,6 +63,11 @@ function evidenceId(turnId: string | null): string {
 	return `rate-limit-${turnId ?? "unknown"}`;
 }
 
+/** The event id of the rate limit of one turn or cycle. */
+export function rateLimitEventId(runId: string, turnId: string | null): string {
+	return `ev-${runId}-${evidenceId(turnId)}-${RATE_LIMIT_CONDITION}`;
+}
+
 /**
  * Raise the event of a rate limit.
  *
@@ -80,7 +85,7 @@ export function recordRateLimit(
 	raiseEvent(
 		rt,
 		{
-			id: `ev-${runId}-${evidence}-${RATE_LIMIT_CONDITION}`,
+			id: rateLimitEventId(runId, turnId),
 			key: eventKey(runId, evidence, RATE_LIMIT_CONDITION),
 			runId,
 			kind: RATE_LIMIT_CONDITION,

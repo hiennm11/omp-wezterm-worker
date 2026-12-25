@@ -34,6 +34,8 @@ export interface AgyCycle {
 	input: string;
 	/** True when the cycle opened with a note of the main session. */
 	note: boolean;
+	/** The error text of the Stop hook that closed the cycle, or null. */
+	stopError?: string | null;
 }
 
 /**
@@ -64,5 +66,6 @@ export function readAgyCycle(sessionDir: string): AgyCycle | null {
 		closedAt: typeof value.closedAt === "number" ? value.closedAt : null,
 		input: typeof value.input === "string" ? value.input : "",
 		note: value.note === true,
+		stopError: typeof value.stopError === "string" && value.stopError.length > 0 ? value.stopError : null,
 	};
 }

@@ -94,3 +94,42 @@ row held the field `error` with the value `rate_limit`, as the design needs.
 The text of the row of the mock says "not your usage limit". The row of a
 real account limit says "You've hit your 5-hour limit". The kind `rate_limit`
 is the same in both rows, and the owner reads only the kind.
+
+## Amendment: Antigravity CLI workers (2026-12-25)
+
+Issue 352 extends `rate_limited` to Antigravity CLI workers.
+
+### Source of the error and the race
+
+When an Antigravity CLI worker hits its quota, the program sends a `Stop` hook
+with `fullyIdle` true and an error text in the field `error`. That text
+contains `RESOURCE_EXHAUSTED` and a duration after `Resets in`.
+
+The hook script `hook.cjs` writes `closedAt` to `.wezterm-worker-cycle.json`
+before it posts the hook observation to the bridge. The monitor reads the
+cycle file on its poll tick. If the monitor reads the closed cycle before the
+observation arrives, it sees a closed cycle without a report and sends a
+reminder at once. The observation is therefore not a safe source for this
+decision.
+
+To prevent this race, `hook.cjs` writes the field `stopError` and `closedAt`
+to `.wezterm-worker-cycle.json` in the same write. When `error` is empty or
+absent, `hook.cjs` writes no `stopError` field.
+
+### Reset time and resolution
+
+The pure decision function in `extensions/lib/agy-rate-limit.ts` treats a
+closed cycle as a rate limit only when `stopError` contains
+`RESOURCE_EXHAUSTED`. It reads the first `Resets in` duration with optional
+hours, minutes and seconds, requiring at least one unit. It sets `resetsAt` to
+`closedAt` plus that duration, never using the current clock, so a restart
+computes the same value. When no duration appears, `resetsAt` is null and the
+decision still exists. The status is 429 and `rateLimitType` is null.
+
+When the cycle has no bound report, the monitor raises `rate_limited` with the
+cycle id as the evidence, sends no reminder and no `missing_report`, and keeps
+the run `running` with its deadline unchanged. A bound report in the same
+cycle wins. A `Stop` error without `RESOURCE_EXHAUSTED` keeps the reminder
+behavior. When a new cycle id opens, the monitor resolves each open
+`rate_limited` event of older cycles from the database, so resolution works
+after a restart.

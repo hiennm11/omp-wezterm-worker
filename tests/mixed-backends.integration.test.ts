@@ -31,21 +31,17 @@ import {
 	waitFor,
 } from "./harness.ts";
 import {
+	agyRowsText,
 	agyTaskFor,
 	changedPaths,
 	FINAL_STATUSES,
 	FINISH_WAIT_MS,
+	hasProgram,
 	makeRepo,
 	type Row,
 	readRow,
 	taskFor,
 } from "./mixed-backends-helpers.ts";
-
-/** The programs the test needs. */
-function hasProgram(name: string): boolean {
-	const probe = spawnSync(name, ["--version"], { windowsHide: true, encoding: "utf8" });
-	return probe.status === 0 || probe.status === 1;
-}
 
 const CAN_RUN =
 	hasProgram("omp") && hasProgram("claude") && hasProgram("herdr") && process.env.HERDR_ENV === "1";
@@ -295,7 +291,7 @@ test("an OMP worker and an Antigravity worker run in one session and are handled
 			FINISH_WAIT_MS,
 			1000,
 		);
-		const rows = `omp=${JSON.stringify(ompRow)} agy=${JSON.stringify(agyRow)}`;
+		const rows = agyRowsText(ompRow, agyRow, stateDir, agyId);
 		assert.ok(finished, `The workers did not both finish: ${rows}`);
 		assert.deepEqual(ompRow, { status: "completed", backend: "OMP" }, rows);
 		assert.deepEqual(agyRow, { status: "completed", backend: "Antigravity CLI" }, rows);
