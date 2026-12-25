@@ -59,12 +59,14 @@ These rules add to the global rules in `~/.agents/AGENTS.md`. The tests in
 - Run the pinned biome on the branch of a worker yourself: `D:/repos/omp-wezterm-worker/node_modules/.bin/biome check .`. A worktree without `node_modules` takes a different biome from `npx`, and that binary reported a clean lint on a branch that failed the repository lint. Run `npm run lint` again on the main checkout after the merge. A worker report of a clean lint is not evidence. Format every new test file.
 - Run the unit list yourself as well. Three worker reports named 23 to 26 failing tests that do not occur when the orchestrator runs the same list on the same commit. A worker count of failures is not evidence either.
 - A worker commits on its own branch. It does not push and does not open a pull request.
+- Tell the worker to write no closing keyword in a commit message, such as `Fixes #N`. The merge closes that issue, and it once closed an open bug. A plain `(#N)` is safe. Only the body of the pull request closes an issue. Read the commit messages of the branch before you push it.
 - Change `GLOSSARY.md`, the ADR and `README.md` in the same change as the code.
 - Run one `npm run check` at a time on the machine. A check starts real workers and real panes, and two checks load the machine twice. The orchestrator runs the full check. A worker runs the lint, the type check, `npm run ste100` and the test files of its own change.
 
 ### Which worker to spawn
 
-- Give a code change to a worker with `backend: "agy"`. Do not mix backends for code changes.
+- Give a code change to a worker with `backend: "agy"`. Do not mix backends for code changes, except when the quota of `agy` runs out.
+- When the quota of `agy` runs out, use a worker with `backend: "omp"`, `model: "omniroute/cc/claude-sonnet-5-6"` and `isolated: true`. Cancel the `agy` worker first and commit its useful files on its branch. Start the new worker from that branch.
 - Spawn every `agy` worker with `bypassPermissions: true` and `isolated: true`. The flag needs a worktree of its own.
 - The bypass removes the permission box, so the task text holds the limits. Write that the worker must not write outside its current directory.
 - Write also that the worker must not read a `.env` file, a key or a token. Allow the network only for `npm ci`.
