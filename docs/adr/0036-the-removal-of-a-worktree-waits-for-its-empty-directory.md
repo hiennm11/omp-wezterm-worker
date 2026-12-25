@@ -50,3 +50,31 @@ seconds. In that case the reply names the path, and the owner removes it.
 The tests prove the wait with a real process that holds a directory. They do
 not prove the fix against the OMP daemon. The test
 `worktree.integration.test.ts` does.
+
+## Amendment: finding the repository when the start folder is gone
+
+Issue 355 recorded a failure in cleanup and prune when a worker started from
+the worktree of another worker.
+
+### Cause
+
+A spawn keeps its start folder in `worktreeOrigin`. That folder can be the
+worktree of an earlier worker. When cleanup removes the earlier worktree, the
+start folder is missing or empty. `releaseWorktree` and `pruneWorker` ran
+their git commands in `worktreeOrigin ?? cwd`, so those commands failed.
+
+### Choice
+
+`repositoryOf(rt, job)` in `extensions/lib/worktree.ts` finds the git
+repository from the live worktree. When `job.worktreePath` exists on disk, the
+function runs `git rev-parse --path-format=absolute --git-common-dir` in that
+folder. When the command exits with 0 and prints a path, `repositoryOf`
+returns that path without outer spaces. `releaseWorktree` uses it for
+`removeWorktree`. `pruneWorker` reads `repo` once before the removal, so the
+removal of the branch uses the same folder. The value of `worktreeOrigin` does
+not change.
+
+### Fallback
+
+When `job.worktreePath` is missing from disk, or when the git command fails or
+prints no output, `repositoryOf` returns `job.worktreeOrigin ?? job.cwd`.

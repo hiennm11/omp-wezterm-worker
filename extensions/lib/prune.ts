@@ -14,7 +14,7 @@ import { cleanupJob, worktreeKeptByPane } from "./cleanup-action.ts";
 import type { Job } from "./job.ts";
 import { describeFailure } from "./process.ts";
 import type { WorkerRuntime } from "./runtime.ts";
-import { inspectWorktree } from "./worktree.ts";
+import { inspectWorktree, repositoryOf } from "./worktree.ts";
 
 /** The number of milliseconds of one day. */
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -260,7 +260,7 @@ export async function pruneWorker(rt: WorkerRuntime, job: Job, options: PruneOpt
 	const decision = pruneDecision(job, options.now, options.olderThanDays);
 	if (!decision.eligible) return kept(job.id, decision.reason ?? "it is not a candidate", decision.skip);
 
-	const repo = job.worktreeOrigin ?? job.cwd;
+	const repo = await repositoryOf(rt, job);
 	const branch = job.worktreeBranch;
 	if (branch === null) return kept(job.id, "it has no branch");
 	if (job.worktreePath === null) return kept(job.id, "it has no worktree", "no-worktree");
