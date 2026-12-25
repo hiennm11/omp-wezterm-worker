@@ -33,9 +33,10 @@ separate condition.
 **The extension reminds the worker first.** A cycle that ends without a
 report gets one reminder in the pane of that worker. The text says that the
 turn ended without a report, and it names the tool `wezterm_worker_report`.
-The reminder goes only to the pane of that worker. One cycle gets one
-reminder, and a restart sends nothing, because the reminder belongs to the
-cycle in the record of the run.
+The reminder goes only to the pane of that worker. One instruction of the owner
+gets one reminder, and a restart sends nothing, because the extension
+recognizes its own reminder text and keeps the reminder in the record of the
+run.
 
 The worker then has 120 000 milliseconds to report. When no report arrives in
 that period, the extension raises the event `missing_report` and wakes the

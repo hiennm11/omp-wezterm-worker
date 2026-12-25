@@ -29,28 +29,44 @@ export const MISSING_REPORT_GRACE_MS = 120_000;
  * The action that a cycle without a report needs.
  *
  * A cycle that still settles waits. A cycle that the Antigravity CLI ended
- * for good does not settle, but an open call blocks it. A settled cycle that holds no reminder
- * gets one reminder. A cycle that holds a reminder waits for the grace. A
- * cycle whose grace passed wakes the owner.
+ * for good does not settle, but an open call blocks it. A settled cycle that
+ * holds no reminder gets one reminder. A cycle that holds a reminder waits for
+ * the grace. A cycle whose grace passed wakes the owner.
  *
- * The reminder belongs to the cycle that received it. A new cycle gets its
- * own reminder.
+ * One instruction of the owner gets one reminder. A cycle that the reminder of
+ * this run opened never gets another reminder; it waits for the grace of the
+ * first reminder and then wakes the owner.
  */
 export function missingReportAction(
 	state: CycleState,
 	reminder: MissingReportReminder | null,
 	now: number,
 ): MissingReportAction {
-	if (!state.closed) return "wait";
-	if (state.fullyIdle) {
-		// The first turn of a worker of the Antigravity CLI cannot call the
-		// report tool. Only a new turn can bring the report, and the reminder
-		// starts that turn, so the settle time only delays it.
-		if (state.open) return "wait";
-	} else if (now - state.closedSince < CYCLE_SETTLE_MS) return "wait";
+	if (!state.closed || state.open) return "wait";
+	if (!state.fullyIdle && now - state.closedSince < CYCLE_SETTLE_MS) return "wait";
+	if (state.openedByReminder) {
+		if (!reminder) return "wake";
+		return now - reminder.sentAt >= MISSING_REPORT_GRACE_MS ? "wake" : "wait";
+	}
 	if (!reminder || reminder.evidenceId !== state.evidenceId) return "nudge";
 	if (now - reminder.sentAt >= MISSING_REPORT_GRACE_MS) return "wake";
 	return "wait";
+}
+
+function reminderFirstLine(jobId: string): string {
+	return `Worker ${jobId}: your last turn ended without a report.`;
+}
+
+/**
+ * True when the given input text is the report reminder of this run.
+ *
+ * The comparison checks the first line, which names the worker id, so a
+ * reminder meant for another worker does not match this run.
+ */
+export function isReminderMessage(jobId: string, text: string | null | undefined): boolean {
+	if (!text) return false;
+	const firstLine = text.trimStart().split(/\r?\n/, 1)[0]?.trim() ?? "";
+	return firstLine === reminderFirstLine(jobId);
 }
 
 /**
@@ -64,7 +80,7 @@ export function missingReportAction(
  */
 export function reminderText(jobId: string): string {
 	return [
-		`Worker ${jobId}: your last turn ended without a report.`,
+		reminderFirstLine(jobId),
 		"Call the tool whose name ends with `wezterm_worker_report`. Give the state of your task and the result.",
 		"The report call is the last action of a cycle. Your answer text proves nothing.",
 	].join("\n");

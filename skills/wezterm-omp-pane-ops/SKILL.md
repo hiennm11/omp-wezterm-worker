@@ -429,8 +429,8 @@ The extension reminds the worker before it wakes the agent (ADR 0028). A cycle
 that ends without a report gets one reminder in the pane of that worker. The
 reminder names the tool `wezterm_worker_report`. The worker then has 120
 seconds to report. The event `missing_report` comes only when that time
-passes without a report. One cycle gets one reminder, and a restart sends
-nothing. A report inside the cycle resolves the event.
+passes without a report. One instruction of the owner gets one reminder, and a
+restart sends nothing. A report inside the cycle resolves the event.
 
 The cycle kind `thinking` means that the last entry is a tool result, or that
 the last assistant message did not end its turn with text. A thinking model can

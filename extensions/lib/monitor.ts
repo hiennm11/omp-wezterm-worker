@@ -33,7 +33,7 @@ import { readOwnership } from "./ownership.ts";
 import { paneState } from "./pane.ts";
 import { reportsOfCycle } from "./report-binding.ts";
 import { decideFromReports } from "./report-decision.ts";
-import { settleMissingReport } from "./report-reminder.ts";
+import { isReminderMessage, settleMissingReport } from "./report-reminder.ts";
 import { readReports } from "./report-store.ts";
 import type { WorkerRuntime } from "./runtime.ts";
 import { checkStartupBlock } from "./startup-block.ts";
@@ -217,7 +217,12 @@ export function monitorJob(rt: WorkerRuntime, job: Job, notify: (job: Job) => vo
 
 		syncExecutions(db, job.id, ledger, job.baselineTurns, now);
 
-		const cycle = readCycleState(ledger, cycleStates.get(job.id) ?? null, now);
+		const cycle = readCycleState(
+			ledger,
+			cycleStates.get(job.id) ?? null,
+			now,
+			isReminderMessage(job.id, ledger.lastUserText),
+		);
 		cycleStates.set(job.id, cycle);
 		const condition = cycleInterventionCondition(
 			cycle,

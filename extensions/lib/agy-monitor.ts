@@ -32,7 +32,7 @@ import { monitorVerdict } from "./monitor-authority.ts";
 import { createPaneWatch } from "./monitor-pane.ts";
 import { taskKey } from "./owner.ts";
 import { readOwnership } from "./ownership.ts";
-import { settleMissingReport } from "./report-reminder.ts";
+import { isReminderMessage, settleMissingReport } from "./report-reminder.ts";
 import { readReports } from "./report-store.ts";
 import type { WorkerRuntime } from "./runtime.ts";
 
@@ -40,18 +40,25 @@ import type { WorkerRuntime } from "./runtime.ts";
  * The state of the cycle of a run of this backend.
  *
  * The cycle of the program ends at a `Stop` hook with the field `fullyIdle`
- * and the value true. The state of the cycle names the evidence id of the
- * cycle, so the reminder of ADR 0028 belongs to one cycle.
+ * and the value true. The state marks whether the reminder of this run opened
+ * the cycle, so one instruction of the owner gets one reminder as ADR 0028 says.
  */
-export function agyCycleState(cycle: AgyCycle | null, state: AgyRunState | null, now: number): CycleState {
+export function agyCycleState(
+	cycle: AgyCycle | null,
+	state: AgyRunState | null,
+	now: number,
+	jobId?: string,
+): CycleState {
 	const evidenceId = cycle?.cycleId ?? "agy-no-cycle";
 	const closed = cycle !== null && cycle.closedAt !== null;
 	const lastEntryAt = state ? state.lastActivityAt : (cycle?.startedAt ?? now);
+	const runId = jobId ?? state?.runId;
 	return {
 		evidenceId,
 		terminalTurn: closed ? 1 : 0,
 		closed,
 		fullyIdle: closed,
+		openedByReminder: runId !== undefined && cycle !== null ? isReminderMessage(runId, cycle.input) : false,
 		thinking: false,
 		open: (state?.openCalls.size ?? 0) > 0,
 		closedSince: cycle?.closedAt ?? now,
@@ -167,7 +174,7 @@ export function monitorAgyJob(rt: WorkerRuntime, job: Job, notify: (job: Job) =>
 		const reports = readReports(job.sessionDir, job.id);
 		const bound = agyBoundReport(reports, cycle?.cycleId ?? null);
 
-		const cycleState = agyCycleState(cycle, state, now);
+		const cycleState = agyCycleState(cycle, state, now, job.id);
 		const condition = cycleInterventionCondition(
 			cycleState,
 			bound !== null,
