@@ -531,7 +531,7 @@ A worker cycle that holds an open tool call for 600 seconds without progress. It
 _Avoid_: Missing report, hung call, timeout
 
 **Report reminder**:
-The instruction that the extension sends into the pane of a worker whose cycle ended without a report. One cycle gets one reminder. The reminder goes to the pane of that worker only. The owner wakes when the worker does not report within the grace of the reminder.
+The instruction that the extension sends into the pane of a worker whose cycle ended without a report. One instruction of the owner gets one reminder. The reminder goes to the pane of that worker only. The owner wakes when the worker does not report within the grace of the reminder.
 _Avoid_: Steer, wake, notification
 
 **Native cycle**:

@@ -54,20 +54,21 @@ function writeAgyCycle(sessionDir: string, cycle: AgyCycle): void {
 	writeFileSync(join(sessionDir, AGY_CYCLE_FILE), JSON.stringify(cycle), "utf8");
 }
 
-async function withOmp(
-	initial: unknown[],
-	fn: (ctx: {
-		sessionDir: string;
-		entries: unknown[];
-		write: () => void;
-		job: ReturnType<typeof runningJob>;
-		rt: ReturnType<typeof fakeRuntime>["rt"];
-		tick: () => Promise<void>;
-		advance: (ms: number) => void;
-		prompts: string[];
-		wakes: string[];
-	}) => Promise<void>,
-) {
+type OmpCtx = {
+	sessionDir: string;
+	entries: unknown[];
+	write: () => void;
+	job: ReturnType<typeof runningJob>;
+	rt: ReturnType<typeof fakeRuntime>["rt"];
+	tick: () => Promise<void>;
+	advance: (ms: number) => void;
+	prompts: string[];
+	wakes: string[];
+};
+
+type AgyCtx = Omit<OmpCtx, "entries" | "write">;
+
+async function withOmp(initial: unknown[], fn: (ctx: OmpCtx) => Promise<void>) {
 	const stateDir = freshStateDir();
 	const sessionDir = join(stateDir, "sessions", "wz-1");
 	const clock = fakeClock();
@@ -100,18 +101,7 @@ async function withOmp(
 	}
 }
 
-async function withAgy(
-	initial: AgyCycle,
-	fn: (ctx: {
-		sessionDir: string;
-		job: ReturnType<typeof runningJob>;
-		rt: ReturnType<typeof fakeRuntime>["rt"];
-		tick: () => Promise<void>;
-		advance: (ms: number) => void;
-		prompts: string[];
-		wakes: string[];
-	}) => Promise<void>,
-) {
+async function withAgy(initial: AgyCycle, fn: (ctx: AgyCtx) => Promise<void>) {
 	const stateDir = freshStateDir();
 	const sessionDir = join(stateDir, "sessions", "wz-1");
 	mkdirSync(sessionDir, { recursive: true });
@@ -319,6 +309,18 @@ test("agy prose reply to reminder gets one reminder in 10 minutes and wakes once
 		}
 		assert.equal(prompts.length, 1, "one reminder in 10 minutes");
 		assert.equal(wakes.length, 1, "one wake in 10 minutes");
+	});
+});
+
+test("omp reminder cycle without stored reminder wakes owner after settle time", async () => {
+	const initial = [userMsg("e0", reminderText("wz-1"), START), answerMsg("e1", "Prose.", START + 1_000)];
+	await withOmp(initial, async ({ tick, advance, prompts, wakes }) => {
+		await tick();
+		assert.equal(wakes.length, 0, "waits while cycle settles");
+		advance(CYCLE_SETTLE_MS);
+		await tick();
+		assert.equal(prompts.length, 0, "never sends a reminder for a reminder cycle");
+		assert.equal(wakes.length, 1, "wakes owner after settle time");
 	});
 });
 

@@ -50,6 +50,8 @@ export interface CallLedger {
 	userMessages: number;
 	/** The id of the last user message entry, when the transcript holds one. */
 	lastUserEntryId: string | null;
+	/** The text of the last user message entry, when the transcript holds one. */
+	lastUserText: string | null;
 	/**
 	 * The time of the last user message entry, in epoch milliseconds.
 	 *
@@ -86,12 +88,13 @@ interface Entry {
 	};
 }
 
-/** A content block of an assistant message. */
+/** A content block of a transcript message. */
 interface Block {
 	type?: string;
 	id?: string;
 	name?: string;
 	arguments?: unknown;
+	text?: string;
 }
 
 /**
@@ -107,6 +110,7 @@ export function readCallLedger(file: string): CallLedger {
 		turns: 0,
 		userMessages: 0,
 		lastUserEntryId: null,
+		lastUserText: null,
 		lastUserEntryAt: null,
 		sessionId: null,
 		lastAssistantEndedTurn: false,
@@ -147,6 +151,7 @@ export function readCallLedger(file: string): CallLedger {
 		if (message.role === "user") {
 			ledger.userMessages += 1;
 			ledger.lastUserEntryId = entry.id ?? null;
+			ledger.lastUserText = userTextOf(message.content);
 			ledger.lastUserEntryAt = entryAt;
 			continue;
 		}
@@ -197,6 +202,23 @@ export function readCallLedger(file: string): CallLedger {
 		}
 	}
 	return ledger;
+}
+
+/**
+ * The text of a user message, or null when the content holds no text.
+ *
+ * A transcript stores user content as a string or as a list of content blocks.
+ */
+function userTextOf(content: unknown): string | null {
+	if (typeof content === "string") return content;
+	if (!Array.isArray(content)) return null;
+	const parts: string[] = [];
+	for (const block of content as Block[]) {
+		if (block && block.type === "text" && typeof block.text === "string") {
+			parts.push(block.text);
+		}
+	}
+	return parts.length > 0 ? parts.join("\n") : null;
 }
 
 /**

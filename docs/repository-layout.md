@@ -324,6 +324,7 @@ omp-wezterm-worker/
 │   ├── background-job-settlement.test.ts the settlement of a background job in every shape
 │   ├── report-poll.test.ts      the report poll and the outstanding executions
 │   ├── report-reminder.test.ts  the reminder for a cycle without a report
+│   ├── reminder-cycle.test.ts   one reminder per owner instruction across reminder cycles
 │   ├── report-reminder-helpers.ts the helpers of the tests of the reminder
 │   ├── needs-input-event.test.ts the needs_input event and its payload
 │   ├── idle-after-working.test.ts the idle_after_working event after a closed cycle settles

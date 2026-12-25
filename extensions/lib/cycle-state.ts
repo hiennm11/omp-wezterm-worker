@@ -30,6 +30,8 @@ export interface CycleState {
 	 * Only the Antigravity CLI sets it.
 	 */
 	fullyIdle?: boolean;
+	/** True when the reminder of this run opened the cycle. */
+	openedByReminder?: boolean;
 	/** The time when the closed state was first seen. */
 	closedSince: number;
 	/** The last transcript entry id used by the thinking clock. */
@@ -44,7 +46,12 @@ export interface CycleState {
  * The state keeps the time when the cycle closed. A report that arrives
  * later resolves the event of that cycle.
  */
-export function readCycleState(ledger: CallLedger, previous: CycleState | null, now: number): CycleState {
+export function readCycleState(
+	ledger: CallLedger,
+	previous: CycleState | null,
+	now: number,
+	openedByReminder = false,
+): CycleState {
 	const end = cycleEnd(ledger);
 	const evidenceId = cycleEvidenceId(ledger);
 	const closed = end.kind === "terminal";
@@ -59,15 +66,24 @@ export function readCycleState(ledger: CallLedger, previous: CycleState | null, 
 			closed,
 			thinking,
 			open,
+			openedByReminder,
 			closedSince: closed ? now : 0,
 			lastEntryId: ledger.lastEntryId,
 			lastEntryAt,
 		};
 	}
 	if (previous.lastEntryId !== ledger.lastEntryId) {
-		return { ...previous, closed, thinking, open, lastEntryId: ledger.lastEntryId, lastEntryAt };
+		return {
+			...previous,
+			closed,
+			thinking,
+			open,
+			openedByReminder,
+			lastEntryId: ledger.lastEntryId,
+			lastEntryAt,
+		};
 	}
-	return { ...previous, closed, thinking, open, closedSince: previous.closedSince };
+	return { ...previous, closed, thinking, open, openedByReminder, closedSince: previous.closedSince };
 }
 
 export const CYCLE_THINKING_STALL_MS = 600_000;

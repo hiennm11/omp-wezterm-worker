@@ -26,10 +26,20 @@ the turn ended without a report. It names the tool `wezterm_worker_report`
 with the state and the result. The reminder goes through the runtime seam, so
 it reaches only the pane of that worker.
 
-The reminder belongs to the cycle that received it. The job holds the
-evidence id of the cycle and the time of the reminder. A second tick of the
-same cycle sends nothing. A restart loads the job from the database, so a
-restart sends nothing either.
+One instruction of the owner gets one reminder. The job holds the evidence id
+of the cycle and the time of the reminder. A second tick of the same cycle
+sends nothing. A restart loads the job from the database, so a restart sends
+nothing either.
+
+The reminder enters the transcript or cycle file of the worker as a user
+message and opens a new cycle. The extension recognizes its own reminder from
+the first line of that input text, which names the worker id. It uses the text
+because the transcript and the cycle file store no separate sender metadata for
+a pane prompt. A cycle that the reminder of this run opened never gets another
+reminder. It waits for the grace of the first reminder from `sentAt` and then
+wakes the owner. A user message that names another worker id is not the
+reminder of this run. When the job holds no stored reminder, a cycle that the
+reminder opened wakes the owner after the settle rule.
 
 After the reminder, the worker has 120 000 milliseconds to report. When no
 report arrives in that period, the tick makes the event as it did before. The
@@ -65,8 +75,8 @@ sentence names the rule that the extension applies.
 
 The reminder reaches the worker through its pane. The pane of a worker that
 runs a native backend holds a native session, so the text of the reminder
-does not fit a native session. The rule of this ADR covers the report tick of
-an OMP worker. The native path keeps its own condition.
+does not fit a native session. The rule of this ADR covers OMP and the Antigravity CLI. The Claude Code path
+keeps its own condition.
 
 The reminder costs one instruction. The owner saves one turn. The wake of the
 owner happens 120 000 milliseconds later than before, because the worker can
