@@ -14,11 +14,7 @@ import {
 	reserveExecution,
 } from "../extensions/lib/groups.ts";
 import { freshRunState, type Job } from "../extensions/lib/job.ts";
-import {
-	isSafeSessionChild,
-	MS_PER_DAY,
-	runRetentionPlan,
-} from "../extensions/lib/retention.ts";
+import { isSafeSessionChild, MS_PER_DAY, runRetentionPlan } from "../extensions/lib/retention.ts";
 import { persistRuns } from "../extensions/lib/runs.ts";
 import { confirmStopIntent, recordStopIntent } from "../extensions/lib/stop-intent.ts";
 import { runRetention } from "../scripts/retention.ts";
@@ -108,7 +104,7 @@ test("dry run changes no file and no database row and prints total size", () => 
 
 test("keeps directory for each keep condition of step 7 and unknown directory of step 8", () => {
 	const stateDir = makeState("ret-keep-", (db, dir) => {
-		addRun(db, dir, "r-running", { status: "running", finishedAt: null });
+		addRun(db, dir, "r-running", { status: "running", finishedAt: OLD });
 		addRun(db, dir, "r-recent", { finishedAt: RECENT });
 		addRun(db, dir, "r-no-end", { status: "completed", finishedAt: null });
 
@@ -261,7 +257,17 @@ test("new pending event between list and removal keeps the directory", () => {
 			if (entry.name !== "race-1") return;
 			const db = openDatabase(databaseFile(stateDir));
 			try {
-				createEvent(db, "ev-late", "race-1|late|needs_input", "race-1", "needs_input", "needs_input", null, true, NOW);
+				createEvent(
+					db,
+					"ev-late",
+					"race-1|late|needs_input",
+					"race-1",
+					"needs_input",
+					"needs_input",
+					null,
+					true,
+					NOW,
+				);
 			} finally {
 				db.close();
 			}

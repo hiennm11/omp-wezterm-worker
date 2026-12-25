@@ -21,3 +21,5 @@ lost work.
 ADR 0031 changes this rule in one narrow case. The tool
 `wezterm_worker_prune` removes the branch of a worker whose every patch the
 target branch already holds.
+
+ADR 0065 keeps this rule: `npm run retention` removes only old session directories by hand and keeps every worktree, branch and database row.
