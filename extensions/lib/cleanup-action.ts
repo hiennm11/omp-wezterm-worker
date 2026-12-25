@@ -22,7 +22,7 @@ import { paneState } from "./pane.ts";
 import type { WorkerRuntime } from "./runtime.ts";
 import { stopIntentRefusal } from "./stop-reconcile.ts";
 import { claimVacantTask } from "./vacant-task.ts";
-import { inspectWorktree, removeWorktree } from "./worktree.ts";
+import { inspectWorktree, removeWorktree, repositoryOf } from "./worktree.ts";
 
 /** A refusal that stops the cleanup. */
 export interface CleanupRefusal {
@@ -125,7 +125,7 @@ async function releaseWorktree(rt: WorkerRuntime, job: Job, force: boolean): Pro
 		};
 	}
 
-	const removal = await removeWorktree(rt, job.worktreeOrigin ?? job.cwd, path);
+	const removal = await removeWorktree(rt, await repositoryOf(rt, job), path);
 	if (!removal.removed) {
 		return {
 			notes: [`worktree NOT removed (${removal.error ?? "unknown"}): ${path}`],

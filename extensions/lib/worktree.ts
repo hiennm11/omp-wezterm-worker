@@ -8,6 +8,7 @@
 import { existsSync, mkdirSync, readdirSync, rmdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 
+import type { Job } from "./job.ts";
 import { delay, describeFailure } from "./process.ts";
 import type { WorkerRuntime } from "./runtime.ts";
 
@@ -119,6 +120,27 @@ async function removeLeftoverDir(
 		}
 		await delay(WORKTREE_DIR_RETRY_MS);
 	}
+}
+
+/**
+ * The repository folder for git commands that operate on a worker's worktree.
+ *
+ * A worker can spawn from the worktree of another worker, and that origin
+ * folder may be gone or empty by cleanup time. Asking the live worktree for
+ * its common git directory resolves the main repository regardless.
+ */
+export async function repositoryOf(
+	rt: WorkerRuntime,
+	job: Pick<Job, "worktreePath" | "worktreeOrigin" | "cwd">,
+): Promise<string> {
+	if (job.worktreePath && existsSync(job.worktreePath)) {
+		const res = await rt.git(job.worktreePath, ["rev-parse", "--path-format=absolute", "--git-common-dir"]);
+		if (res.code === 0) {
+			const commonDir = res.stdout.trim();
+			if (commonDir.length > 0) return commonDir;
+		}
+	}
+	return job.worktreeOrigin ?? job.cwd;
 }
 
 /**

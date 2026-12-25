@@ -371,6 +371,7 @@ omp-wezterm-worker/
 │   ├── cleanup-group.test.ts    the cleanup of a resumed run
 │   ├── cleanup-native.test.ts   the cleanup of a native run
 │   ├── cleanup-transcript.test.ts the transcript of a cleanup
+│   ├── worktree-origin-gone.test.ts cleanup and prune when the start folder of a worktree is gone
 │   ├── prune.test.ts           the prune of the old workers
 │   ├── prune-report.test.ts    the report of the prune
 │   ├── prune-helpers.ts        the helpers of the tests of the prune
