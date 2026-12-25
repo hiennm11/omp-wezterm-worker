@@ -21,6 +21,7 @@ The watcher lost events in three ways:
    - `SILENT_CONDITIONS` holds only `result`.
    - `formatWake` names the count of lost calls for `execution_loss`.
    - `replayEvents` skips events that the owner already handled and events older than `delivery_replay_since`.
+   - Later, ADR 0062 limited `execution_loss` creation to unexpected stops of started runs. Expected stops (cancel, deadline, and pending stops finished on restart) and runs that never started create no `execution_loss` event.
 
 3. **A stall rule only lifts an event.**
    - `EventCondition` includes `dialog_stall`.

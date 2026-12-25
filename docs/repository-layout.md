@@ -105,6 +105,7 @@ omp-wezterm-worker/
 │   │   ├── startup-trust.ts     folder trust rules and startup dialog answering for native runs
 │   │   ├── dialog-stall.ts      dialog stall detection on Herdr for OMP and Claude Code
 │   │   ├── lifecycle.ts         finishing and cancelling a worker
+│   │   ├── reported-failure.ts  settling the result event of a failed launch
 │   │   ├── run-end.ts           the transactional end of a run with rollback on lock
 │   │   ├── write-retry.ts       retrying named database writes after a lock error
 │   │   ├── steer.ts             steering a running worker
@@ -414,6 +415,8 @@ omp-wezterm-worker/
 │   ├── startup-lock-defects.test.ts regression tests for switch overlap, switch-back release, shutdown isolation and second load
 │   ├── blocked-completion.test.ts the completion_blocked event across all three monitors
 │   ├── deadline-result.test.ts   preserving a reported result at the deadline across all three backends
+│   ├── reported-failure.test.ts  settling failed launches so recovery sends no second message
+│   ├── expected-stop-loss.test.ts expected stops and unstarted runs create no execution_loss event
 │   └── handoff.test.ts             the handoff note generator, read-only source and CLI script
 ├── docs/
 │   ├── usage.md                 the parameters of a spawn and the tasks of a worker

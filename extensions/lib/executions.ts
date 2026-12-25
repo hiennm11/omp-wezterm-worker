@@ -245,6 +245,14 @@ export function outstandingExecutions(db: LifecycleDb, runId: string): Execution
 	return executionsOfRun(db, runId).filter((row) => row.state !== "settled");
 }
 
+/** The number of rows of one run in the state `unknown`. */
+export function unknownExecutionCount(db: LifecycleDb, runId: string): number {
+	const row = db.handle
+		.prepare("SELECT COUNT(*) AS n FROM executions WHERE run_id = ? AND state = 'unknown'")
+		.get(runId) as { n: number } | undefined;
+	return Number(row?.n ?? 0);
+}
+
 /** Read one row, or null when the id is unknown. */
 export function readExecution(db: LifecycleDb, id: string): ExecutionRecord | null {
 	const row = db.handle

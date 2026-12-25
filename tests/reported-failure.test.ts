@@ -7,8 +7,10 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 
+import { databaseFile } from "../extensions/lib/db.ts";
 import { createDeliver } from "../extensions/lib/deliver.ts";
 import {
 	createEvent,
@@ -264,6 +266,66 @@ test("an unresolved_launch event stays pending after a failed launch", async () 
 		assert.equal(pending.length, 1, "unresolved_launch must remain pending");
 		assert.equal(readHandling(db, unresolved.id), null);
 	} finally {
+		rt.closeDb();
+		rmSync(stateDir, { recursive: true, force: true });
+	}
+});
+
+test("a locked database queues the reported-failure write without breaking the tool reply", async () => {
+	const stateDir = mkdtempSync(join(tmpdir(), "wz-334-locked-"));
+	let holder: DatabaseSync | null = null;
+	const rt = createRuntime(async (_bin, args) => {
+		if (args[0] === "--version") {
+			holder = new DatabaseSync(databaseFile(stateDir));
+			holder.exec("BEGIN IMMEDIATE;");
+			return { code: 1, stdout: "", stderr: "omp missing" };
+		}
+		return { code: 0, stdout: JSON.stringify({ result: { panes: [] } }), stderr: "" };
+	});
+	rt.config.stateDir = stateDir;
+	rt.config.commsStandard.mode = "off";
+	rt.sessionId = SESSION_ID;
+	const tools = new Map<string, ToolHandle>();
+	const pi = {
+		zod: {
+			object: (shape: unknown) => shape,
+			string: () => ({ optional: () => ({ describe: () => ({}) }), describe: () => ({}) }),
+			number: () => ({ optional: () => ({ describe: () => ({}) }), describe: () => ({}) }),
+			boolean: () => ({ optional: () => ({ describe: () => ({}) }), describe: () => ({}) }),
+			array: () => ({ optional: () => ({ describe: () => ({}) }), describe: () => ({}) }),
+		},
+		registerTool: (def: { name: string; execute: ToolHandle["execute"] }) => {
+			tools.set(def.name, { execute: def.execute });
+		},
+	};
+	registerSpawnTool({ pi: pi as never, rt, deliver: createDeliver(rt) });
+	try {
+		const spawn = tools.get("wezterm_spawn_worker");
+		assert.ok(spawn);
+		const res = await spawn.execute(
+			"call-1",
+			{ task: TASK, cwd: stateDir, backend: "omp" },
+			null,
+			null,
+			makeCtx(stateDir),
+		);
+		assert.equal(res.isError, true, "tool reply must still succeed with the error message");
+		const workerId = String(res.details.workerId);
+		assert.equal(
+			rt.pendingWrites.has(`reported-failure:${workerId}`),
+			true,
+			"locked database must queue the reported-failure write step",
+		);
+	} finally {
+		if (holder) {
+			try {
+				(holder as DatabaseSync).exec("ROLLBACK;");
+			} catch {
+				/* already rolled back */
+			}
+			(holder as DatabaseSync).close();
+		}
+		if (rt.writeRetryTimer) clearInterval(rt.writeRetryTimer);
 		rt.closeDb();
 		rmSync(stateDir, { recursive: true, force: true });
 	}

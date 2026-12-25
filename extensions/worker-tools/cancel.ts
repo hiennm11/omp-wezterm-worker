@@ -4,6 +4,7 @@
 
 import { controlRefusal, refusalDetails } from "../lib/authority.ts";
 import { unimplementedRunRefusal } from "../lib/backend.ts";
+import { unknownExecutionCount } from "../lib/executions.ts";
 import type { ToolCtx } from "../lib/host.ts";
 import { isActive } from "../lib/job.ts";
 import { cancelJob } from "../lib/lifecycle.ts";
@@ -82,9 +83,11 @@ export function registerCancelTool({ pi, rt }: ToolDeps): void {
 						true,
 					);
 				}
+				const lostCalls = unknownExecutionCount(rt.openDb(), job.id);
+				const lostText = lostCalls > 0 ? ` The worker stopped with ${lostCalls} lost call(s).` : "";
 				if (outcome.unconfirmed) {
 					return reply(
-						`Worker ${job.id} cancelled by owner attestation. The stop is unconfirmed because the runtime is unknown. Evidence: ${outcome.evidenceNote}`,
+						`Worker ${job.id} cancelled by owner attestation. The stop is unconfirmed because the runtime is unknown. Evidence: ${outcome.evidenceNote}${lostText}`,
 						{
 							workerId: job.id,
 							status: job.status,
@@ -92,14 +95,16 @@ export function registerCancelTool({ pi, rt }: ToolDeps): void {
 							stopped: true,
 							unconfirmed: true,
 							evidenceNote: outcome.evidenceNote,
+							lostCalls,
 						},
 					);
 				}
-				return reply(`Worker ${job.id} cancelled. Pane ${job.paneId} is confirmed closed.`, {
+				return reply(`Worker ${job.id} cancelled. Pane ${job.paneId} is confirmed closed.${lostText}`, {
 					workerId: job.id,
 					status: job.status,
 					paneId: job.paneId,
 					stopped: true,
+					lostCalls,
 				});
 			});
 		},

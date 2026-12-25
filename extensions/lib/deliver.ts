@@ -14,6 +14,7 @@ import { readChannelNotes } from "./channel-store.ts";
 import { isDatabaseLockedError } from "./db.ts";
 import { beginDelivery, type DeliveryAttempt, markSent, markUncertain } from "./delivery.ts";
 import { findEventByKey, recordResultEvent, resultEventKey } from "./events.ts";
+import { unknownExecutionCount } from "./executions.ts";
 import { MAX_RESULT_CHARS } from "./handoff-note.ts";
 import type { Job } from "./job.ts";
 import { nativeRunCycles } from "./native-run.ts";
@@ -54,6 +55,7 @@ export function formatDelivery(
 	restored = false,
 	eventId?: string,
 	workerNotes: ChannelNote[] = [],
+	lostCalls = 0,
 ): string {
 	const pending = job.pendingStop;
 	/* A restart cut the counts of a restored run. The delivery says that the
@@ -96,10 +98,14 @@ export function formatDelivery(
 		: "";
 	/* The worker notes travel with the result. The main session sees the
 	   newest ones without another call. */
+	const lostLine =
+		pending === null && job.status === "failed" && lostCalls > 0
+			? `\n\nThe worker stopped with ${lostCalls} lost call(s).`
+			: "";
 	const notes = formatDeliveryNotes(workerNotes);
 	const notesBlock = notes ? `${notes}\n\n` : "";
 	const request = `\n\nThis request so far: ${formatUsage(usage.request)}. The main session is not counted.`;
-	return `${header}\n\n${body}\n\n(${meta})\n\n${notesBlock}${eventLine}${request}`;
+	return `${header}\n\n${body}${lostLine}\n\n(${meta})\n\n${notesBlock}${eventLine}${request}`;
 }
 
 export function createDeliver(rt: WorkerRuntime): (job: Job) => void {
@@ -140,6 +146,8 @@ export function createDeliver(rt: WorkerRuntime): (job: Job) => void {
 					const ended = job.status === "completed" || job.status === "failed";
 					const event =
 						findEventByKey(db, resultKey) ?? (ended ? recordResultEvent(db, job.id, Date.now()) : null);
+					const lostCalls =
+						job.status === "failed" && job.pendingStop === null ? unknownExecutionCount(db, job.id) : 0;
 					const text = formatDelivery(
 						job,
 						{
@@ -150,6 +158,7 @@ export function createDeliver(rt: WorkerRuntime): (job: Job) => void {
 						restored,
 						event && job.pendingStop === null ? event.id : undefined,
 						readChannelNotes(job.sessionDir, "worker"),
+						lostCalls,
 					);
 					const attempt = beginDelivery(
 						db,

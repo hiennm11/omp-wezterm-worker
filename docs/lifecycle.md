@@ -98,7 +98,14 @@ the wake uses the event id as its key, so the wake never marks the result of
 the run as sent. The replay of a result still delivers that result.
 
 Only one condition never wakes the session: `result` has its own delivery. The
-condition `execution_loss` wakes the main session and names the lost calls.
+condition `execution_loss` wakes the main session and names the lost calls for
+an unexpected stop of a started run. An owner cancel, a deadline stop, a
+pending stop finished on restart, and a run that never started mark open rows
+as `unknown` and create no `execution_loss` event. Instead, a failed delivery
+and the reply of `wezterm_worker_cancel` name the count of lost calls when it
+is above zero. A failed spawn or resume settles its result event as `accepted`
+so recovery does not send a second message. See
+`docs/adr/0062-a-known-outcome-gives-no-second-message.md`.
 When a pending event holds no delivery attempt in the state `sent`,
 `wezterm_worker_status` marks it with `wake: not delivered`.
 

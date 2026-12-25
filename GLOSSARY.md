@@ -374,6 +374,8 @@ _Avoid_: Unread message, undelivered result
 
 **Execution loss**:
 The confirmed end of a worker's execution when no evidence settles its task outcome.
+An expected stop (cancel or deadline) or a run that never started marks open rows
+as `unknown` without creating an `execution_loss` event. See ADR 0062.
 _Avoid_: Task failure, completion
 
 **Legacy result**:

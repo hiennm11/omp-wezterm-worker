@@ -13,6 +13,7 @@ import { monitorJob, monitorNativeJob } from "../lib/monitor.ts";
 import { acquireTask, bindSession, maySupervise, taskKey } from "../lib/owner.ts";
 import { readOwnership } from "../lib/ownership.ts";
 import { removedBackendRefusal } from "../lib/removed-backend.ts";
+import { settleReportedFailure } from "../lib/reported-failure.ts";
 import { resumeAgyWorker } from "../lib/resume-agy.ts";
 import { resumeClaudeWorker } from "../lib/resume-claude.ts";
 import { resumeWorker } from "../lib/spawn.ts";
@@ -154,6 +155,7 @@ export function registerResumeTool({ pi, rt, deliver }: ToolDeps): void {
 									message: params.message,
 								});
 				if (resumed.status === "failed") {
+					settleReportedFailure(rt, resumed.id);
 					return reply(
 						`Could not resume worker: ${resumed.error ?? "unknown error"}`,
 						{ workerId: resumed.id, status: resumed.status, error: resumed.error },

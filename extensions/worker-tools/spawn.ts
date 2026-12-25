@@ -20,6 +20,7 @@ import { admitLaunch } from "../lib/limits.ts";
 import { monitorJob, monitorNativeJob } from "../lib/monitor.ts";
 import { acquireTask, bindSession, maySupervise } from "../lib/owner.ts";
 import { resolveSpawn, type SpawnPresetValues } from "../lib/preset.ts";
+import { settleReportedFailure } from "../lib/reported-failure.ts";
 import { spawnWorker } from "../lib/spawn.ts";
 import { spawnAgyWorker } from "../lib/spawn-agy.ts";
 import { spawnClaudeWorker } from "../lib/spawn-claude.ts";
@@ -219,14 +220,8 @@ export function registerSpawnTool({ pi, rt, deliver }: ToolDeps): void {
 				rt.config.commsStandard,
 			);
 			if (comms.verdict === "fail") {
-				return reply(
-					commsRefusalLine(comms, rt.config.commsStandard),
-					{
-						...commsDetails(comms),
-						refused: "commsStandard",
-					},
-					true,
-				);
+				const details = { ...commsDetails(comms), refused: "commsStandard" };
+				return reply(commsRefusalLine(comms, rt.config.commsStandard), details, true);
 			}
 			/* A task without the sections Target and Acceptance gives the
 			   worker no scope and no stop criterion. */
@@ -300,11 +295,9 @@ export function registerSpawnTool({ pi, rt, deliver }: ToolDeps): void {
 						}));
 
 			if (job.status === "failed") {
-				return reply(
-					`Worker failed to start: ${job.error ?? "unknown error"}`,
-					{ workerId: job.id, status: job.status, error: job.error },
-					true,
-				);
+				settleReportedFailure(rt, job.id);
+				const details = { workerId: job.id, status: job.status, error: job.error };
+				return reply(`Worker failed to start: ${job.error ?? "unknown error"}`, details, true);
 			}
 
 			/* A native backend reports through its own bridge. The
