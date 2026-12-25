@@ -75,7 +75,7 @@ export function countActiveWorkers(
 	panes: ReadonlyMap<string, PaneState>,
 ): string[] {
 	return activeCandidates(local, stored)
-		.filter((job) => job.paneId === null || panes.get(job.paneId) !== "gone")
+		.filter((job) => job.paneId === null || panes.get(job.id) !== "gone")
 		.map((job) => job.id);
 }
 

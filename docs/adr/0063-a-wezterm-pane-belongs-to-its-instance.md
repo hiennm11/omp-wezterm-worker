@@ -54,6 +54,15 @@ also reach that pane.
 9. **Keep the decision pure.** Put the decision in a pure function
    (`decideWeztermInstance`) of the record and the probe result in
    `extensions/lib/wezterm-instance.ts`.
+10. **Key pane state maps by job id.** `paneStatesOf` and `weztermPaneStatesOf`
+    key their map by job id, not pane id. Two WezTerm instances can hold the
+    same pane number, so keying by job id stops one run from overwriting the
+    state of another run.
+11. **Cancel unrecorded runs with owner attestation.** When a WezTerm run has
+    no instance record, `wezterm_worker_cancel` accepts `evidenceNote`, follows
+    the path of ADR 0042, and sends no pane command. Without `evidenceNote`,
+    the refusal names `evidenceNote`. A run with a live or gone instance
+    ignores `evidenceNote`.
 
 ## Consequences
 
@@ -64,7 +73,7 @@ also reach that pane.
 - A live run sends every command to its own WezTerm instance even when the
   session uses a different socket.
 - **Cost:** Old WezTerm runs stored before this change report an unknown
-  instance until the owner resolves them.
+  instance until the owner cancels them with `evidenceNote` or resolves them.
 
 ## Rejected options
 

@@ -105,9 +105,9 @@ export async function paneStatesOf(rt: WorkerRuntime, jobs: readonly Job[]): Pro
 	for (const job of jobs) {
 		if (job.paneId === null) continue;
 		const runtime = runtimeOf(job);
-		if (runtime === "herdr") states.set(job.paneId, herdrStates.get(job.paneId) ?? "unknown");
-		else if (runtime === "wezterm") states.set(job.paneId, weztermStates.get(job.paneId) ?? "unknown");
-		else states.set(job.paneId, "unknown");
+		if (runtime === "herdr") states.set(job.id, herdrStates.get(job.paneId) ?? "unknown");
+		else if (runtime === "wezterm") states.set(job.id, weztermStates.get(job.id) ?? "unknown");
+		else states.set(job.id, "unknown");
 	}
 	return states;
 }

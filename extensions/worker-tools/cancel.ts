@@ -22,15 +22,15 @@ export function registerCancelTool({ pi, rt }: ToolDeps): void {
 		description:
 			"Cancel a running worker and close only the pane that worker created. " +
 			"Never touches other panes or processes. " +
-			"For a legacy worker without a pane runtime, pass evidenceNote to attest that it stopped.",
+			"For a legacy worker without a pane runtime or recorded WezTerm instance, pass evidenceNote to attest that it stopped.",
 		parameters: z.object({
 			workerId: z.string().describe("Id of the worker to cancel."),
 			evidenceNote: z
 				.string()
 				.optional()
 				.describe(
-					"Owner attestation that a worker without a pane runtime has already stopped. " +
-						"Required only when the runtime of the worker is unknown.",
+					"Owner attestation that a worker without a pane runtime or recorded WezTerm instance has already stopped. " +
+						"Required only when the runtime or WezTerm instance of the worker is unknown.",
 				),
 		}),
 		loadMode: "essential",
@@ -86,8 +86,9 @@ export function registerCancelTool({ pi, rt }: ToolDeps): void {
 				const lostCalls = unknownExecutionCount(rt.openDb(), job.id);
 				const lostText = lostCalls > 0 ? ` The worker stopped with ${lostCalls} lost call(s).` : "";
 				if (outcome.unconfirmed) {
+					const unknownKind = job.runtime === "wezterm" ? "WezTerm instance" : "runtime";
 					return reply(
-						`Worker ${job.id} cancelled by owner attestation. The stop is unconfirmed because the runtime is unknown. Evidence: ${outcome.evidenceNote}${lostText}`,
+						`Worker ${job.id} cancelled by owner attestation. The stop is unconfirmed because the ${unknownKind} is unknown. Evidence: ${outcome.evidenceNote}${lostText}`,
 						{
 							workerId: job.id,
 							status: job.status,

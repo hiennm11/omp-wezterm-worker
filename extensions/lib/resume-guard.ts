@@ -40,5 +40,5 @@ export async function checkSourcePane(rt: WorkerRuntime, source: Job): Promise<s
 	const tuiPaneId = source.paneId;
 	if (tuiPaneId === null) return null;
 	const states = await paneStatesOf(rt, [source]);
-	return sourcePaneRefusal(states.get(tuiPaneId) ?? "unknown", tuiPaneId);
+	return sourcePaneRefusal(states.get(source.id) ?? "unknown", tuiPaneId);
 }

@@ -370,3 +370,9 @@ still shows the pane, or if the tool cannot read the list, the worker stays
 `running` with a visible `stop` reason. Call `wezterm_worker_cancel` again to
 retry. The monitor also retries on every poll. See
 `docs/adr/0006-stopped-means-confirmed.md`.
+
+`paneStatesOf` keys its result by job id, so two WezTerm instances with the
+same pane number stay separate. When a WezTerm run has no recorded instance,
+`wezterm_worker_cancel` accepts `evidenceNote` on the ADR 0042 path and sends
+no pane command; a live or gone instance ignores `evidenceNote`. See
+`docs/adr/0063-a-wezterm-pane-belongs-to-its-instance.md`.

@@ -35,7 +35,7 @@ export function groupsToRelease(
 		if (holder === null) return false;
 		const job = byId.get(holder);
 		if (!job) return false;
-		const state = job.paneId !== null && !job.paneClosed ? (states.get(job.paneId) ?? null) : null;
+		const state = job.paneId !== null && !job.paneClosed ? (states.get(job.id) ?? null) : null;
 		return decideHolder(job, state) === "release";
 	});
 }
@@ -72,7 +72,7 @@ export async function releaseEndedGroups(rt: WorkerRuntime, jobs: Job[], now: nu
 		if (holder === null) continue;
 		const job = byId.get(holder);
 		if (!job || job.paneId === null) continue;
-		if (states.get(job.paneId) !== "gone") continue;
+		if (states.get(job.id) !== "gone") continue;
 		// The pane list proved the pane is gone. The record of the run must
 		// show that, so the next reader does not probe the pane again.
 		job.paneClosed = true;

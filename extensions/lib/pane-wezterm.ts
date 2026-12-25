@@ -75,28 +75,31 @@ export async function weztermPaneStatesOf(
 ): Promise<Map<string, PaneState>> {
 	const states = new Map<string, PaneState>();
 	if (jobs.length === 0) return states;
-	const groups = new Map<string, { env: NodeJS.ProcessEnv | undefined; paneIds: string[] }>();
+	const groups = new Map<
+		string,
+		{ env: NodeJS.ProcessEnv | undefined; entries: Array<{ jobId: string; paneId: string }> }
+	>();
 	for (const job of jobs) {
 		if (job.paneId === null) continue;
 		const check = await checkWeztermInstance(rt, job);
 		if (check.state !== "live") {
-			states.set(job.paneId, check.state);
+			states.set(job.id, check.state);
 			continue;
 		}
 		const key = check.env?.WEZTERM_UNIX_SOCKET ?? "";
 		let group = groups.get(key);
 		if (!group) {
-			group = { env: check.env, paneIds: [] };
+			group = { env: check.env, entries: [] };
 			groups.set(key, group);
 		}
-		group.paneIds.push(job.paneId);
+		group.entries.push({ jobId: job.id, paneId: job.paneId });
 	}
 	for (const group of groups.values()) {
 		const listing = await rt.wezterm(["list", "--format", "json"], group.env);
 		const ids = listing.code === 0 ? parsePaneIds(listing.stdout) : null;
-		for (const paneId of group.paneIds) {
-			if (ids === null) states.set(paneId, "unknown");
-			else states.set(paneId, ids.has(paneId) ? "present" : "gone");
+		for (const { jobId, paneId } of group.entries) {
+			if (ids === null) states.set(jobId, "unknown");
+			else states.set(jobId, ids.has(paneId) ? "present" : "gone");
 		}
 	}
 	return states;
