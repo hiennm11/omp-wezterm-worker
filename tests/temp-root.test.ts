@@ -50,6 +50,22 @@ const CAUGHT_OPEN_TEST = [
 	"});",
 ].join("\n");
 
+/** The code of the child that prints the pane environment after loading temp-root. */
+const READ_PANE_ENV = [
+	'import { existsSync } from "node:fs";',
+	'import { tmpdir } from "node:os";',
+	"process.stdout.write(JSON.stringify({",
+	"	HERDR_ENV: process.env.HERDR_ENV ?? null,",
+	"	HERDR_WORKSPACE_ID: process.env.HERDR_WORKSPACE_ID ?? null,",
+	"	HERDR_PANE_ID: process.env.HERDR_PANE_ID ?? null,",
+	"	HERDR_TAB_ID: process.env.HERDR_TAB_ID ?? null,",
+	"	HERDR_SOCKET_PATH: process.env.HERDR_SOCKET_PATH ?? null,",
+	"	socketExists: process.env.HERDR_SOCKET_PATH ? existsSync(process.env.HERDR_SOCKET_PATH) : null,",
+	"	WEZTERM_PANE: process.env.WEZTERM_PANE ?? null,",
+	"	tempRoot: tmpdir(),",
+	"}));",
+].join("\n");
+
 function withFakeHome(fn: (fakeHome: string) => void): void {
 	const fakeHome = mkdtempSync(join(tmpdir(), "wt-home-"));
 	try {
@@ -170,4 +186,58 @@ test("opening a database in a sibling folder with the same prefix works", () => 
 		);
 		assert.equal(child.status, 0, `unexpected failure: ${child.stderr}`);
 	});
+});
+
+function assertFakeHerdrEnv(env: NodeJS.ProcessEnv): void {
+	const child = spawnSync(
+		process.execPath,
+		["--import", "./tests/temp-root.ts", "--input-type=module", "--eval", READ_PANE_ENV],
+		{ cwd: ROOT, encoding: "utf8", env },
+	);
+	assert.equal(child.status, 0, `the child did not start: ${child.stderr}`);
+	const seen = JSON.parse(child.stdout) as {
+		HERDR_ENV: string | null;
+		HERDR_WORKSPACE_ID: string | null;
+		HERDR_PANE_ID: string | null;
+		HERDR_TAB_ID: string | null;
+		HERDR_SOCKET_PATH: string | null;
+		socketExists: boolean | null;
+		WEZTERM_PANE: string | null;
+		tempRoot: string;
+	};
+	assert.equal(seen.HERDR_ENV, "1");
+	assert.equal(seen.HERDR_WORKSPACE_ID, "w1");
+	assert.equal(seen.HERDR_PANE_ID, "w1:p1");
+	assert.equal(seen.HERDR_TAB_ID, "w1:t1");
+	assert.equal(seen.WEZTERM_PANE, null);
+	assert.ok(seen.HERDR_SOCKET_PATH, "HERDR_SOCKET_PATH must be set");
+	assert.equal(
+		dirname(seen.HERDR_SOCKET_PATH),
+		seen.tempRoot,
+		`HERDR_SOCKET_PATH must sit inside the temp root: ${seen.HERDR_SOCKET_PATH}`,
+	);
+	assert.equal(seen.socketExists, false, "HERDR_SOCKET_PATH must not exist");
+}
+
+test("temp-root replaces caller Herdr and WezTerm variables with the fixed fake environment", () => {
+	assertFakeHerdrEnv({
+		...process.env,
+		HERDR_ENV: "0",
+		HERDR_WORKSPACE_ID: "w99",
+		HERDR_PANE_ID: "w99:p99",
+		HERDR_TAB_ID: "w99:t99",
+		HERDR_SOCKET_PATH: "/real/herdr.sock",
+		WEZTERM_PANE: "42",
+	});
+});
+
+test("temp-root sets the fixed fake Herdr environment when the caller sets none", () => {
+	const env: NodeJS.ProcessEnv = { ...process.env };
+	delete env.HERDR_ENV;
+	delete env.HERDR_WORKSPACE_ID;
+	delete env.HERDR_PANE_ID;
+	delete env.HERDR_TAB_ID;
+	delete env.HERDR_SOCKET_PATH;
+	delete env.WEZTERM_PANE;
+	assertFakeHerdrEnv(env);
 });
