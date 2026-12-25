@@ -22,7 +22,11 @@ export function registerResultTool({ pi, rt }: ToolDeps): void {
 			if (job.result === null && isActive(job)) {
 				return reply(`Worker ${job.id} is still ${job.status}.`, { workerId: job.id, status: job.status });
 			}
-			return reply(job.result ?? job.error ?? "(no output)", {
+			const text =
+				job.status === "failed" && job.error !== null && job.result !== null
+					? `${job.error}\n\nThe worker reported this result before the stop:\n\n${job.result}`
+					: (job.result ?? job.error ?? "(no output)");
+			return reply(text, {
 				workerId: job.id,
 				status: job.status,
 				result: job.result,

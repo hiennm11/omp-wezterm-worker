@@ -20,11 +20,11 @@ import {
 	recordAgyStartupBlock,
 	resolveAgyStartupBlock,
 } from "./agy-startup.ts";
+import { type BlockedCompletionState, watchLedgerBlockedCompletion } from "./blocked-completion.ts";
 import { settleCycleEvents } from "./cycle-event.ts";
 import { type CycleState, cycleInterventionCondition, nativeReportCondition } from "./cycle-state.ts";
 import { isDatabaseLockedError } from "./db.ts";
 import { isActive, type Job } from "./job.ts";
-import { completionBlockerOf } from "./ledger-sync.ts";
 import { finalizeJob, stopJob } from "./lifecycle.ts";
 import { deadlineMessage } from "./monitor.ts";
 import { runMonitorAction } from "./monitor-actions.ts";
@@ -75,6 +75,7 @@ export function monitorAgyJob(rt: WorkerRuntime, job: Job, notify: (job: Job) =>
 	   runs at a time, so a slow pane does not start a second read. */
 	let permissionRead = false;
 	let pendingDeliveryRead = false;
+	let blockedCompletion: BlockedCompletionState | null = null;
 
 	const end = (status: "completed" | "failed", error: string | null, result: string | null) => {
 		void runMonitorAction(rt, job.id, async () => {
@@ -182,13 +183,17 @@ export function monitorAgyJob(rt: WorkerRuntime, job: Job, notify: (job: Job) =>
 			settleCycleEvents(rt, job, cycleState, condition, now, !bound, payload);
 		}
 
-		if (bound?.state !== "completed") return;
-
-		/* The work that the worker still owes blocks the completion. An open
-		   row of the ledger blocks it too, because a call of the program
-		   that never settles leaves no transcript behind. The ledger of the
-		   run lives in the database, so the database holds the one blocker. */
-		if (completionBlockerOf(rt.openDb(), job.id)) return;
+		const completed = bound?.state === "completed";
+		const watch = watchLedgerBlockedCompletion(
+			rt,
+			job,
+			cycleState.evidenceId,
+			completed,
+			blockedCompletion,
+			now,
+		);
+		blockedCompletion = watch.state;
+		if (!completed || watch.blocked) return;
 
 		end("completed", null, bound.result ?? "");
 	};

@@ -11,6 +11,7 @@ const EXPIRABLE_CONDITIONS: Record<EventCondition, true> | Partial<Record<EventC
 	open_call_stall: true,
 	startup_blocked: true,
 	rate_limited: true,
+	completion_blocked: true,
 };
 
 /** Return no-action events whose run and event both exceed the expiry limit. */

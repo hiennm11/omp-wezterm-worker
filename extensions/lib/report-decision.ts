@@ -130,3 +130,21 @@ function namedText(named: string[]): string {
 	if (named.length === 0) return "";
 	return ` The owner must act on: ${named.join(" ")}`;
 }
+
+/** Describe a `completion_blocked` event for the wake message of the owner. */
+export function formatCompletionBlocked(payload: string | null): string {
+	let blocker: string | null = null;
+	if (payload !== null) {
+		try {
+			const parsed = JSON.parse(payload) as { blocker?: unknown };
+			if (typeof parsed.blocker === "string" && parsed.blocker.trim().length > 0) {
+				blocker = parsed.blocker;
+			}
+		} catch {
+			/* fall through to the generic line */
+		}
+	}
+	const head =
+		blocker !== null ? `The completion report is blocked: ${blocker}` : "The completion report is blocked.";
+	return `${head}\nSteer the worker with wezterm_worker_steer or cancel it with wezterm_worker_cancel.`;
+}

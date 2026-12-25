@@ -58,7 +58,12 @@ key. See
 
 The supervisor refuses a completion report while a tool call or a background
 execution has no evidence of a settlement. The supervisor cannot see every
-detached process, so it does not claim that it can.
+detached process, so it does not claim that it can. When the same cycle stays
+blocked for 120 seconds, every backend monitor raises `completion_blocked`,
+names the blocker and wakes the owner once. The event settles as `accepted`
+when the blocker clears, the cycle changes or the report is no longer
+`completed`. See
+`docs/adr/0061-a-blocked-completion-wakes-the-owner.md`.
 
 **A background job settles from the transcript.** A command that runs longer
 than 60 seconds moves to the background. The result of the call names the
@@ -330,7 +335,7 @@ work.
 | `cwd` does not exist | Spawn fails immediately with `cwd does not exist: <path>`. No pane is created. |
 | `omp` binary missing or not runnable | Spawn fails immediately with the underlying spawn error. No empty pane is left behind. |
 | Worker dies during startup (bad model, crash) | The pane disappears with no transcript; the monitor marks the worker `failed` after a 45 s grace period and delivers the failure. |
-| Worker exceeds `timeoutMs` | The extension stops the worker. When the pane list shows the pane gone, the worker is marked `failed` with a timeout message. Until then it stays `running` with a `stop` reason. |
+| Worker exceeds `timeoutMs` | The extension stops the worker. When the pane list shows the pane gone, the worker is marked `failed` with a timeout message. When the current cycle holds a `completed` report, the job keeps that result and the delivery shows the error and the result. Until the pane is gone it stays `running` with a `stop` reason. |
 | User closes the worker pane | The worker stays in the database; the isolated worktree (if any) is kept. |
 | OMP restarts while a worker runs | The worker is re-read from `lifecycle.db` and re-monitored if its pane is still alive. A native worker also gets a new bridge, and the worker follows it through the handover file. |
 | OMP restarts after the user closed the pane | The worker is marked `failed` with "Worker pane was closed before this session re-attached". A worker with a pending stop gets the status of that stop. The main session receives the result of the worker. |
