@@ -280,6 +280,7 @@ omp-wezterm-worker/
 │   ├── architecture.test.ts     the size, import and runtime rules
 │   ├── ste100-docs.test.ts      the document check of the skill
 │   ├── comms-check.test.ts      the communication check of the skill
+│   ├── comms-refusal.test.ts    the backtick rule in a communication check refusal
 │   ├── task-shape.test.ts       the sections that a task text needs
 │   ├── trial-report.test.ts     the text of the Windows trial report
 │   ├── trial-paths.test.ts      the paths that the report hides

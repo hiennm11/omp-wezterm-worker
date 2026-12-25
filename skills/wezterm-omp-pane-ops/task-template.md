@@ -32,3 +32,4 @@ Do not run <the slow check that the worker must skip>.
 - Do not set `timeoutMs` on the spawn call. The configured value applies.
 - Write the text in English, with 20 words or fewer in each sentence.
 - Do not copy a context block that two workers share. Write one fact and pass `facts`. See `SKILL.md`.
+- Put each command, path, branch and identifier in backticks, for example `npm test -- --watch=false`. Do not change its text.
