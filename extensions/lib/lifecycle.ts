@@ -65,7 +65,7 @@ export async function finalizeJob(
 	// over the pane list, so panes belonging to the user are never touched.
 	// The cancel path already closed it, hence the paneClosed guard. A job
 	// without a runtime has no runtime to call, so paneClosed stays false.
-	if (job.paneId !== null && job.closePaneOnFinish && !job.paneClosed && runtimeOf(job) !== null) {
+	if (job.paneId !== null && job.closePaneOnFinish && !job.paneClosed && !needsOwnerAttestation(job)) {
 		const failure = await killPane(rt, job);
 		job.paneClosed = failure === null;
 	}
@@ -196,26 +196,36 @@ export interface CancelOutcome {
 	requiresEvidence?: boolean;
 }
 
+/** True when cancelling the job requires owner attestation instead of a pane probe. */
+function needsOwnerAttestation(job: Job): boolean {
+	return runtimeOf(job) === null || (runtimeOf(job) === "wezterm" && !job.weztermInstance);
+}
+
 /**
- * Refusal when a job without a pane runtime is cancelled without an owner
- * attestation, or null when the cancellation may proceed.
+ * Refusal when a job without a pane runtime or recorded WezTerm instance is
+ * cancelled without an owner attestation, or null when the cancel may proceed.
  */
 export function missingEvidenceRefusal(job: Job, evidenceNote?: string): string | null {
-	if (runtimeOf(job) !== null) return null;
+	if (!needsOwnerAttestation(job)) return null;
 	if (typeof evidenceNote === "string" && evidenceNote.trim().length > 0) return null;
+	const reason =
+		runtimeOf(job) === null
+			? unknownRuntimeRefusal(job)
+			: `The WezTerm instance of worker ${job.id} is unknown.`;
 	return (
-		`${unknownRuntimeRefusal(job)} ` +
+		`${reason} ` +
 		"Pass evidenceNote to attest that the worker stopped and cancel it without confirming the pane."
 	);
 }
 
-/** Stored reason for an owner-attested cancel of a job without a pane runtime (ADR 0042). */
-export function attestedCancelReason(evidenceNote: string): string {
-	return `Cancelled by owner attestation; stop is unconfirmed (runtime unknown). Owner attested: ${evidenceNote}`;
+/** Stored reason for an owner-attested cancel (ADR 0042, ADR 0063). */
+export function attestedCancelReason(evidenceNote: string, job?: Job): string {
+	const kind = job && runtimeOf(job) === "wezterm" ? "WezTerm instance unknown" : "runtime unknown";
+	return `Cancelled by owner attestation; stop is unconfirmed (${kind}). Owner attested: ${evidenceNote}`;
 }
 
 export async function cancelJob(rt: WorkerRuntime, job: Job, evidenceNote?: string): Promise<CancelOutcome> {
-	if (runtimeOf(job) !== null) {
+	if (!needsOwnerAttestation(job)) {
 		return stopJob(rt, job, "cancelled", "Cancelled by the main agent");
 	}
 	const refusal = missingEvidenceRefusal(job, evidenceNote);
@@ -232,7 +242,9 @@ export async function cancelJob(rt: WorkerRuntime, job: Job, evidenceNote?: stri
 		if (readStopIntent(rt.openDb(), intentId)?.state === "pending") {
 			failStopIntent(rt.openDb(), intentId, Date.now());
 		}
-		await finalizeJob(rt, job, "cancelled", attestedCancelReason(note), job.result, { expectedStop: true });
+		await finalizeJob(rt, job, "cancelled", attestedCancelReason(note, job), job.result, {
+			expectedStop: true,
+		});
 		return { stopped: true, error: null, unconfirmed: true, evidenceNote: note };
 	} finally {
 		rt.stopping.delete(job.id);

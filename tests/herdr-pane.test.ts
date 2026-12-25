@@ -111,9 +111,9 @@ test("the state of every pane id comes from one pane list", async () => {
 	const fake = herdrFake({ panes: [{ paneId: "w4:p1", tabId: "w4:t1" }] });
 	const rt = runtimeWith(fake);
 	try {
-		const states = await paneStatesOf(rt, [worker(), { ...worker(), paneId: "w4:p2" }]);
-		assert.equal(states.get("w4:p1"), "present");
-		assert.equal(states.get("w4:p2"), "gone");
+		const states = await paneStatesOf(rt, [worker(), { ...worker(), id: "wz-2", paneId: "w4:p2" }]);
+		assert.equal(states.get("wz-1"), "present");
+		assert.equal(states.get("wz-2"), "gone");
 		const lists = fake.calls.filter((args) => args[0] === "pane" && args[1] === "list");
 		assert.equal(lists.length, 1, "the extension read the pane list more than once");
 	} finally {

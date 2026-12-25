@@ -138,9 +138,9 @@ test("the state of every pane id comes from one pane list", async () => {
 	const fake = weztermFake({ panes: [{ paneId: 7, tabId: 1, windowId: 0 }] });
 	const rt = runtimeWith(fake);
 	try {
-		const states = await paneStatesOf(rt, [worker(), { ...worker(), paneId: "9" }]);
-		assert.equal(states.get("7"), "present");
-		assert.equal(states.get("9"), "gone");
+		const states = await paneStatesOf(rt, [worker(), { ...worker(), id: "wz-2", paneId: "9" }]);
+		assert.equal(states.get("wz-1"), "present");
+		assert.equal(states.get("wz-2"), "gone");
 		const lists = fake.calls.filter((args) => args[0] === "list");
 		assert.equal(lists.length, 1, "the extension read the pane list more than once");
 	} finally {

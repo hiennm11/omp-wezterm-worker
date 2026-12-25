@@ -147,7 +147,7 @@ test("the decision of the recovery names one result for every state of the pane"
 
 	for (const row of cases) {
 		const states = new Map<string, PaneState>();
-		if (row.state !== null) states.set("w1:p121", row.state);
+		if (row.state !== null) states.set("wz-1", row.state);
 		assert.deepEqual(
 			groupsToRelease(groups, [job], states).map((group) => group.id),
 			row.released,

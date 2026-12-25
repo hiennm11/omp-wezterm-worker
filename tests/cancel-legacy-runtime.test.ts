@@ -300,3 +300,49 @@ test("a job with a runtime keeps current behaviour even when evidenceNote is pas
 		fixture.cleanup();
 	}
 });
+
+test("wezterm_worker_cancel accepts evidenceNote for a WezTerm job without an instance record only", async () => {
+	const fixture = setupFixture();
+	try {
+		const { job: oldJob } = seedLegacyJob(fixture.rt, fixture.dir, { id: "wz-wt-old", paneId: "7" });
+		oldJob.runtime = "wezterm";
+		oldJob.weztermInstance = undefined;
+		const cancel = cancelToolOf(fixture.rt);
+		const missing = await cancel.execute("c1", { workerId: oldJob.id });
+		assert.equal(missing.isError, true);
+		assert.match(missing.content[0]?.text ?? "", /evidenceNote/);
+		assert.deepEqual(fixture.paneCalls(), []);
+		const note = "Checked task manager; WezTerm exited.";
+		const attested = await cancel.execute("c2", { workerId: oldJob.id, evidenceNote: note });
+		assert.notEqual(attested.isError, true);
+		assert.equal(attested.details.unconfirmed, true);
+		assert.equal(oldJob.status, "cancelled");
+		assert.equal(oldJob.paneClosed, false);
+		assert.ok((oldJob.error ?? "").includes(note));
+		assert.deepEqual(fixture.paneCalls(), []);
+		const { job: liveJob } = seedLegacyJob(fixture.rt, fixture.dir, { id: "wz-wt-live", paneId: "7" });
+		liveJob.runtime = "wezterm";
+		liveJob.weztermInstance = { socket: null, processId: null, processStartedAt: null };
+		fixture.rt.wezterm = async (args) =>
+			args[0] === "list"
+				? { code: 0, stdout: JSON.stringify([{ pane_id: 7, tab_id: 1, window_id: 0 }]), stderr: "" }
+				: { code: 0, stdout: "", stderr: "" };
+		const liveRes = await cancel.execute("c3", { workerId: liveJob.id, evidenceNote: note });
+		assert.equal(liveRes.isError, true);
+		assert.equal(liveJob.status, "running");
+		fixture.rt.isProcessAlive = () => false;
+		const { job: goneJob } = seedLegacyJob(fixture.rt, fixture.dir, { id: "wz-wt-gone", paneId: "7" });
+		goneJob.runtime = "wezterm";
+		goneJob.weztermInstance = {
+			socket: "/tmp/gui-sock-999",
+			processId: 999,
+			processStartedAt: "2026-01-01T00:00:00Z",
+		};
+		const goneRes = await cancel.execute("c4", { workerId: goneJob.id, evidenceNote: note });
+		assert.notEqual(goneRes.isError, true);
+		assert.equal(goneRes.details.unconfirmed, undefined);
+		assert.equal(goneJob.paneClosed, true);
+	} finally {
+		fixture.cleanup();
+	}
+});

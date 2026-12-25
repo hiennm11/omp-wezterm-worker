@@ -21,7 +21,8 @@ a runtime. Together, those two rules leave a run without a runtime stuck in
 ## The decision
 
 This ADR adds a narrow exception to ADR 0006 for a run that has no `runtime`
-field.
+field. ADR 0063 extends the same owner attestation to a WezTerm run that has no
+recorded instance.
 
 ### The parameter
 

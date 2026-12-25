@@ -83,7 +83,7 @@ export async function reconcileStopIntents(
 
 	for (const entry of owned) {
 		const paneId = entry.job.paneId;
-		const state: PaneState = paneId === null ? "gone" : (states.get(paneId) ?? "unknown");
+		const state: PaneState = paneId === null ? "gone" : (states.get(entry.job.id) ?? "unknown");
 		const verdict = intentVerdict(state);
 		if (verdict === "confirm") {
 			confirmStopIntent(db, entry.id, now);
