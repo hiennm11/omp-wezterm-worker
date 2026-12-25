@@ -63,6 +63,7 @@ export function weztermAgyFixture(dir?: string): WeztermAgyFixture {
 	rt.config.agyBin = "agy";
 	rt.config.commsStandard = { mode: "off", minScore: 80 };
 	rt.paneRuntime = "wezterm";
+	rt.isProcessAlive = () => true;
 	/* The proof of a resume waits for a round trip. The program of the pane
 	   starts, it runs the hook script of the session, and the hook posts its
 	   payload to the bridge of the run. That round trip needs more time
@@ -81,7 +82,7 @@ export function weztermAgyFixture(dir?: string): WeztermAgyFixture {
 			running.push(process_);
 			void process_.done;
 		}
-		return fake.answer(args);
+		return fake.answer(args, env);
 	};
 	return {
 		rt,

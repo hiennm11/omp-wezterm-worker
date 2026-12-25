@@ -12,6 +12,7 @@ import type { NativeTotals } from "./native-usage.ts";
 import type { PaneRuntime } from "./pane-runtime.ts";
 import type { ThinkingLevel } from "./thinking.ts";
 import type { UsageTotals } from "./usage.ts";
+import type { WeztermInstance } from "./wezterm-instance.ts";
 
 export type JobStatus = "queued" | "running" | "completed" | "failed" | "cancelled";
 
@@ -79,6 +80,13 @@ export interface Job {
 	 * an older version has no value. It is never guessed as Herdr.
 	 */
 	runtime?: PaneRuntime | null;
+	/**
+	 * The WezTerm GUI instance that owns this worker's pane (ADR 0063).
+	 *
+	 * Missing or null on an old run means the instance is unknown. A record
+	 * with `socket: null` marks a launch without WEZTERM_UNIX_SOCKET.
+	 */
+	weztermInstance?: WeztermInstance | null;
 	/** The id of the tab of the worker. Herdr names it like `w4:t1`. */
 	tabId: string | null;
 	/** Herdr has no window. The field stays and always holds null. */
@@ -212,6 +220,7 @@ export type RunState = Pick<
 	Job,
 	| "status"
 	| "paneId"
+	| "weztermInstance"
 	| "tabId"
 	| "windowId"
 	| "createdAt"
@@ -238,6 +247,7 @@ export function freshRunState(now: number): RunState {
 	return {
 		status: "queued",
 		paneId: null,
+		weztermInstance: null,
 		tabId: null,
 		windowId: null,
 		createdAt: now,

@@ -76,7 +76,7 @@ export async function paneState(rt: WorkerRuntime, job: Job): Promise<PaneState>
 	const runtime = runtimeOf(job);
 	if (runtime === null) return "unknown";
 	if (job.paneId === null) return "gone";
-	if (runtime === "wezterm") return weztermPaneState(rt, job.paneId);
+	if (runtime === "wezterm") return weztermPaneState(rt, job);
 	return herdrPaneState(rt, job.paneId);
 }
 
@@ -91,17 +91,17 @@ export async function paneStatesOf(rt: WorkerRuntime, jobs: readonly Job[]): Pro
 	const states = new Map<string, PaneState>();
 	if (jobs.length === 0) return states;
 	const herdrIds: string[] = [];
-	const weztermIds: string[] = [];
+	const weztermJobs: Job[] = [];
 	for (const job of jobs) {
 		const runtime = runtimeOf(job);
 		if (job.paneId === null) continue;
 		if (runtime === "herdr") herdrIds.push(job.paneId);
-		else if (runtime === "wezterm") weztermIds.push(job.paneId);
+		else if (runtime === "wezterm") weztermJobs.push(job);
 	}
 	const herdrStates =
 		herdrIds.length > 0 ? await herdrPaneStatesOf(rt, herdrIds) : new Map<string, PaneState>();
 	const weztermStates =
-		weztermIds.length > 0 ? await weztermPaneStatesOf(rt, weztermIds) : new Map<string, PaneState>();
+		weztermJobs.length > 0 ? await weztermPaneStatesOf(rt, weztermJobs) : new Map<string, PaneState>();
 	for (const job of jobs) {
 		if (job.paneId === null) continue;
 		const runtime = runtimeOf(job);
@@ -126,7 +126,7 @@ export async function sendToPane(
 	const runtime = runtimeOf(job);
 	if (runtime === null) return { ok: false, error: unknownRuntimeRefusal(job) };
 	if (job.paneId === null) return { ok: false, error: `Worker ${job.id} has no pane.` };
-	if (runtime === "wezterm") return weztermSendToPane(rt, job.paneId, text);
+	if (runtime === "wezterm") return weztermSendToPane(rt, job, text);
 	return herdrSendToPane(rt, job.paneId, text);
 }
 
@@ -144,7 +144,7 @@ export async function sendEnter(rt: WorkerRuntime, job: Job): Promise<string | n
 	const runtime = runtimeOf(job);
 	if (runtime === null) return unknownRuntimeRefusal(job);
 	if (job.paneId === null) return `Worker ${job.id} has no pane, so the Enter key went nowhere.`;
-	if (runtime === "wezterm") return weztermSendEnter(rt, job.paneId);
+	if (runtime === "wezterm") return weztermSendEnter(rt, job);
 	return herdrSendEnter(rt, job.paneId);
 }
 
@@ -172,7 +172,7 @@ export async function sendKey(rt: WorkerRuntime, job: Job, key: string): Promise
 export async function paneTail(rt: WorkerRuntime, job: Job, lines: number): Promise<string> {
 	const runtime = runtimeOf(job);
 	if (runtime === null || job.paneId === null) return "";
-	if (runtime === "wezterm") return weztermPaneTail(rt, job.paneId, lines);
+	if (runtime === "wezterm") return weztermPaneTail(rt, job, lines);
 	return herdrPaneTail(rt, job.paneId, lines);
 }
 
@@ -181,7 +181,7 @@ export async function killPane(rt: WorkerRuntime, job: Job): Promise<string | nu
 	const runtime = runtimeOf(job);
 	if (runtime === null) return unknownRuntimeRefusal(job);
 	if (job.paneId === null) return null;
-	if (runtime === "wezterm") return weztermKillPane(rt, job.paneId);
+	if (runtime === "wezterm") return weztermKillPane(rt, job);
 	return herdrKillPane(rt, job.paneId);
 }
 
@@ -194,6 +194,6 @@ export async function closePaneConfirmed(rt: WorkerRuntime, job: Job): Promise<s
 	const runtime = runtimeOf(job);
 	if (runtime === null) return unknownRuntimeRefusal(job);
 	if (job.paneId === null) return null;
-	if (runtime === "wezterm") return weztermClosePaneConfirmed(rt, job.paneId);
+	if (runtime === "wezterm") return weztermClosePaneConfirmed(rt, job);
 	return herdrClosePaneConfirmed(rt, job.paneId);
 }

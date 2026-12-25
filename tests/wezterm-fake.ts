@@ -47,6 +47,8 @@ export interface WeztermFakeOptions {
 export interface WeztermFake {
 	/** The calls that the fake received. */
 	calls: string[][];
+	/** The environment passed to each call, parallel to `calls`. */
+	envs: Array<NodeJS.ProcessEnv | undefined>;
 	/** The panes that the fake holds now. */
 	panes: Set<string>;
 	/** The ids of the panes that the fake closed. */
@@ -56,7 +58,7 @@ export interface WeztermFake {
 	/** The programs that the fake started. */
 	started: string[][];
 	/** The answer of the fake for one call. */
-	answer: (args: string[]) => { code: number; stdout: string; stderr: string };
+	answer: (args: string[], env?: NodeJS.ProcessEnv) => { code: number; stdout: string; stderr: string };
 }
 
 /**
@@ -88,6 +90,7 @@ export function weztermFake(options: WeztermFakeOptions = {}): WeztermFake {
 	process.env.WEZTERM_PANE = "1";
 	const state: WeztermFake = {
 		calls: [],
+		envs: [],
 		panes: new Set<string>(),
 		closed: [],
 		sends: [],
@@ -97,8 +100,12 @@ export function weztermFake(options: WeztermFakeOptions = {}): WeztermFake {
 	const counter = { next: options.nextPane ?? 100 };
 	for (const pane of options.panes ?? []) state.panes.add(String(pane.paneId));
 
-	const answer = (args: string[]): { code: number; stdout: string; stderr: string } => {
+	const answer = (
+		args: string[],
+		env?: NodeJS.ProcessEnv,
+	): { code: number; stdout: string; stderr: string } => {
 		state.calls.push(args);
+		state.envs.push(env);
 		if (args[0] === "list") {
 			if (options.listCode !== undefined && options.listCode !== 0) {
 				return { code: options.listCode, stdout: "", stderr: "" };

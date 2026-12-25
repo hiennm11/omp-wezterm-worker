@@ -64,6 +64,7 @@ omp-wezterm-worker/
 │   │   ├── pane.ts              the panes of a worker: state, read, steer and close
 │   │   ├── pane-herdr.ts        the Herdr panes
 │   │   ├── pane-wezterm.ts      the WezTerm panes
+│   │   ├── wezterm-instance.ts  WezTerm GUI instance scoping and pure process decisions
 │   │   ├── pane-runtime.ts      the selection of the pane runtime
 │   │   ├── pane-session.ts      the guard of a pane session
 │   │   ├── pane-id.ts           the pane id at the boundary of the CLI
@@ -421,6 +422,8 @@ omp-wezterm-worker/
 │   ├── expected-stop-loss.test.ts expected stops and unstarted runs create no execution_loss event
 │   ├── install-skills.test.ts    safe skill install and uninstall
 │   └── handoff.test.ts             the handoff note generator, read-only source and CLI script
+│   ├── handoff.test.ts             the handoff note generator, read-only source and CLI script
+│   └── wezterm-instance.test.ts    WezTerm instance scoping, socket routing and process checks
 ├── docs/
 │   ├── usage.md                 the parameters of a spawn and the tasks of a worker
 │   ├── lifecycle.md             the life of a worker and its cancellation
