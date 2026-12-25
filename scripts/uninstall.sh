@@ -13,6 +13,8 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # shellcheck source=scripts/_paths.sh
 . "$(dirname "${BASH_SOURCE[0]}")/_paths.sh"
+# shellcheck source=scripts/_skills.sh
+. "$(dirname "${BASH_SOURCE[0]}")/_skills.sh"
 
 # This script must run in a Windows bash (Git Bash / MSYS2). Under WSL the
 # `omp` on PATH is the Linux build and it would modify the wrong OMP install.
@@ -74,13 +76,9 @@ else
 	rm -rf "$PLUGIN_DIR/node_modules/$PKG_NAME" 2>/dev/null || true
 fi
 
-SKILL_DIR="$AGENT_DIR/skills/wezterm-omp-pane-ops"
-if [ -d "$SKILL_DIR" ]; then
-	echo "==> Removing skill $SKILL_DIR"
-	rm -rf "$SKILL_DIR"
-else
-	echo "==> No skill at $SKILL_DIR"
-fi
+for SKILL_NAME in "${SKILL_NAMES[@]}"; do
+	uninstall_skill_dir "$AGENT_DIR/skills/$SKILL_NAME"
+done
 
 if [ "$KEEP_CONFIG" -eq 0 ]; then
 	if [ -f "$CONFIG_FILE" ]; then

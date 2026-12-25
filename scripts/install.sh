@@ -13,6 +13,8 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # shellcheck source=scripts/_paths.sh
 . "$(dirname "${BASH_SOURCE[0]}")/_paths.sh"
+# shellcheck source=scripts/_skills.sh
+. "$(dirname "${BASH_SOURCE[0]}")/_skills.sh"
 
 # This script must run in a Windows bash (Git Bash / MSYS2). Under WSL the
 # `omp` on PATH is the Linux build, it reports a Linux agent directory, and
@@ -82,16 +84,8 @@ echo "==> Linking $REPO_ROOT_WIN into the OMP plugin registry"
 # is not in the extension: how to deliver Enter to a pane, how to relocate a
 # session, and the Windows shell traps. A copy in the agent skills directory
 # is picked up on the next session start.
-for SKILL_NAME in wezterm-omp-pane-ops worker-eval; do
-	SKILL_SRC="$REPO_ROOT/skills/$SKILL_NAME/SKILL.md"
-	SKILL_DIR="$AGENT_DIR/skills/$SKILL_NAME"
-	if [ -f "$SKILL_SRC" ]; then
-		mkdir -p "$SKILL_DIR"
-		cp "$REPO_ROOT/skills/$SKILL_NAME/"*.md "$SKILL_DIR/"
-		echo "==> Installed skill: $SKILL_DIR/SKILL.md"
-	else
-		echo "==> Skill source not found, skipped: $SKILL_SRC" >&2
-	fi
+for SKILL_NAME in "${SKILL_NAMES[@]}"; do
+	install_skill_dir "$REPO_ROOT/skills/$SKILL_NAME" "$AGENT_DIR/skills/$SKILL_NAME"
 done
 
 if [ "$WRITE_CONFIG" -eq 1 ]; then
