@@ -145,6 +145,8 @@ test("WezTerm saves the last screen before closing the pane and names the file i
 		assert.ok(readIdx !== -1, "expected a get-text call");
 		assert.ok(closeIdx !== -1, "expected a kill-pane call");
 		assert.ok(readIdx < closeIdx, "pane read must run before pane close");
+		/* Without a start line, WezTerm returns the visible screen only. */
+		assert.deepEqual(fake.calls[readIdx].slice(-2), ["--start-line", "-200"]);
 	} finally {
 		rt.closeDb();
 		rmSync(dir, { recursive: true, force: true });
@@ -191,6 +193,12 @@ test("a failed pane read keeps the original error and still closes the pane on W
 	const { dir, sessionDir } = freshSession();
 	const fake = weztermFake({ failGetText: true });
 	const rt = weztermRuntime(fake);
+	/* A failed read can still print text. That text is not the screen. */
+	const wezterm = rt.wezterm;
+	rt.wezterm = async (args, env) => {
+		const res = await wezterm(args, env);
+		return args[0] === "get-text" ? { ...res, stdout: "half a screen" } : res;
+	};
 	try {
 		const job = weztermJob(sessionDir);
 		const failure = await launchProgram(

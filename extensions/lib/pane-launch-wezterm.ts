@@ -13,6 +13,7 @@
 import { backendLabel, readBackend } from "./backend.ts";
 import type { Job } from "./job.ts";
 import { awaitEvidence, type DeliveryProof } from "./launch-delivery.ts";
+import { LAUNCH_SCREEN_LINES, saveLaunchScreen } from "./launch-screen.ts";
 import { killPane } from "./pane.ts";
 import { weztermPaneId } from "./pane-id.ts";
 import { describeFailure } from "./process.ts";
@@ -65,9 +66,16 @@ export async function launchWezterm(
 	if (proof) {
 		const delivery = await awaitEvidence(job, proof, rt.deliveryBound);
 		if (!delivery.delivered) {
+			/* `paneTail` reads only the visible screen of WezTerm. A negative
+			   start line reaches into the scrollback. */
+			const read = await rt.wezterm(
+				["get-text", "--pane-id", paneId, "--start-line", `-${LAUNCH_SCREEN_LINES}`],
+				socketEnv,
+			);
+			const note = saveLaunchScreen(job.sessionDir, read.code === 0 ? read.stdout : "");
 			await killPane(rt, job);
 			job.paneId = null;
-			return delivery.error;
+			return `${delivery.error}${note}`;
 		}
 	}
 
