@@ -23,8 +23,8 @@ import { type RunFn, type RunResult, run } from "./process.ts";
 import { loadRuns, persistRuns } from "./runs.ts";
 import { createSessionRecoveryState, type SessionRecoveryState } from "./session-recovery.ts";
 import type { OwnerToolDefinition, WorkerToolDefinition } from "./tool-definition.ts";
-import { isProcessAlive } from "./wezterm-instance.ts";
 import { evictJobTranscripts, type TranscriptCache } from "./transcript-cache.ts";
+import { isProcessAlive } from "./wezterm-instance.ts";
 import type { PendingWriteStep } from "./write-retry.ts";
 
 /** How long all polls of the session pause after one lock error, in milliseconds. */

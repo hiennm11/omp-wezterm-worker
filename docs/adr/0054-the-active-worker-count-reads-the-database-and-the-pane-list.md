@@ -29,3 +29,6 @@ launch:
 The result is that `maxActiveWorkers` now covers every tab and every session
 that uses the same state directory. One tab cannot pass the limit by ignoring
 the live workers of another tab.
+
+ADR 0064 (`docs/adr/0064-a-launch-reserves-its-slot-in-the-database.md`) adds
+database slot reservations so parallel launches cannot take the same free slot.

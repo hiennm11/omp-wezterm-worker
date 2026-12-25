@@ -63,6 +63,12 @@ CREATE TABLE IF NOT EXISTS launch_attempts (
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS launch_reservations (
+  job_id TEXT PRIMARY KEY,
+  process_id INTEGER NOT NULL,
+  process_started_at TEXT,
+  created_at INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS resource_groups (
   id TEXT PRIMARY KEY,
   session_dir TEXT NOT NULL,

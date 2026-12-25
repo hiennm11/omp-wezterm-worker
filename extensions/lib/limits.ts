@@ -7,8 +7,18 @@
  */
 
 import type { WorkerConfig } from "./config.ts";
+import type { LifecycleDb } from "./db.ts";
 import { isActive, type Job } from "./job.ts";
+import {
+	classifyReservations,
+	deleteLaunchReservation,
+	insertLaunchReservation,
+	loadLaunchReservations,
+	type ProcessProbe,
+} from "./launch-reservations.ts";
+import { ensureOwnProcessStart } from "./owner.ts";
 import { type PaneState, paneStatesOf } from "./pane.ts";
+import { readProcessStart } from "./process-table.ts";
 import { loadActiveRuns, loadRunsByIds } from "./runs.ts";
 import type { WorkerRuntime } from "./runtime.ts";
 
@@ -119,38 +129,74 @@ export function launchRefusal(
 	return null;
 }
 
+function loadStoredForActiveCount(db: LifecycleDb, local: ReadonlyMap<string, Job>): Job[] {
+	const activeStored = loadActiveRuns(db);
+	const storedIds = new Set(activeStored.map((job) => job.id));
+	const missingLocalIds = [...local.values()]
+		.filter((job) => isActive(job) && job.paneId !== null && !storedIds.has(job.id))
+		.map((job) => job.id);
+	const localStored = missingLocalIds.length > 0 ? loadRunsByIds(db, missingLocalIds) : [];
+	return [...activeStored, ...localStored];
+}
+
 /**
  * Check the limits and reserve a job id.
  *
- * Reads the database and pane states first when `maxActiveWorkers` is positive,
- * then runs the limit check and id reservation in one synchronous step.
+ * When `maxActiveWorkers` is positive, reads the runs, panes, and reservations
+ * first, probes foreign reservation processes, then runs the final check and
+ * inserts the reservation row inside one synchronous write transaction.
  */
 export async function admitLaunch(
 	rt: WorkerRuntime,
 	sessionFile: string | null | undefined,
 ): Promise<{ jobId: string } | { refusal: Refusal }> {
-	let stored: Job[] = [];
-	let panes = new Map<string, PaneState>();
-	if (rt.config.maxActiveWorkers > 0 && !isWorkerSession(sessionFile)) {
-		const db = rt.openDb();
-		const activeStored = loadActiveRuns(db);
-		const storedIds = new Set(activeStored.map((job) => job.id));
-		const missingLocalIds = [...rt.jobs.values()]
-			.filter((job) => isActive(job) && job.paneId !== null && !storedIds.has(job.id))
-			.map((job) => job.id);
-		const localStored = missingLocalIds.length > 0 ? loadRunsByIds(db, missingLocalIds) : [];
-		stored = [...activeStored, ...localStored];
-		const withPanes = activeCandidates(rt.jobs, stored).filter((job) => job.paneId !== null);
-		if (withPanes.length > 0) {
-			panes = await paneStatesOf(rt, withPanes);
-		}
+	if (rt.config.maxActiveWorkers <= 0 || isWorkerSession(sessionFile)) {
+		const refusal = launchRefusal(rt.jobs, rt.requestLaunches, rt.config, sessionFile, []);
+		if (refusal) return { refusal };
+		const jobId = rt.nextJobId();
+		rt.requestLaunches.push(jobId);
+		return { jobId };
 	}
-	const activeIds = rt.config.maxActiveWorkers > 0 ? countActiveWorkers(rt.jobs, stored, panes) : [];
-	const refusal = launchRefusal(rt.jobs, rt.requestLaunches, rt.config, sessionFile, activeIds);
-	if (refusal) return { refusal };
-	const jobId = rt.nextJobId();
-	rt.requestLaunches.push(jobId);
-	return { jobId };
+
+	const db = rt.openDb();
+	const initialStored = loadStoredForActiveCount(db, rt.jobs);
+	const withPanes = activeCandidates(rt.jobs, initialStored).filter((job) => job.paneId !== null);
+	const panes = withPanes.length > 0 ? await paneStatesOf(rt, withPanes) : new Map<string, PaneState>();
+
+	await ensureOwnProcessStart(rt);
+	const initialReservations = loadLaunchReservations(db);
+	const probes = new Map<number, ProcessProbe>();
+	for (const reservation of initialReservations) {
+		if (reservation.processId === rt.processId || probes.has(reservation.processId)) continue;
+		probes.set(reservation.processId, await readProcessStart(rt, reservation.processId));
+	}
+
+	return db.write(() => {
+		const stored = loadStoredForActiveCount(db, rt.jobs);
+		const reservations = loadLaunchReservations(db);
+		const { activeIds: reservationIds, staleIds } = classifyReservations(
+			reservations,
+			{ processId: rt.processId, processStartedAt: rt.processStartedAt },
+			probes,
+		);
+		for (const staleJobId of staleIds) {
+			deleteLaunchReservation(db, staleJobId);
+		}
+		const activeIds = [...new Set([...countActiveWorkers(rt.jobs, stored, panes), ...reservationIds])];
+		const refusal = launchRefusal(rt.jobs, rt.requestLaunches, rt.config, sessionFile, activeIds);
+		if (refusal) return { refusal };
+		const jobId = rt.nextJobId();
+		insertLaunchReservation(db, {
+			jobId,
+			processId: rt.processId,
+			processStartedAt: rt.processStartedAt,
+			createdAt: Date.now(),
+		});
+		db.onCommit(() => {
+			rt.requestLaunches.push(jobId);
+		});
+		return { jobId };
+	});
 }
 
 /** A user prompt starts a new request. */

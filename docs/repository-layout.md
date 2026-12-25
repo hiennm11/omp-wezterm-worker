@@ -79,6 +79,7 @@ omp-wezterm-worker/
 │   │   ├── prune.ts             the decision of the prune
 │   │   ├── prune-report.ts      the report of the prune
 │   │   ├── spawn.ts             starting and resuming a worker
+│   │   ├── spawn-backend.ts     routing a validated spawn to the chosen backend
 │   │   ├── spawn-claude.ts      starting a Claude Code worker
 │   │   ├── resume-claude.ts     resuming a Claude Code worker
 │   │   ├── resume-guard.ts      the pane check of the source run of a resume
@@ -98,6 +99,7 @@ omp-wezterm-worker/
 │   │   ├── release-state.ts     the state of a run that a release gives away
 │   │   ├── steer-native.ts      steering a worker that runs a native backend
 │   │   ├── limits.ts            the launch limits and the nested-worker rule
+│   │   ├── launch-reservations.ts slot reservations in the database during a launch
 │   │   ├── monitor.ts           watching a worker and the deadline rules
 │   │   ├── monitor-authority.ts the authority of a monitor to end a worker
 │   │   ├── monitor-actions.ts   the counted actions of a monitor
@@ -275,6 +277,7 @@ omp-wezterm-worker/
 │   ├── stop-reconcile.test.ts   the reconciliation of the pending stop intents
 │   ├── stop-intent-gate.test.ts the gate of a pending stop intent
 │   ├── limits.test.ts           the launch limits
+│   ├── launch-reservation.test.ts database slot reservations and failed launch attempt states
 │   ├── active-count.test.ts     counting active workers from the database and the pane list
 │   ├── usage.test.ts            the measured token usage
 │   ├── monitor.test.ts          the timeout, the idle limit and the result rule

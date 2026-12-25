@@ -452,6 +452,13 @@ One attempt to start a worker, with its own identity and reservation state.
 The owner of the task settles it. Another session leaves it alone.
 _Avoid_: Launch, spawn, request
 
+**Launch reservation**:
+A short-lived row in `launch_reservations` that holds one `maxActiveWorkers`
+slot during a launch. A launch inserts the row inside one write transaction and
+deletes it in a `finally` block. A row of a dead process does not count and is
+removed. See ADR 0064.
+_Avoid_: Launch attempt, slot lock, pending launch
+
 **Unresolved launch**:
 A launch attempt that a crash left without a receipt. It holds no counted capacity. It raises one event and waits for the owner.
 _Avoid_: Failed launch, lost worker, uncertain launch
