@@ -95,6 +95,7 @@ export const CHECKED_DOCUMENTS = [
 	"docs/adr/0059-a-locked-database-delays-the-end-of-a-run.md",
 	"docs/adr/0060-the-recovery-of-a-session-survives-a-locked-database.md",
 	"docs/adr/0061-a-blocked-completion-wakes-the-owner.md",
+	"docs/adr/0062-a-known-outcome-gives-no-second-message.md",
 	"docs/plans/recoverable-omp-supervision.md",
 	"docs/plans/worker-eval-v0.1.md",
 	"docs/evidence/claude-permission-box.md",

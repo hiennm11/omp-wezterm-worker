@@ -45,13 +45,18 @@ import { runWriteStep } from "./write-retry.ts";
  * edited something owns that output, so the checkout survives the worker and
  * is released only by wezterm_worker_cleanup.
  */
+export interface FinalizeJobOptions extends CommitRunEndOptions {
+	/** True when the owner or a deadline intentionally stopped the run. */
+	expectedStop?: boolean;
+}
+
 export async function finalizeJob(
 	rt: WorkerRuntime,
 	job: Job,
 	status: JobStatus,
 	error: string | null,
 	result: string | null,
-	options?: CommitRunEndOptions,
+	options?: FinalizeJobOptions,
 ): Promise<void> {
 	commitRunEnd(rt, job, status, error, result, options);
 	rt.stopMonitor(job.id);
@@ -81,8 +86,9 @@ export async function finalizeJob(
 	// worker. A native worker writes no transcript, so the close of its
 	// ledger must not wait for one.
 	if (status !== "completed") {
+		const expectedStop = options?.expectedStop ?? status === "cancelled";
 		runWriteStep(rt, `ledger:${job.id}`, () => {
-			closeLedger(rt.openDb(), job, Date.now());
+			closeLedger(rt.openDb(), job, Date.now(), { expectedStop });
 		});
 	}
 
@@ -170,7 +176,7 @@ export async function stopJob(
 			// until commitRunEnd succeeds so a lock rollback preserves the cancel.
 			job.paneClosed = true;
 			const result = status === "failed" ? (deadlineReportedResult(rt, job) ?? job.result) : job.result;
-			await finalizeJob(rt, job, status, error, result, { stopIntentId: intentId });
+			await finalizeJob(rt, job, status, error, result, { stopIntentId: intentId, expectedStop: true });
 			return { stopped: true, error: null };
 		}
 		job.pendingStop.failure = failure;
@@ -226,7 +232,7 @@ export async function cancelJob(rt: WorkerRuntime, job: Job, evidenceNote?: stri
 		if (readStopIntent(rt.openDb(), intentId)?.state === "pending") {
 			failStopIntent(rt.openDb(), intentId, Date.now());
 		}
-		await finalizeJob(rt, job, "cancelled", attestedCancelReason(note), job.result);
+		await finalizeJob(rt, job, "cancelled", attestedCancelReason(note), job.result, { expectedStop: true });
 		return { stopped: true, error: null, unconfirmed: true, evidenceNote: note };
 	} finally {
 		rt.stopping.delete(job.id);
@@ -280,7 +286,7 @@ export async function settleDetachedJob(rt: WorkerRuntime, job: Job): Promise<vo
 	}
 	job.paneClosed = true;
 	const result = pending.status === "failed" ? (deadlineReportedResult(rt, job) ?? job.result) : job.result;
-	await finalizeJob(rt, job, pending.status, pending.error, result);
+	await finalizeJob(rt, job, pending.status, pending.error, result, { expectedStop: true });
 }
 
 /**
@@ -296,7 +302,7 @@ export async function settleDetachedAgyJob(rt: WorkerRuntime, job: Job): Promise
 	if (pending !== null) {
 		job.paneClosed = true;
 		const result = pending.status === "failed" ? (deadlineReportedResult(rt, job) ?? job.result) : job.result;
-		await finalizeJob(rt, job, pending.status, pending.error, result);
+		await finalizeJob(rt, job, pending.status, pending.error, result, { expectedStop: true });
 		return;
 	}
 	const db = rt.openDb();

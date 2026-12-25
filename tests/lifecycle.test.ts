@@ -33,6 +33,7 @@ function runningJob(): Job {
 		closePaneOnFinish: true,
 		...freshRunState(0),
 		status: "running",
+		startedAt: 1000,
 		paneId: "w1:p7",
 		runtime: "herdr",
 	};

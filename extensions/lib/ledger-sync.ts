@@ -34,6 +34,14 @@ export interface LedgerRun {
 	sessionFile: string | null;
 	/** The number of assistant turns that the transcript held before the run started. */
 	baselineTurns: number;
+	/** When the run started, or null when the run never started. */
+	startedAt?: number | null;
+}
+
+/** Options that control whether closing the ledger raises an `execution_loss` event. */
+export interface CloseLedgerOptions {
+	/** True when the owner or a deadline intentionally stopped the run. */
+	expectedStop?: boolean;
 }
 
 /**
@@ -146,14 +154,22 @@ export function transcriptOf(run: LedgerRun): string | null {
  * Close the ledger of a run that stopped.
  *
  * The sync writes what the transcript still shows. Every row that stays open
- * becomes unknown, because the worker stopped without settling it. The run
- * gets one event that names the lost executions.
+ * becomes unknown, because the worker stopped without settling it. An
+ * unexpected stop of a started run gets one event that names the lost
+ * executions. An expected stop or a run that never started creates no event.
  */
-export function closeLedger(db: LifecycleDb, run: LedgerRun, now: number): void {
+export function closeLedger(
+	db: LifecycleDb,
+	run: LedgerRun,
+	now: number,
+	options?: CloseLedgerOptions,
+): void {
 	const file = transcriptOf(run);
 	if (file) syncExecutions(db, run.id, readCallLedger(file), run.baselineTurns, now);
 	const lost = markOpenUnknown(db, run.id, now);
 	if (lost === 0) return;
+	if (options?.expectedStop) return;
+	if (run.startedAt === null) return;
 	createEvent(
 		db,
 		`ev-${run.id}-ledger-execution_loss`,
