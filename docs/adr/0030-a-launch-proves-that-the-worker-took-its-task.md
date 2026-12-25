@@ -1,6 +1,6 @@
 # A launch proves that the worker took its task
 
-Status: accepted. The owner chose this design on 2026-11-11. The amendment of 2026-11-27 keeps the decision and changes the proof of a resume.
+Status: accepted. The owner chose this design on 2026-11-11. The amendment of 2026-11-27 keeps the decision and changes the proof of a resume. The amendment of 2026-12-25 keeps the decision and keeps the last screen of a failed launch.
 
 ## Context
 
@@ -120,3 +120,25 @@ spawn creates its own session directory.
 The wait, the one Enter and the failure path stay as they are. The launch
 never sends the text again. A resume whose proof stays absent after the
 Enter fails, and the launch closes the pane that it opened.
+
+## Amendment of 2026-12-25
+
+Issue 240 reported a launch that failed without a trace of its cause. The
+launch closes the pane when the proof of the delivery stays absent. The screen
+of the pane goes with it.
+
+The launch now reads the last 200 lines of the pane before it closes the pane.
+It does so on Herdr and on WezTerm. It writes the text to the file
+`launch-screen.txt` in the session directory of the worker. The error of the
+launch names that file.
+
+The screen is in a file and not in the error text. The Claude Code backend and
+the Antigravity CLI backend search the error text for the marks of a startup
+block. Those marks are `agent_not_ready` and `does not accept an instruction
+yet`. A screen can hold such a text. A screen in the error would then turn a
+failed delivery into a startup block, and the pane would stay open. A screen of
+200 lines also makes the reply of the tool hard to read.
+
+A failed read, an empty screen or a failed write does not change the result of
+the launch. The launch closes the pane and returns its error without the name
+of a file. The wait, the one Enter and the number of prompts stay as they are.

@@ -2,13 +2,13 @@
  * The tools that act on a worker which is still running.
  *
  * `wezterm_worker_steer`, `wezterm_worker_peek` and `wezterm_worker_cancel`
- * all need a live pane. The tests start a worker with a long task, so the
- * worker is still running when the test acts on it.
+ * all need a live pane. The tests start a worker with a task that waits, so
+ * the worker is still running when the test acts on it.
  */
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -22,9 +22,14 @@ import {
 	detailBoolean,
 	detailNumber,
 	detailString,
+	gatedTask,
+	RELEASE_FILE,
+	RUNTIME,
 	readTranscript,
 	removeDir,
 	sessionContext,
+	type TestHost,
+	type ToolResult,
 	waitFor,
 } from "./harness.ts";
 
@@ -35,11 +40,19 @@ function hasProgram(name: string): boolean {
 
 const CAN_RUN = hasProgram("omp") && hasProgram("herdr") && process.env.HERDR_ENV === "1";
 
-/** A task that keeps the worker busy for a while. */
-const LONG_TASK =
-	"Count from 1 to 200 slowly. Write one number per line into a file named count.txt " +
-	"in the current working directory, using the write tool, one number at a time. " +
-	"Then reply with the word DONE.";
+/**
+ * The ids of a spawn. A spawn without a pane fails the test with the reply of
+ * the tool and with the last screen of the launch, because the pane is gone.
+ */
+function spawnedIds(host: TestHost, spawned: ToolResult): { workerId: string; paneId: string } {
+	const workerId = detailString(spawned.details, "workerId") ?? "";
+	const paneId = detailString(spawned.details, "paneId") ?? "";
+	const file = join(host.stateDir, "sessions", workerId, "launch-screen.txt");
+	const screen = existsSync(file) ? `\nlaunch-screen.txt:\n${readFileSync(file, "utf8")}` : "";
+	assert.ok(paneId, `The spawn tool returned no pane id: ${host.text(spawned)}${screen}`);
+	assert.ok(workerId, "The spawn tool returned no worker id");
+	return { workerId, paneId };
+}
 
 test("a running worker can be steered, peeked at and cancelled", {
 	skip: !CAN_RUN ? "omp or herdr is not available, or this is not a Herdr session" : false,
@@ -48,17 +61,15 @@ test("a running worker can be steered, peeked at and cancelled", {
 	const stateDir = mkdtempSync(join(tmpdir(), "wt-live-state-"));
 	const host = createHost({ stateDir, cwd: repo });
 	await host.fire("session_start", sessionContext(repo));
+	const herdr = RUNTIME.herdr;
 
 	try {
 		const spawned = await host.call("wezterm_spawn_worker", {
-			task: LONG_TASK,
+			task: gatedTask("Then reply with the word DONE."),
 			cwd: repo,
 			label: "live",
 		});
-		const workerId = detailString(spawned.details, "workerId") ?? "";
-		const paneId = detailString(spawned.details, "paneId") ?? "";
-		assert.ok(workerId, "The spawn tool returned no worker id");
-		assert.ok(paneId, "The spawn tool returned no pane id");
+		const { workerId, paneId } = spawnedIds(host, spawned);
 
 		// --- the pane is alive ---
 		const alive = await waitFor(() => currentPanes().includes(paneId), 30_000, 500);
@@ -76,9 +87,20 @@ test("a running worker can be steered, peeked at and cancelled", {
 		// worker that is busy can leave the delivery unconfirmed, and the
 		// tool then says so. The test reads the transcript below, so the
 		// receipt is proved there and not by the reply of the tool.
+		//
+		// The worker waits for the release file. The test writes it only after
+		// Herdr took the prompt of the steer, so the worker cannot end its task
+		// before the steering message arrives.
+		RUNTIME.herdr = async (args, env) => {
+			const res = await herdr(args, env);
+			if (args[0] === "agent" && args[1] === "prompt" && res.code === 0) {
+				writeFileSync(join(repo, RELEASE_FILE), "go\n", "utf8");
+			}
+			return res;
+		};
 		const steered = await host.call("wezterm_worker_steer", {
 			workerId,
-			message: "Stop counting. Reply with the word STEERED and nothing else.",
+			message: "Do not reply DONE. Reply with the word STEERED and nothing else.",
 		});
 		const confirmed = steered.isError === undefined;
 		if (confirmed) {
@@ -90,15 +112,13 @@ test("a running worker can be steered, peeked at and cancelled", {
 
 		// --- the worker receives the steering message ---
 		//
-		// The worker may finish the original task before the steering message
-		// arrives. That is a valid race, not a failure. The behaviour under
-		// test is that the steering message reaches the worker, so the test
-		// reads the transcript and looks for it there.
+		// The behaviour under test is that the steering message reaches the
+		// worker, so the test reads the transcript and looks for it there.
 		const sessionDir = join(stateDir, "sessions", workerId);
 		const received = await waitFor(
 			() => {
 				const messages = readTranscript(sessionDir);
-				return messages.some((m) => m.role === "user" && m.text.includes("Stop counting"));
+				return messages.some((m) => m.role === "user" && m.text.includes("Do not reply DONE"));
 			},
 			60_000,
 			500,
@@ -131,6 +151,7 @@ test("a running worker can be steered, peeked at and cancelled", {
 			);
 		}
 	} finally {
+		RUNTIME.herdr = herdr;
 		await host.cleanup();
 		await removeDir(repo);
 	}
@@ -152,9 +173,7 @@ test("a running worker can be cancelled and only its pane closes", {
 			cwd: repo,
 			label: "cancel",
 		});
-		const workerId = detailString(spawned.details, "workerId") ?? "";
-		const paneId = detailString(spawned.details, "paneId") ?? "";
-		assert.ok(workerId, "The spawn tool returned no worker id");
+		const { workerId, paneId } = spawnedIds(host, spawned);
 
 		const alive = await waitFor(() => currentPanes().includes(paneId), 30_000, 500);
 		assert.ok(alive, "The worker pane never appeared");
@@ -196,9 +215,7 @@ test("a worker past its deadline is stopped and its pane is confirmed closed", {
 			label: "deadline",
 			timeoutMs: 5_000,
 		});
-		const workerId = detailString(spawned.details, "workerId") ?? "";
-		const paneId = detailString(spawned.details, "paneId") ?? "";
-		assert.ok(workerId, "The spawn tool returned no worker id");
+		const { workerId, paneId } = spawnedIds(host, spawned);
 
 		const alive = await waitFor(() => currentPanes().includes(paneId), 30_000, 500);
 		assert.ok(alive, "The worker pane never appeared");
@@ -243,9 +260,7 @@ test("a session releases the worker that it started, and the worker keeps runnin
 			cwd: repo,
 			label: "release",
 		});
-		const workerId = detailString(spawned.details, "workerId") ?? "";
-		const paneId = detailString(spawned.details, "paneId") ?? "";
-		assert.ok(workerId, "The spawn tool returned no worker id");
+		const { workerId, paneId } = spawnedIds(host, spawned);
 
 		const released = await host.call("wezterm_worker_release", { workerId });
 		assert.equal(released.isError, undefined, `The release tool failed: ${host.text(released)}`);

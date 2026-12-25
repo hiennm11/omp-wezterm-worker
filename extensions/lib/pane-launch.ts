@@ -24,7 +24,8 @@ import {
 	type ReadyProof,
 	sessionEvidence,
 } from "./launch-delivery.ts";
-import { killPane, sendToPane } from "./pane.ts";
+import { LAUNCH_SCREEN_LINES, saveLaunchScreen } from "./launch-screen.ts";
+import { killPane, paneTail, sendToPane } from "./pane.ts";
 import { launchWezterm } from "./pane-launch-wezterm.ts";
 import { describeFailure } from "./process.ts";
 import type { WorkerRuntime } from "./runtime.ts";
@@ -135,9 +136,11 @@ export async function launchProgram(
 		   launch must name a worker that received its task. */
 		const delivery = await awaitDelivery(rt, job, found, rt.deliveryBound);
 		if (!delivery.delivered) {
+			/* The read comes before the close, because the screen goes with the pane. */
+			const note = saveLaunchScreen(job.sessionDir, await paneTail(rt, job, LAUNCH_SCREEN_LINES));
 			await killPane(rt, job);
 			job.paneId = null;
-			return delivery.error;
+			return `${delivery.error}${note}`;
 		}
 	}
 	job.tabId = opened.tabId;
