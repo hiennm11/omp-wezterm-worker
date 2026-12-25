@@ -8,6 +8,7 @@ import { readBackend, unimplementedRunRefusal } from "../lib/backend.ts";
 import { checkComms } from "../lib/comms-check.ts";
 import type { ToolCtx } from "../lib/host.ts";
 import { isActive } from "../lib/job.ts";
+import { releaseLaunchReservation } from "../lib/launch-reservations.ts";
 import { admitLaunch } from "../lib/limits.ts";
 import { monitorJob, monitorNativeJob } from "../lib/monitor.ts";
 import { acquireTask, bindSession, maySupervise, taskKey } from "../lib/owner.ts";
@@ -109,76 +110,80 @@ export function registerResumeTool({ pi, rt, deliver }: ToolDeps): void {
 				}
 				const admitted = await admitLaunch(rt, ctx.sessionManager?.getSessionFile?.());
 				if ("refusal" in admitted) return refusalReply(admitted.refusal);
-				if (!isSubagent(ctx)) bindSession(rt, ctx.sessionManager);
-				const acquisition = await acquireTask(rt, admitted.jobId);
-				if (!maySupervise(acquisition)) {
-					return reply(
-						`The task of worker ${admitted.jobId} cannot be acquired: ${acquisition.acquired ? "" : acquisition.reason}`,
-						{ acquired: false },
-						true,
-					);
-				}
-				/* A native worker resumes in the same native session. A run
-			   without a native session id cannot be resumed, because the
-			   extension never starts a different session behind the owner's
-			   back. */
-				const backend = readBackend(job);
-				const sessionId = job.nativeSessionId ?? null;
-				if (backend !== "omp" && !sessionId) {
-					return reply(
-						`Worker ${job.id} has no native session id. It cannot be resumed.`,
-						{ workerId: job.id, backend },
-						true,
-					);
-				}
-				const resumed =
-					backend === "omp"
-						? await resumeWorker(rt, job, {
-								jobId: admitted.jobId,
-								message: params.message,
-								placement:
-									params.placement === "split" || params.placement === "tab"
-										? params.placement
-										: rt.config.placement,
-							})
-						: backend === "agy"
-							? await resumeAgyWorker(rt, {
+				try {
+					if (!isSubagent(ctx)) bindSession(rt, ctx.sessionManager);
+					const acquisition = await acquireTask(rt, admitted.jobId);
+					if (!maySupervise(acquisition)) {
+						return reply(
+							`The task of worker ${admitted.jobId} cannot be acquired: ${acquisition.acquired ? "" : acquisition.reason}`,
+							{ acquired: false },
+							true,
+						);
+					}
+					/* A native worker resumes in the same native session. A run
+					   without a native session id cannot be resumed, because the
+					   extension never starts a different session behind the owner's
+					   back. */
+					const backend = readBackend(job);
+					const sessionId = job.nativeSessionId ?? null;
+					if (backend !== "omp" && !sessionId) {
+						return reply(
+							`Worker ${job.id} has no native session id. It cannot be resumed.`,
+							{ workerId: job.id, backend },
+							true,
+						);
+					}
+					const resumed =
+						backend === "omp"
+							? await resumeWorker(rt, job, {
 									jobId: admitted.jobId,
-									source: job,
-									conversationId: sessionId as string,
 									message: params.message,
+									placement:
+										params.placement === "split" || params.placement === "tab"
+											? params.placement
+											: rt.config.placement,
 								})
-							: await resumeClaudeWorker(rt, {
-									jobId: admitted.jobId,
-									source: job,
-									sessionId: sessionId as string,
-									message: params.message,
-								});
-				if (resumed.status === "failed") {
-					settleReportedFailure(rt, resumed.id);
+							: backend === "agy"
+								? await resumeAgyWorker(rt, {
+										jobId: admitted.jobId,
+										source: job,
+										conversationId: sessionId as string,
+										message: params.message,
+									})
+								: await resumeClaudeWorker(rt, {
+										jobId: admitted.jobId,
+										source: job,
+										sessionId: sessionId as string,
+										message: params.message,
+									});
+					if (resumed.status === "failed") {
+						settleReportedFailure(rt, resumed.id);
+						return reply(
+							`Could not resume worker: ${resumed.error ?? "unknown error"}`,
+							{ workerId: resumed.id, status: resumed.status, error: resumed.error },
+							true,
+						);
+					}
+					/* A native worker reports through its own bridge. */
+					if (readBackend(resumed) === "omp") monitorJob(rt, resumed, deliver);
+					else if (readBackend(resumed) === "agy") monitorAgyJob(rt, resumed, deliver);
+					else monitorNativeJob(rt, resumed, deliver);
+					const transcript = resumed.sessionFile ?? resumed.sessionDir;
 					return reply(
-						`Could not resume worker: ${resumed.error ?? "unknown error"}`,
-						{ workerId: resumed.id, status: resumed.status, error: resumed.error },
-						true,
+						`Worker ${job.id} resumed as ${resumed.id} in pane ${resumed.paneId}.\n` +
+							`transcript: ${transcript}\n\n` +
+							"It continues from its transcript. Its next result is delivered back automatically.",
+						{
+							workerId: resumed.id,
+							resumedFrom: job.id,
+							paneId: resumed.paneId,
+							status: resumed.status,
+							transcript,
+						},
 					);
+				} finally {
+					releaseLaunchReservation(rt, admitted.jobId);
 				}
-				/* A native worker reports through its own bridge. */
-				if (readBackend(resumed) === "omp") monitorJob(rt, resumed, deliver);
-				else if (readBackend(resumed) === "agy") monitorAgyJob(rt, resumed, deliver);
-				else monitorNativeJob(rt, resumed, deliver);
-				const transcript = resumed.sessionFile ?? resumed.sessionDir;
-				return reply(
-					`Worker ${job.id} resumed as ${resumed.id} in pane ${resumed.paneId}.\n` +
-						`transcript: ${transcript}\n\n` +
-						"It continues from its transcript. Its next result is delivered back automatically.",
-					{
-						workerId: resumed.id,
-						resumedFrom: job.id,
-						paneId: resumed.paneId,
-						status: resumed.status,
-						transcript,
-					},
-				);
 			});
 		},
 	});

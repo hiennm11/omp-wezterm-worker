@@ -13,11 +13,19 @@ import { createDeliver } from "../extensions/lib/deliver.ts";
 import { pendingEvents } from "../extensions/lib/events.ts";
 import { createGroup } from "../extensions/lib/groups.ts";
 import { freshRunState, type Job } from "../extensions/lib/job.ts";
+import {
+	classifyReservations,
+	insertLaunchReservation,
+	type LaunchReservation,
+	loadLaunchReservations,
+	type ProcessProbe,
+} from "../extensions/lib/launch-reservations.ts";
 import { admitLaunch } from "../extensions/lib/limits.ts";
 import { taskKey } from "../extensions/lib/owner.ts";
 import { acquireOwnership } from "../extensions/lib/ownership.ts";
 import { reconcileAttempts } from "../extensions/lib/recovery.ts";
 import { createRuntime, type WorkerRuntime } from "../extensions/lib/runtime.ts";
+import { AGY_TASK_FILE, spawnAgyWorker } from "../extensions/lib/spawn-agy.ts";
 import { registerResumeTool } from "../extensions/worker-tools/resume.ts";
 import { registerSpawnTool } from "../extensions/worker-tools/spawn.ts";
 
@@ -54,17 +62,16 @@ function makeCtx(cwd: string, sessionId = SESSION_A): unknown {
 	return { cwd, sessionManager: { getSessionFile: () => null, getSessionId: () => sessionId } };
 }
 
-function runtimeWith(
-	stateDir: string,
-	opts: {
-		maxActiveWorkers?: number;
-		maxLaunchesPerRequest?: number;
-		processId?: number;
-		processStartedAt?: string | null;
-		sessionId?: string;
-		exec?: WorkerRuntime["exec"];
-	} = {},
-): WorkerRuntime {
+type RtOpts = {
+	maxActiveWorkers?: number;
+	maxLaunchesPerRequest?: number;
+	processId?: number;
+	processStartedAt?: string | null;
+	sessionId?: string;
+	exec?: WorkerRuntime["exec"];
+};
+
+function makeRuntime(stateDir: string, opts: RtOpts = {}): WorkerRuntime {
 	const rt = createRuntime(opts.exec ?? (async () => ({ code: 0, stdout: "", stderr: "" })));
 	rt.config = {
 		...rt.config,
@@ -76,66 +83,53 @@ function runtimeWith(
 	rt.sessionId = opts.sessionId ?? SESSION_A;
 	rt.paneRuntime = "herdr";
 	if (opts.processId !== undefined) rt.processId = opts.processId;
-	if (opts.processStartedAt !== undefined) rt.processStartedAt = opts.processStartedAt;
+	rt.processStartedAt = opts.processStartedAt !== undefined ? opts.processStartedAt : T0;
 	return rt;
 }
+
+const BASE_JOB = {
+	task: TASK,
+	model: null,
+	tools: null,
+	placement: "tab" as const,
+	sessionFile: null,
+	worktreePath: null,
+	worktreeBranch: null,
+	worktreeOrigin: null,
+	timeoutMs: 0,
+	idleTimeoutMs: 0,
+	closePaneOnFinish: true,
+	status: "completed" as const,
+	startedAt: 1000,
+	finishedAt: 2000,
+	paneClosed: true,
+	runtime: "herdr" as const,
+	backend: "omp" as const,
+};
 
 function completedJob(stateDir: string, id: string, overrides: Partial<Job> = {}): Job {
 	const sessionDir = join(stateDir, "sessions", id);
 	mkdirSync(sessionDir, { recursive: true });
-	return {
-		...freshRunState(1000),
-		id,
-		label: id,
-		task: TASK,
-		cwd: stateDir,
-		model: null,
-		tools: null,
-		placement: "tab",
-		sessionDir,
-		sessionFile: null,
-		worktreePath: null,
-		worktreeBranch: null,
-		worktreeOrigin: null,
-		timeoutMs: 0,
-		idleTimeoutMs: 0,
-		closePaneOnFinish: true,
-		status: "completed",
-		startedAt: 1000,
-		finishedAt: 2000,
-		paneClosed: true,
-		runtime: "herdr",
-		backend: "omp",
-		...overrides,
-	};
+	return { ...freshRunState(1000), ...BASE_JOB, id, label: id, cwd: stateDir, sessionDir, ...overrides };
 }
 
-function insertReservation(rt: WorkerRuntime, jobId: string, pid: number, startedAt: string | null): void {
-	const db = rt.openDb();
-	db.write(() => {
-		db.handle
-			.prepare(
-				"INSERT INTO launch_reservations (job_id, process_id, process_started_at, created_at) VALUES (?, ?, ?, ?)",
-			)
-			.run(jobId, pid, startedAt, 1000);
-	});
-}
-
-function reservationRows(rt: WorkerRuntime): Array<{ job_id: string; process_id: number }> {
-	return rt
-		.openDb()
-		.handle.prepare("SELECT job_id, process_id FROM launch_reservations ORDER BY created_at")
-		.all() as Array<{ job_id: string; process_id: number }>;
+function reservationRows(rt: WorkerRuntime): LaunchReservation[] {
+	return loadLaunchReservations(rt.openDb());
 }
 
 async function withDir(
 	prefix: string,
-	fn: (dir: string, cleanup: (rt: WorkerRuntime) => void) => Promise<void>,
+	fn: (dir: string, mkRt: (opts?: RtOpts) => WorkerRuntime) => Promise<void>,
 ) {
 	const dir = mkdtempSync(join(tmpdir(), prefix));
 	const runtimes: WorkerRuntime[] = [];
+	const mkRt = (opts?: RtOpts) => {
+		const rt = makeRuntime(dir, opts);
+		runtimes.push(rt);
+		return rt;
+	};
 	try {
-		await fn(dir, (rt) => runtimes.push(rt));
+		await fn(dir, mkRt);
 	} finally {
 		for (const rt of runtimes) {
 			for (const id of [...rt.monitors.keys()]) rt.stopMonitor(id.replace(/:reports$/, ""));
@@ -145,72 +139,67 @@ async function withDir(
 	}
 }
 
-async function withHerdrEnv<T>(fn: () => Promise<T>): Promise<T> {
-	const previous = process.env.HERDR_ENV;
-	process.env.HERDR_ENV = "1";
+function assertOnePassed(results: Array<{ jobId: string } | { refusal: { rule: string } }>): void {
+	const passed = results.filter((r) => "jobId" in r);
+	const refused = results.filter((r) => "refusal" in r);
+	assert.equal(passed.length, 1);
+	assert.equal(refused.length, 1);
+	assert.equal((refused[0] as { refusal: { rule: string } }).refusal.rule, "maxActiveWorkers");
+}
+
+async function withEnv<T>(key: "HERDR_ENV" | "WEZTERM_PANE", fn: () => Promise<T>): Promise<T> {
+	const previous = process.env[key];
+	process.env[key] = "1";
 	try {
 		return await fn();
 	} finally {
-		if (previous === undefined) delete process.env.HERDR_ENV;
-		else process.env.HERDR_ENV = previous;
+		if (previous === undefined) delete process.env[key];
+		else process.env[key] = previous;
 	}
 }
 
 test("two runtimes on one state directory launch at the same time with one free slot", async () => {
-	await withDir("wz-res-two-rt-", async (dir, track) => {
-		const rtA = runtimeWith(dir, { processId: 41001, processStartedAt: T0, sessionId: "session-a" });
-		const rtB = runtimeWith(dir, { processId: 41002, processStartedAt: T0, sessionId: "session-b" });
-		track(rtA);
-		track(rtB);
-		const [a, b] = await Promise.all([admitLaunch(rtA, null), admitLaunch(rtB, null)]);
-		const passed = [a, b].filter((r) => "jobId" in r);
-		const refused = [a, b].filter((r) => "refusal" in r);
-		assert.equal(passed.length, 1);
-		assert.equal(refused.length, 1);
-		assert.equal((refused[0] as { refusal: { rule: string } }).refusal.rule, "maxActiveWorkers");
+	await withDir("wz-res-two-rt-", async (_dir, mkRt) => {
+		const alive: WorkerRuntime["exec"] = async () => ({ code: 0, stdout: `${T0}\n`, stderr: "" });
+		const rtA = mkRt({ processId: 41001, sessionId: "a", exec: alive });
+		const rtB = mkRt({ processId: 41002, sessionId: "b", exec: alive });
+		assertOnePassed(await Promise.all([admitLaunch(rtA, null), admitLaunch(rtB, null)]));
 	});
 });
 
 test("two parallel calls in one runtime with one free slot allow exactly one launch", async () => {
-	await withDir("wz-res-one-rt-", async (dir, track) => {
-		const rt = runtimeWith(dir, { processId: 41010, processStartedAt: T0 });
-		track(rt);
-		const [a, b] = await Promise.all([admitLaunch(rt, null), admitLaunch(rt, null)]);
-		const passed = [a, b].filter((r) => "jobId" in r);
-		const refused = [a, b].filter((r) => "refusal" in r);
-		assert.equal(passed.length, 1);
-		assert.equal(refused.length, 1);
-		assert.equal((refused[0] as { refusal: { rule: string } }).refusal.rule, "maxActiveWorkers");
+	await withDir("wz-res-one-rt-", async (_dir, mkRt) => {
+		const rt = mkRt({ processId: 41010 });
+		assertOnePassed(await Promise.all([admitLaunch(rt, null), admitLaunch(rt, null)]));
 	});
 });
 
 test("a reservation of a dead process does not count and the row goes away", async () => {
-	await withDir("wz-res-dead-", async (dir, track) => {
-		const rt = runtimeWith(dir, {
-			processId: 41020,
-			processStartedAt: T0,
-			exec: async () => ({ code: 0, stdout: "", stderr: "" }),
+	await withDir("wz-res-dead-", async (_dir, mkRt) => {
+		const rt = mkRt({ processId: 41020 });
+		insertLaunchReservation(rt.openDb(), {
+			jobId: "wz-dead-1",
+			processId: 99999,
+			processStartedAt: "2026-12-24T00:00:00.000Z",
+			createdAt: 1000,
 		});
-		track(rt);
-		insertReservation(rt, "wz-dead-1", 99999, "2026-12-24T00:00:00.000Z");
-		const admitted = await admitLaunch(rt, null);
-		assert.ok("jobId" in admitted);
+		assert.ok("jobId" in (await admitLaunch(rt, null)));
 		assert.equal(
-			reservationRows(rt).some((r) => r.job_id === "wz-dead-1"),
+			reservationRows(rt).some((r) => r.jobId === "wz-dead-1"),
 			false,
 		);
 	});
 });
 
 test("a reservation of an unreadable process counts and blocks the launch", async () => {
-	await withDir("wz-res-unknown-", async (dir, track) => {
-		const rt = runtimeWith(dir, {
-			processId: 41030,
-			processStartedAt: T0,
-			exec: async () => ({ code: 1, stdout: "", stderr: "access denied" }),
+	await withDir("wz-res-unknown-", async (_dir, mkRt) => {
+		const rt = mkRt({ processId: 41030, exec: async () => ({ code: 1, stdout: "", stderr: "denied" }) });
+		insertLaunchReservation(rt.openDb(), {
+			jobId: "wz-unknown-1",
+			processId: 88888,
+			processStartedAt: "2026-12-24T00:00:00.000Z",
+			createdAt: 1000,
 		});
-		track(rt);
-		insertReservation(rt, "wz-unknown-1", 88888, "2026-12-24T00:00:00.000Z");
 		const admitted = await admitLaunch(rt, null);
 		assert.ok("refusal" in admitted);
 		assert.equal(admitted.refusal.rule, "maxActiveWorkers");
@@ -220,17 +209,15 @@ test("a reservation of an unreadable process counts and blocks the launch", asyn
 });
 
 test("a failed resume through the real tool leaves its attempt as unused", async () => {
-	await withDir("wz-res-resume-unused-", async (dir, track) => {
-		const rt = runtimeWith(dir, {
+	await withDir("wz-res-resume-unused-", async (dir, mkRt) => {
+		const rt = mkRt({
 			processId: 41040,
-			processStartedAt: T0,
-			exec: async (_bin, args) =>
-				args[0] === "--version"
-					? { code: 0, stdout: "omp 1.0", stderr: "" }
-					: { code: 1, stdout: "", stderr: "pane spawn failed" },
+			exec: async (_b, a) =>
+				a[0] === "--version"
+					? { code: 0, stdout: "omp 1", stderr: "" }
+					: { code: 1, stdout: "", stderr: "fail" },
 		});
 		rt.herdr = async () => ({ code: 1, stdout: "", stderr: "herdr spawn failed" });
-		track(rt);
 		const source = completedJob(dir, "wz-src-omp");
 		source.sessionFile = join(source.sessionDir, "2026.jsonl");
 		writeFileSync(source.sessionFile, '{"type":"session"}\n', "utf8");
@@ -241,7 +228,7 @@ test("a failed resume through the real tool leaves its attempt as unused", async
 
 		const resume = makeToolHost(rt).get("wezterm_worker_resume");
 		assert.ok(resume);
-		const res = await withHerdrEnv(() =>
+		const res = await withEnv("HERDR_ENV", () =>
 			resume.execute("call-1", { workerId: source.id }, null, null, makeCtx(dir)),
 		);
 		assert.equal(res.isError, true);
@@ -250,14 +237,8 @@ test("a failed resume through the real tool leaves its attempt as unused", async
 });
 
 test("a resume that ends without a job does not count toward maxLaunchesPerRequest", async () => {
-	await withDir("wz-res-no-job-", async (dir, track) => {
-		const rt = runtimeWith(dir, {
-			maxActiveWorkers: 2,
-			maxLaunchesPerRequest: 1,
-			processId: 41050,
-			processStartedAt: T0,
-		});
-		track(rt);
+	await withDir("wz-res-no-job-", async (dir, mkRt) => {
+		const rt = mkRt({ maxActiveWorkers: 2, maxLaunchesPerRequest: 1, processId: 41050 });
 		const source = completedJob(dir, "wz-no-native", { backend: "agy", nativeSessionId: null });
 		rt.jobs.set(source.id, source);
 		acquireOwnership(rt.openDb(), taskKey(source.id), SESSION_A, 41050, T0, 1000);
@@ -272,65 +253,83 @@ test("a resume that ends without a job does not count toward maxLaunchesPerReque
 });
 
 test("no reservation row stays after a spawn that fails and after a spawn that starts", async () => {
-	await withDir("wz-res-cleanup-", async (dir, track) => {
-		const rt = runtimeWith(dir, {
+	await withDir("wz-res-cleanup-", async (dir, mkRt) => {
+		const rt = mkRt({
 			maxActiveWorkers: 2,
 			processId: 41060,
-			processStartedAt: T0,
-			exec: async (_bin, args) =>
-				args[0] === "--version"
-					? { code: 0, stdout: "omp 1.0", stderr: "" }
-					: { code: 0, stdout: "", stderr: "" },
+			exec: async (_b, a) =>
+				a[0] === "--version" ? { code: 0, stdout: "omp 1", stderr: "" } : { code: 0, stdout: "", stderr: "" },
 		});
-		rt.herdr = async (args) => {
-			if (args[0] === "pane" && args[1] === "create") {
-				return { code: 0, stdout: JSON.stringify({ result: { pane_id: "w1:p99" } }), stderr: "" };
-			}
-			if (args[0] === "pane" && args[1] === "list") {
-				return {
-					code: 0,
-					stdout: JSON.stringify({ result: { panes: [{ pane_id: "w1:p99" }] } }),
-					stderr: "",
-				};
-			}
-			return { code: 0, stdout: "{}", stderr: "" };
-		};
-		track(rt);
+		rt.config.runtime = "wezterm";
+		rt.paneRuntime = "wezterm";
+		rt.wezterm = async (a) =>
+			a[0] === "spawn" ? { code: 0, stdout: "42\n", stderr: "" } : { code: 0, stdout: "[]", stderr: "" };
 		const spawn = makeToolHost(rt).get("wezterm_spawn_worker");
 		assert.ok(spawn);
-		const failRes = await spawn.execute(
-			"call-fail",
-			{ task: TASK, cwd: join(dir, "missing-dir"), backend: "omp" },
-			null,
-			null,
-			makeCtx(dir),
-		);
-		assert.equal(failRes.isError, true);
-		assert.equal(reservationRows(rt).length, 0);
+		await withEnv("WEZTERM_PANE", async () => {
+			const failRes = await spawn.execute(
+				"c1",
+				{ task: TASK, cwd: join(dir, "missing"), backend: "omp" },
+				null,
+				null,
+				makeCtx(dir),
+			);
+			assert.equal(failRes.isError, true);
+			assert.equal(reservationRows(rt).length, 0);
+			const startRes = await spawn.execute(
+				"c2",
+				{ task: TASK, cwd: dir, backend: "omp" },
+				null,
+				null,
+				makeCtx(dir),
+			);
+			assert.notEqual(startRes.isError, true, startRes.content[0]?.text);
+			assert.equal(reservationRows(rt).length, 0);
+		});
+	});
+});
 
-		rt.deliveryBound = { attempts: 1, intervalMs: 1 };
-		rt.agentStartBound = { attempts: 1, intervalMs: 1 };
-		const startRes = await withHerdrEnv(() =>
-			spawn.execute("call-start", { task: TASK, cwd: dir, backend: "omp" }, null, null, makeCtx(dir)),
+test("classifyReservations decides active and stale rows purely without a pane", () => {
+	const rows: LaunchReservation[] = [
+		{ jobId: "own", processId: 10, processStartedAt: T0, createdAt: 1 },
+		{ jobId: "own-old", processId: 10, processStartedAt: "2026-12-20T00:00:00.000Z", createdAt: 2 },
+		{ jobId: "alive", processId: 20, processStartedAt: T0, createdAt: 3 },
+		{ jobId: "dead", processId: 30, processStartedAt: T0, createdAt: 4 },
+		{ jobId: "reused", processId: 40, processStartedAt: T0, createdAt: 5 },
+		{ jobId: "unknown", processId: 50, processStartedAt: T0, createdAt: 6 },
+		{ jobId: "unprobed", processId: 60, processStartedAt: T0, createdAt: 7 },
+	];
+	const probes = new Map<number, ProcessProbe>([
+		[20, { ok: true, startedAt: T0 }],
+		[30, { ok: true, startedAt: null }],
+		[40, { ok: true, startedAt: "2026-12-26T00:00:00.000Z" }],
+		[50, { ok: false }],
+	]);
+	const res = classifyReservations(rows, { processId: 10, processStartedAt: T0 }, probes);
+	assert.deepEqual(res.activeIds, ["own", "alive", "unknown", "unprobed"]);
+	assert.deepEqual(res.staleIds, ["own-old", "dead", "reused"]);
+});
+
+test("spawnAgyWorker marks attempt unused when writing the task file fails", async () => {
+	await withDir("wz-res-agy-unused-", async (dir, mkRt) => {
+		const rt = mkRt({ processId: 41080, exec: async () => ({ code: 0, stdout: "agy 1", stderr: "" }) });
+		const jobId = "wz-agy-fail";
+		mkdirSync(join(dir, "sessions", jobId, AGY_TASK_FILE), { recursive: true });
+		const job = await withEnv("HERDR_ENV", () =>
+			spawnAgyWorker(rt, { jobId, task: TASK, cwd: dir, isolated: false }),
 		);
-		assert.notEqual(startRes.isError, true, `expected spawn to start, got: ${startRes.content[0]?.text}`);
-		assert.equal(reservationRows(rt).length, 0);
+		assert.equal(job.status, "failed");
+		assert.equal(readAttempt(rt.openDb(), `att-${jobId}`)?.state, "unused");
 	});
 });
 
 test("recovery in another runtime during a launch raises no unresolved_launch event", async () => {
-	await withDir("wz-res-recovery-", async (dir, track) => {
-		const rtA = runtimeWith(dir, { processId: 41070, processStartedAt: T0, sessionId: "session-a" });
-		const rtB = runtimeWith(dir, { processId: 41071, processStartedAt: T0, sessionId: "session-b" });
-		track(rtA);
-		track(rtB);
-		const admitted = await admitLaunch(rtA, null);
-		assert.ok("jobId" in admitted);
+	await withDir("wz-res-recovery-", async (_dir, mkRt) => {
+		const rtA = mkRt({ processId: 41070, sessionId: "session-a" });
+		const rtB = mkRt({ processId: 41071, sessionId: "session-b" });
+		assert.ok("jobId" in (await admitLaunch(rtA, null)));
 		assert.equal(reservationRows(rtA).length, 1);
-
-		const outcomes = reconcileAttempts(rtB, [], "session-b", Date.now());
-		assert.equal(outcomes.length, 0);
-		const unresolved = pendingEvents(rtB.openDb()).filter((e) => e.condition === "unresolved_launch");
-		assert.equal(unresolved.length, 0);
+		assert.equal(reconcileAttempts(rtB, [], "session-b", Date.now()).length, 0);
+		assert.equal(pendingEvents(rtB.openDb()).filter((e) => e.condition === "unresolved_launch").length, 0);
 	});
 });

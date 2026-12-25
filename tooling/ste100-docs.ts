@@ -97,6 +97,7 @@ export const CHECKED_DOCUMENTS = [
 	"docs/adr/0061-a-blocked-completion-wakes-the-owner.md",
 	"docs/adr/0062-a-known-outcome-gives-no-second-message.md",
 	"docs/adr/0063-a-wezterm-pane-belongs-to-its-instance.md",
+	"docs/adr/0064-a-launch-reserves-its-slot-in-the-database.md",
 	"docs/plans/recoverable-omp-supervision.md",
 	"docs/plans/worker-eval-v0.1.md",
 	"docs/evidence/claude-permission-box.md",

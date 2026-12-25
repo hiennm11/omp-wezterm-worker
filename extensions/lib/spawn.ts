@@ -321,8 +321,9 @@ export async function resumeWorker(
 		// The run never reached a pane, so it holds nothing. The group of the
 		// source run becomes free again.
 		releaseExecutionByHolder(db, jobId, Date.now());
+	} else {
+		attachAttempt(db, attemptId, job.paneId, job.sessionFile, null, Date.now());
 	}
-	attachAttempt(db, attemptId, job.paneId, job.sessionFile, null, Date.now());
 	rt.persist();
 	return job;
 }

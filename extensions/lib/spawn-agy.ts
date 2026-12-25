@@ -246,6 +246,7 @@ export async function spawnAgyWorker(rt: WorkerRuntime, params: AgySpawnParams):
 		try {
 			writeFileSync(taskFile, agyTaskText(job.task, job.worktreePath), "utf8");
 		} catch (e) {
+			markUnused(db, attemptId, Date.now());
 			await finalizeJob(rt, job, "failed", e instanceof Error ? e.message : String(e), null);
 			await bridge.close();
 			rt.bridges.delete(jobId);

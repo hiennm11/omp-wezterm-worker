@@ -2,8 +2,6 @@
  * wezterm_spawn_worker
  */
 
-import { randomUUID } from "node:crypto";
-import { resolve } from "node:path";
 import { monitorAgyJob } from "../lib/agy-monitor.ts";
 import {
 	backendLabel,
@@ -16,14 +14,13 @@ import { checkComms } from "../lib/comms-check.ts";
 import type { Placement } from "../lib/config.ts";
 import { snapshotRead } from "../lib/facts-snapshot.ts";
 import type { ToolCtx } from "../lib/host.ts";
+import { releaseLaunchReservation } from "../lib/launch-reservations.ts";
 import { admitLaunch } from "../lib/limits.ts";
 import { monitorJob, monitorNativeJob } from "../lib/monitor.ts";
 import { acquireTask, bindSession, maySupervise } from "../lib/owner.ts";
 import { resolveSpawn, type SpawnPresetValues } from "../lib/preset.ts";
 import { settleReportedFailure } from "../lib/reported-failure.ts";
-import { spawnWorker } from "../lib/spawn.ts";
-import { spawnAgyWorker } from "../lib/spawn-agy.ts";
-import { spawnClaudeWorker } from "../lib/spawn-claude.ts";
+import { spawnByBackend } from "../lib/spawn-backend.ts";
 import { spawnParameterRefusal } from "../lib/spawn-parameters.ts";
 import { isSubagent } from "../lib/subagent.ts";
 import { checkTaskShape, taskShapeLine } from "../lib/task-shape.ts";
@@ -242,101 +239,76 @@ export function registerSpawnTool({ pi, rt, deliver }: ToolDeps): void {
 			}
 			const admitted = await admitLaunch(rt, ctx.sessionManager?.getSessionFile?.());
 			if ("refusal" in admitted) return refusalReply(admitted.refusal);
-			const acquisition = await acquireTask(rt, admitted.jobId);
-			if (!maySupervise(acquisition)) {
-				return reply(
-					`The task of worker ${admitted.jobId} cannot be acquired: ${acquisition.acquired ? "" : acquisition.reason}`,
-					{ acquired: false },
-					true,
-				);
+			try {
+				const acquisition = await acquireTask(rt, admitted.jobId);
+				if (!maySupervise(acquisition)) {
+					return reply(
+						`The task of worker ${admitted.jobId} cannot be acquired: ${acquisition.acquired ? "" : acquisition.reason}`,
+						{ acquired: false },
+						true,
+					);
+				}
+				const job = await spawnByBackend(rt, {
+					backend,
+					jobId: admitted.jobId,
+					task: spawnParams.task,
+					cwd: spawnParams.cwd || ctx.cwd,
+					label: spawnParams.label,
+					placement,
+					thinking,
+					agyEffort,
+					timeoutMs: spawnParams.timeoutMs,
+					closePaneOnFinish: spawnParams.closePaneOnFinish,
+					facts: read && "texts" in read ? read.texts : null,
+					params: spawnParams,
+				});
+
+				if (job.status === "failed") {
+					settleReportedFailure(rt, job.id);
+					const details = { workerId: job.id, status: job.status, error: job.error };
+					return reply(`Worker failed to start: ${job.error ?? "unknown error"}`, details, true);
+				}
+
+				/* A native backend reports through its own bridge. The
+				   supervisor reads the native state instead of the transcript. */
+				if (readBackend(job) === "omp") monitorJob(rt, job, deliver);
+				else if (readBackend(job) === "agy") monitorAgyJob(rt, job, deliver);
+				else monitorNativeJob(rt, job, deliver);
+
+				const lines = [
+					`Worker ${job.id} started in pane ${job.paneId}.`,
+					`backend: ${backendLabel(readBackend(job))}`,
+					params.preset ? `preset: ${params.preset}` : null,
+					`cwd: ${job.cwd}`,
+					job.model ? `model: ${job.model}` : null,
+					job.thinking ? `requested thinking level: ${job.thinking}` : null,
+					job.advisor ? "advisor: on" : null,
+					job.bypassPermissions ? "bypassPermissions: on" : null,
+					job.askBeforeCommands ? "askBeforeCommands: on" : null,
+					job.worktreePath ? `isolated worktree: ${job.worktreePath} (branch ${job.worktreeBranch})` : null,
+					`transcript: ${job.sessionDir}`,
+					"",
+					"The worker runs in the background. Its final result is delivered back into this session automatically.",
+				].filter((line): line is string => line !== null);
+				const notice = commsNoticeLine(comms, rt.config.commsStandard);
+				if (notice) lines.push(notice);
+				if (shape.verdict === "warn") lines.push(taskShapeLine(shape));
+
+				return reply(lines.join("\n"), {
+					workerId: job.id,
+					paneId: job.paneId,
+					tabId: job.tabId,
+					windowId: job.windowId,
+					status: job.status,
+					backend: readBackend(job),
+					cwd: job.cwd,
+					transcriptDir: job.sessionDir,
+					worktreePath: job.worktreePath,
+					...commsDetails(comms),
+				});
+			} finally {
+				releaseLaunchReservation(rt, admitted.jobId);
 			}
-			const job = await (backend === "agy"
-				? spawnAgyWorker(rt, {
-						jobId: admitted.jobId,
-						task: spawnParams.task,
-						cwd: resolve(spawnParams.cwd || ctx.cwd),
-						label: spawnParams.label,
-						model: spawnParams.model ?? null,
-						effort: agyEffort,
-						isolated: spawnParams.isolated,
-						bypassPermissions: spawnParams.bypassPermissions,
-						askBeforeCommands: spawnParams.askBeforeCommands,
-						timeoutMs: spawnParams.timeoutMs,
-						closePaneOnFinish: spawnParams.closePaneOnFinish,
-						facts: read && "texts" in read ? read.texts : null,
-					})
-				: backend === "claude"
-					? spawnClaudeWorker(rt, {
-							jobId: admitted.jobId,
-							task: spawnParams.task,
-							cwd: resolve(spawnParams.cwd || ctx.cwd),
-							label: spawnParams.label,
-							model: spawnParams.model ?? null,
-							sessionId: randomUUID(),
-							isolated: spawnParams.isolated,
-							timeoutMs: spawnParams.timeoutMs,
-							closePaneOnFinish: spawnParams.closePaneOnFinish,
-							facts: read && "texts" in read ? read.texts : null,
-						})
-					: spawnWorker(rt, {
-							jobId: admitted.jobId,
-							task: spawnParams.task,
-							cwd: spawnParams.cwd || ctx.cwd,
-							label: spawnParams.label,
-							model: spawnParams.model,
-							tools: spawnParams.tools,
-							thinking,
-							advisor: spawnParams.advisor,
-							placement,
-							isolated: spawnParams.isolated,
-							timeoutMs: spawnParams.timeoutMs,
-							closePaneOnFinish: spawnParams.closePaneOnFinish,
-							facts: read && "texts" in read ? read.texts : null,
-						}));
-
-			if (job.status === "failed") {
-				settleReportedFailure(rt, job.id);
-				const details = { workerId: job.id, status: job.status, error: job.error };
-				return reply(`Worker failed to start: ${job.error ?? "unknown error"}`, details, true);
-			}
-
-			/* A native backend reports through its own bridge. The
-			   supervisor reads the native state instead of the transcript. */
-			if (readBackend(job) === "omp") monitorJob(rt, job, deliver);
-			else if (readBackend(job) === "agy") monitorAgyJob(rt, job, deliver);
-			else monitorNativeJob(rt, job, deliver);
-
-			const lines = [
-				`Worker ${job.id} started in pane ${job.paneId}.`,
-				`backend: ${backendLabel(readBackend(job))}`,
-				params.preset ? `preset: ${params.preset}` : null,
-				`cwd: ${job.cwd}`,
-				job.model ? `model: ${job.model}` : null,
-				job.thinking ? `requested thinking level: ${job.thinking}` : null,
-				job.advisor ? "advisor: on" : null,
-				job.bypassPermissions ? "bypassPermissions: on" : null,
-				job.askBeforeCommands ? "askBeforeCommands: on" : null,
-				job.worktreePath ? `isolated worktree: ${job.worktreePath} (branch ${job.worktreeBranch})` : null,
-				`transcript: ${job.sessionDir}`,
-				"",
-				"The worker runs in the background. Its final result is delivered back into this session automatically.",
-			].filter((line): line is string => line !== null);
-			const notice = commsNoticeLine(comms, rt.config.commsStandard);
-			if (notice) lines.push(notice);
-			if (shape.verdict === "warn") lines.push(taskShapeLine(shape));
-
-			return reply(lines.join("\n"), {
-				workerId: job.id,
-				paneId: job.paneId,
-				tabId: job.tabId,
-				windowId: job.windowId,
-				status: job.status,
-				backend: readBackend(job),
-				cwd: job.cwd,
-				transcriptDir: job.sessionDir,
-				worktreePath: job.worktreePath,
-				...commsDetails(comms),
-			});
 		},
 	});
 }

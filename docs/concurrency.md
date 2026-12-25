@@ -53,6 +53,12 @@ The default of `maxActiveWorkers` is `3`, so the extension refuses a fourth
 worker while three are active. Use `isolated: true` for the workers that write,
 so that parallel workers never edit the same checkout.
 
+Parallel launches across tabs or within one session reserve their slot in the
+`launch_reservations` table inside one SQLite write transaction. Each launch
+deletes its reservation in a `finally` block when the launch starts or fails.
+A reservation from a dead process does not count and is removed at the next
+launch. See `docs/adr/0064-a-launch-reserves-its-slot-in-the-database.md`.
+
 `task.isolation.enabled` in OMP's own config controls the **native** `task`
 subagents only. It has no effect on these workers.
 
