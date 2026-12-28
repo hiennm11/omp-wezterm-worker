@@ -101,6 +101,7 @@ export const CHECKED_DOCUMENTS = [
 	"docs/adr/0065-old-session-directories-go-by-hand.md",
 	"docs/plans/recoverable-omp-supervision.md",
 	"docs/plans/worker-eval-v0.1.md",
+	"docs/evidence/agy-report-tool.md",
 	"docs/evidence/claude-permission-box.md",
 	"docs/evidence/dialog-capture.md",
 	"docs/evidence/watcher-backtest.md",
