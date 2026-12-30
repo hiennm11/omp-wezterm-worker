@@ -8,7 +8,7 @@
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -22,8 +22,6 @@ import {
 	detailBoolean,
 	detailNumber,
 	detailString,
-	gatedTask,
-	RELEASE_FILE,
 	RUNTIME,
 	readTranscript,
 	removeDir,
@@ -32,6 +30,7 @@ import {
 	type ToolResult,
 	waitFor,
 } from "./harness.ts";
+import { startStubModel } from "./stub-model.ts";
 
 function hasProgram(name: string): boolean {
 	const probe = spawnSync(name, ["--version"], { windowsHide: true, encoding: "utf8" });
@@ -59,15 +58,24 @@ test("a running worker can be steered, peeked at and cancelled", {
 }, async () => {
 	const repo = mkdtempSync(join(tmpdir(), "wt-live-"));
 	const stateDir = mkdtempSync(join(tmpdir(), "wt-live-state-"));
+	const stub = await startStubModel();
 	const host = createHost({ stateDir, cwd: repo });
 	await host.fire("session_start", sessionContext(repo));
 	const herdr = RUNTIME.herdr;
 
 	try {
+		RUNTIME.herdr = async (args, env) => {
+			if ((args[0] === "pane" && args[1] === "split") || (args[0] === "tab" && args[1] === "create")) {
+				return herdr([...args, "--env", `PI_CODING_AGENT_DIR=${stub.agentDir}`], env);
+			}
+			return herdr(args, env);
+		};
+
 		const spawned = await host.call("wezterm_spawn_worker", {
-			task: gatedTask("Then reply with the word DONE."),
+			task: "Wait for a steering instruction. If none arrives, reply with the word DONE.",
 			cwd: repo,
 			label: "live",
+			model: stub.model,
 		});
 		const { workerId, paneId } = spawnedIds(host, spawned);
 
@@ -80,40 +88,26 @@ test("a running worker can be steered, peeked at and cancelled", {
 		assert.equal(peeked.isError, undefined);
 		assert.ok(host.text(peeked).length > 0, "The peek tool returned nothing. The pane holds text.");
 
-		// --- steer reaches the worker ---
-		//
-		// The tool sends the instruction once. It reports a confirmed
-		// delivery only when the transcript records the instruction. A
-		// worker that is busy can leave the delivery unconfirmed, and the
-		// tool then says so. The test reads the transcript below, so the
-		// receipt is proved there and not by the reply of the tool.
-		//
-		// The worker waits for the release file. The test writes it only after
-		// Herdr took the prompt of the steer, so the worker cannot end its task
-		// before the steering message arrives.
-		RUNTIME.herdr = async (args, env) => {
-			const res = await herdr(args, env);
-			if (args[0] === "agent" && args[1] === "prompt" && res.code === 0) {
-				writeFileSync(join(repo, RELEASE_FILE), "go\n", "utf8");
-			}
-			return res;
-		};
+		// --- steer reaches the worker before the first model answer ---
 		const steered = await host.call("wezterm_worker_steer", {
 			workerId,
 			message: "Do not reply DONE. Reply with the word STEERED and nothing else.",
 		});
-		const confirmed = steered.isError === undefined;
-		if (confirmed) {
-			assert.match(host.text(steered), /Sent to worker/);
-			assert.equal(detailNumber(steered.details, "steers"), 1);
-		} else {
-			assert.match(host.text(steered), /Could not confirm the instruction/);
-		}
+		assert.equal(steered.isError, undefined, `The steer was not confirmed: ${host.text(steered)}`);
+		assert.match(host.text(steered), /Sent to worker/);
+		assert.equal(detailNumber(steered.details, "steers"), 1);
 
-		// --- the worker receives the steering message ---
-		//
-		// The behaviour under test is that the steering message reaches the
-		// worker, so the test reads the transcript and looks for it there.
+		// Release the stub only after steer confirmation so the first answer cannot mask it.
+		await stub.release();
+
+		// --- the steering message reaches the model request and transcript ---
+		const reachedModel = await waitFor(
+			async () => (await stub.requests()).some((req) => req.includes("Do not reply DONE")),
+			60_000,
+			500,
+		);
+		assert.ok(reachedModel, "The steering message never reached the stub model request");
+
 		const sessionDir = join(stateDir, "sessions", workerId);
 		const received = await waitFor(
 			() => {
@@ -126,18 +120,14 @@ test("a running worker can be steered, peeked at and cancelled", {
 		assert.ok(received, "The steering message never reached the worker's transcript");
 
 		// --- the worker answers the steering message ---
-		//
-		// The worker reports its task state. A report is the strongest
-		// evidence that the worker saw the steering message, so the test
-		// accepts a report or an answer.
 		const answered = await waitFor(
 			() => {
 				const reports = readReports(sessionDir);
 				if (reports.length > 0) return true;
 				return answerAfterLastUser(readTranscript(sessionDir)) !== null;
 			},
-			180_000,
-			1000,
+			60_000,
+			500,
 		);
 		assert.ok(answered, "The worker did not answer the steering message");
 
@@ -153,6 +143,7 @@ test("a running worker can be steered, peeked at and cancelled", {
 	} finally {
 		RUNTIME.herdr = herdr;
 		await host.cleanup();
+		await stub.close();
 		await removeDir(repo);
 	}
 });

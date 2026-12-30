@@ -275,6 +275,7 @@ omp-wezterm-worker/
 │       └── datasets/             the tasks of the benchmark
 ├── tests/
 │   ├── harness.ts               a test host for the extension
+│   ├── stub-model.ts            local stub OpenAI-completions model server for tests
 │   ├── worker-processes.ts      the check for a worker process that still runs
 │   ├── temp-root.ts             the temp root, the default-database guard and the fake Herdr environment
 │   ├── temp-root.test.ts        the temp root, the default-database guard and the fake Herdr environment

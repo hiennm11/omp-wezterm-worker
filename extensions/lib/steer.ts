@@ -2,12 +2,14 @@
  * Steering a running worker.
  *
  * A steer call sends one instruction into the pane of a running worker. The
- * extension never sends that instruction twice. The transcript is the only
- * evidence that the worker took the instruction, because Herdr accepts the
- * keystrokes without knowing what the worker does with them.
+ * extension never sends that instruction twice. A fresh matching delivery
+ * marker or the transcript proves that the worker took the instruction,
+ * because Herdr accepts the keystrokes without knowing what the worker does
+ * with them.
  */
 
 import type { Job } from "./job.ts";
+import { readDeliveryMarkerHashes, steerMarkerMatches } from "./omp-delivery-hook.ts";
 import { sendToPane } from "./pane.ts";
 import { delay } from "./process.ts";
 import type { WorkerRuntime } from "./runtime.ts";
@@ -27,8 +29,9 @@ export interface SteerOptions {
 /**
  * The outcome of one steering call.
  *
- * `ok` is true only when the transcript records the requested text. A false
- * `ok` means that the delivery is not confirmed. The error names the reason.
+ * `ok` is true only when a fresh delivery marker or the transcript records
+ * the requested text. A false `ok` means that the delivery is not confirmed.
+ * The error names the reason.
  */
 export interface SteerOutcome {
 	ok: boolean;
@@ -41,12 +44,12 @@ export interface SteerOutcome {
  *
  * The extension sends the instruction once. A worker needs a few seconds to
  * start its interface, so the keystrokes can reach the pane before the
- * worker takes them. The transcript decides, so the extension reads it after
- * the send and compares the new messages with the requested text.
+ * worker takes them. After the send, the extension checks for a fresh
+ * matching delivery marker or a new matching user message in the transcript.
  *
- * A send that the transcript does not confirm stays unconfirmed. The
- * extension never sends the instruction again, because a second copy of the
- * same instruction reaches the worker as a second instruction.
+ * A send that neither proof confirms stays unconfirmed. The extension never
+ * sends the instruction again, because a second copy of the same instruction
+ * reaches the worker as a second instruction.
  */
 export async function steerWorker(
 	rt: WorkerRuntime,
@@ -57,6 +60,7 @@ export async function steerWorker(
 ): Promise<SteerOutcome> {
 	const wanted = message.trim();
 	const before = recordedUserMessages(job.sessionDir);
+	const markerBaseline = readDeliveryMarkerHashes(job.sessionDir).length;
 	const sent = await sendToPane(rt, job, message);
 	if (!sent.ok) {
 		return {
@@ -70,6 +74,9 @@ export async function steerWorker(
 	const step = options.confirmDelayMs ?? CONFIRM_STEP_MS;
 	for (let poll = 0; poll < CONFIRM_POLLS; poll++) {
 		await delay(step);
+		if (steerMarkerMatches(job.sessionDir, message, markerBaseline)) {
+			return { ok: true, error: null, attempts: 1 };
+		}
 		const after = recordedUserMessages(job.sessionDir);
 		if (freshMessages(before, after).includes(wanted)) {
 			return { ok: true, error: null, attempts: 1 };

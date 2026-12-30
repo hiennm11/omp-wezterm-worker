@@ -21,6 +21,7 @@ import {
 	hashDeliveryText,
 	ompDeliveryHookFile,
 	ompDeliveryMarkerFile,
+	steerMarkerMatches,
 	writeOmpDeliveryHook,
 } from "../extensions/lib/omp-delivery-hook.ts";
 import { launchPane } from "../extensions/lib/pane-launch.ts";
@@ -118,6 +119,28 @@ test("CRLF task text matches a marker written from LF prompt text", async () => 
 
 		await handler({ type: "before_agent_start", prompt: lfTask });
 		assert.equal(deliveryMarkerMatches(sessionDir, crlfTask), true);
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+test("input event writes an input marker that confirms steer but never proves a spawn", async () => {
+	const { dir, sessionDir } = makeSession();
+	try {
+		const hookPath = writeOmpDeliveryHook(sessionDir);
+		const mod = (await import(`${pathToFileURL(hookPath).href}?t=${Date.now() + 3}`)) as {
+			default: (pi: { on: (event: string, fn: (e: unknown) => Promise<unknown>) => void }) => void;
+		};
+		const handlers = new Map<string, (e: unknown) => Promise<unknown>>();
+		mod.default({ on: (event, fn) => handlers.set(event, fn) });
+		const inputHandler = handlers.get("input");
+		assert.ok(inputHandler, "the hook registers input");
+
+		const res = await inputHandler({ type: "input", text: "Line 1\nLine 2" });
+		assert.equal(res, undefined);
+		assert.equal(deliveryMarkerMatches(sessionDir, "Line 1\nLine 2"), false);
+		assert.equal(steerMarkerMatches(sessionDir, "Line 1\nLine 2"), true);
+		assert.equal(steerMarkerMatches(sessionDir, "Line 1\r\nLine 2"), true);
 	} finally {
 		rmSync(dir, { recursive: true, force: true });
 	}

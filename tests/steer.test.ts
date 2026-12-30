@@ -16,6 +16,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { freshRunState, type Job } from "../extensions/lib/job.ts";
+import { hashDeliveryText, ompDeliveryMarkerFile } from "../extensions/lib/omp-delivery-hook.ts";
 import type { RunFn, RunResult } from "../extensions/lib/process.ts";
 import { createRuntime, type WorkerRuntime } from "../extensions/lib/runtime.ts";
 import { steerWorker } from "../extensions/lib/steer.ts";
@@ -190,6 +191,71 @@ test("a refused send is not a delivery", async () => {
 		assert.match(outcome.error ?? "", /refused/);
 	} finally {
 		rt.closeDb();
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+test("a matching input marker with no transcript confirms a steer after one send", async () => {
+	const dir = sessionDir();
+	const f = fake(() => {
+		appendFileSync(ompDeliveryMarkerFile(dir), `input:${hashDeliveryText(INSTRUCTION)}\n`, "utf8");
+	});
+	try {
+		const outcome = await steerWorker(f.rt, worker(dir), "w1:p7", INSTRUCTION, { confirmDelayMs: 1 });
+		assert.equal(outcome.ok, true, `steer was not confirmed: ${outcome.error}`);
+		assert.equal(outcome.error, null);
+		assert.equal(outcome.attempts, 1);
+		assert.equal(f.sends.length, 1);
+	} finally {
+		f.cleanup();
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+test("an old marker from before the send does not confirm a steer", async () => {
+	const dir = sessionDir();
+	writeFileSync(ompDeliveryMarkerFile(dir), `input:${hashDeliveryText(INSTRUCTION)}\n`, "utf8");
+	const f = fake();
+	try {
+		const outcome = await steerWorker(f.rt, worker(dir), "w1:p7", INSTRUCTION, { confirmDelayMs: 1 });
+		assert.equal(outcome.ok, false, "an old marker confirmed the steer");
+		assert.match(outcome.error ?? "", /unconfirmed/);
+		assert.equal(f.sends.length, 1);
+	} finally {
+		f.cleanup();
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+test("a marker for another text does not confirm a steer", async () => {
+	const dir = sessionDir();
+	const f = fake(() => {
+		appendFileSync(ompDeliveryMarkerFile(dir), `input:${hashDeliveryText("other text")}\n`, "utf8");
+	});
+	try {
+		const outcome = await steerWorker(f.rt, worker(dir), "w1:p7", INSTRUCTION, { confirmDelayMs: 1 });
+		assert.equal(outcome.ok, false, "a marker for another text confirmed the steer");
+		assert.match(outcome.error ?? "", /unconfirmed/);
+		assert.equal(f.sends.length, 1);
+	} finally {
+		f.cleanup();
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+test("a CRLF steer matches an LF input marker with no transcript", async () => {
+	const dir = sessionDir();
+	const crlf = "Line one\r\nLine two";
+	const lf = "Line one\nLine two";
+	const f = fake(() => {
+		appendFileSync(ompDeliveryMarkerFile(dir), `input:${hashDeliveryText(lf)}\n`, "utf8");
+	});
+	try {
+		const outcome = await steerWorker(f.rt, worker(dir), "w1:p7", crlf, { confirmDelayMs: 1 });
+		assert.equal(outcome.ok, true, `CRLF steer was not confirmed: ${outcome.error}`);
+		assert.equal(f.sends.length, 1);
+	} finally {
+		f.cleanup();
 		rmSync(dir, { recursive: true, force: true });
 	}
 });
