@@ -92,6 +92,7 @@ omp-wezterm-worker/
 │   │   ├── claude-session.ts    the Claude Code session of a worker
 │   │   ├── claude-bridge.ts     the loopback bridge of a native worker
 │   │   ├── claude-run-state.ts  the native state of a Claude Code run
+│   │   ├── claude-call-settlement.ts turn-boundary settlement for declined Claude Code calls
 │   │   ├── claude-api-error.ts the API error in the transcript of a Claude session
 │   │   ├── claude-rate-limit.ts the rate limit event of a Claude Code run
 │   │   ├── native-ledger.ts     the execution ledger of a native run
@@ -311,6 +312,8 @@ omp-wezterm-worker/
 │   ├── legacy-codex-run.test.ts a run of the removed backend and its refusals
 │   ├── codex-config.test.ts     a config file of the removed backend
 │   ├── claude-run-state.test.ts the native state of a Claude Code run
+│   ├── claude-declined-call.test.ts settling a declined tool call of a Claude Code worker
+│   ├── claude-mod-declined-call.test.ts declined call settlement in the Claude Code mod
 │   ├── spawn-backend.test.ts    the refusals of a spawn with a native backend
 │   ├── native-usage.test.ts     the measured usage of a native run
 │   ├── correlation.test.ts      finding a native worker in the process table

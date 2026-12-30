@@ -26,6 +26,8 @@ export const state = {
 	deliveredCycleId: null,
 	/** The calls that started and did not settle. */
 	openCalls: new Map(),
+	/** The agent loop that owns each open call or pending approval. */
+	callAgents: new Map(),
 	/** The calls that started a background task, by the id of the task. */
 	backgroundCalls: new Map(),
 	/** The permission requests that no result resolved. */
@@ -165,5 +167,26 @@ export async function reportCommand($, id, phase, nativeId, error) {
 		});
 	} catch {
 		/* the owner records the loss */
+	}
+}
+
+/**
+ * Clear open calls and pending approvals that belong to the given agent loop.
+ *
+ * Calls of a different agent loop stay untouched so a running subagent keeps
+ * its open approval and call state.
+ */
+export function clearAgentCalls(agentId) {
+	const target = agentId ?? null;
+	for (const callId of [...state.openCalls.keys()]) {
+		if ((state.callAgents.get(callId) ?? null) !== target) continue;
+		state.openCalls.delete(callId);
+		state.pendingApprovals.delete(callId);
+		state.callAgents.delete(callId);
+	}
+	for (const callId of [...state.pendingApprovals.keys()]) {
+		if ((state.callAgents.get(callId) ?? null) !== target) continue;
+		state.pendingApprovals.delete(callId);
+		state.callAgents.delete(callId);
 	}
 }

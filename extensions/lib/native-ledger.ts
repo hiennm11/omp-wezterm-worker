@@ -44,8 +44,20 @@ const STOPPED = "background.stopped";
 /** The observation that carries the run snapshot of the worker. */
 const SNAPSHOT = "state.snapshot";
 
+/** The observations that mark the start or end of a turn. */
+const TURN_START = "turn.start";
+const TURN_COMPLETE = "turn.complete";
+
 /** The evidence that a row settles because the snapshot does not hold it. */
 const OUTSIDE_SNAPSHOT = "call not open in the snapshot of the worker";
+
+/** The evidence that a row settles because its agent's turn ended without a tool result. */
+const TURN_SETTLED = "turn ended without tool result";
+
+/** The start_evidence marker for a call owned by the given agent loop. */
+function startEvidenceFor(agentId: unknown): string {
+	return typeof agentId === "string" && agentId.length > 0 ? `${OPENED}:${agentId}` : OPENED;
+}
 
 /**
  * Write the evidence of one native observation into the ledger of a run.
@@ -66,6 +78,10 @@ export function recordNativeCall(
 		settleRowsOutsideSnapshot(db, runId, payload, now);
 		return;
 	}
+	if (observation.source === TURN_COMPLETE || observation.source === TURN_START) {
+		settleAgentRows(db, runId, payload.agentId, now);
+		return;
+	}
 	if (observation.source === STOPPED) {
 		/* A stop of a task names the task and not the call. The row of that
 		   task settles, and a task without a row changes nothing. */
@@ -84,7 +100,18 @@ export function recordNativeCall(
 		   carries the kind background, so the return of the call leaves it
 		   open. */
 		const kind = payload.background === true ? "background" : "tool";
-		openExecution(db, `ex-${runId}-${callId}`, runId, kind, tool, callId, null, OPENED, "bridge", now);
+		openExecution(
+			db,
+			`ex-${runId}-${callId}`,
+			runId,
+			kind,
+			tool,
+			callId,
+			null,
+			startEvidenceFor(payload.agentId),
+			"bridge",
+			now,
+		);
 		return;
 	}
 	if (observation.source === SETTLED) {
@@ -112,6 +139,23 @@ export function recordNativeCall(
 		const status = (payload.status as string) ?? null;
 		if (!status) return;
 		settleByCallId(db, runId, callId, `background task ${status}`, now);
+	}
+}
+
+/**
+ * Settle open tool rows that belong to the given agent loop.
+ *
+ * Background rows stay open because their own notification settles them.
+ * Rows of another agent loop stay open because that subagent may still run.
+ */
+function settleAgentRows(db: LifecycleDb, runId: string, agentId: unknown, now: number): void {
+	const target = startEvidenceFor(agentId);
+	for (const row of executionsOfRun(db, runId)) {
+		if (row.kind !== "tool") continue;
+		if (row.state !== "open") continue;
+		if (row.callId === null) continue;
+		if (row.startEvidence !== target) continue;
+		settleByCallId(db, runId, row.callId, TURN_SETTLED, now);
 	}
 }
 
@@ -179,7 +223,8 @@ export function observeNative(
 		state.seenObservations.add(key);
 	}
 	try {
-		applyObservation(state, observation);
+		const changed = applyObservation(state, observation);
+		if (observation.source === TURN_START && !changed) return;
 		recordNativeCall(rt.openDb(), runId, observation, Date.now());
 	} catch (e) {
 		if (rethrowLock && isDatabaseLockedError(e)) throw e;
