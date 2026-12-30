@@ -10,6 +10,7 @@ import assert from "node:assert/strict";
 import { rmSync } from "node:fs";
 import { test } from "node:test";
 
+import { APPROVAL_WAKE_DELAY_MS } from "../extensions/lib/approval-wake.ts";
 import type { BridgeState } from "../extensions/lib/claude-bridge.ts";
 import {
 	applyObservation,
@@ -113,11 +114,12 @@ test("a new turn of the same agent clears an unsettled ask check and resolves it
 			"run-1",
 			observation("tool.check", { callId: "call-1", tool: "Bash", decision: "ask", agentId: null }),
 		);
-		recordNativeEvents(rt, "run-1", state, 1000);
+		const now = Date.now();
+		recordNativeEvents(rt, "run-1", state, now + APPROVAL_WAKE_DELAY_MS);
 		assert.equal(pendingEvents(db).length, 1);
 
 		observeNative(rt, state, "run-1", observation("turn.start", { turnId: "turn-2", agentId: null }));
-		recordNativeEvents(rt, "run-1", state, 1100);
+		recordNativeEvents(rt, "run-1", state, now + APPROVAL_WAKE_DELAY_MS + 1000);
 
 		assert.equal(state.openApprovals.size, 0);
 		assert.equal(state.openCalls.size, 0);
@@ -265,4 +267,41 @@ test("settling or failing a call removes it from callAgents", () => {
 	applyObservation(state, observation("tool.call.failed", { callId: "call-f", tool: "Bash" }));
 	assert.equal(state.callAgents.has("call-s"), false);
 	assert.equal(state.callAgents.has("call-f"), false);
+});
+
+test("turn.complete and turn.start remove approvalMeta for closed approvals while keeping subagent metadata", () => {
+	const state = createClaudeRunState("run-1");
+	applyObservation(
+		state,
+		observation("tool.call.opened", { callId: "call-m", tool: "Bash", command: "echo hi", agentId: null }),
+		1000,
+	);
+	applyObservation(
+		state,
+		observation("tool.check", { callId: "call-m", tool: "Bash", decision: "ask", agentId: null }),
+		1000,
+	);
+	applyObservation(
+		state,
+		observation("tool.call.opened", { callId: "call-s", tool: "Bash", command: "ls", agentId: "sub-1" }),
+		1000,
+	);
+	applyObservation(
+		state,
+		observation("tool.check", { callId: "call-s", tool: "Bash", decision: "ask", agentId: "sub-1" }),
+		1000,
+	);
+	assert.equal(state.approvalMeta.has("call-m"), true);
+	assert.equal(state.approvalMeta.has("call-s"), true);
+
+	applyObservation(
+		state,
+		observation("turn.complete", { turnId: "turn-1", agentId: null, usage: null }),
+		2000,
+	);
+	assert.equal(state.approvalMeta.has("call-m"), false);
+	assert.equal(state.approvalMeta.has("call-s"), true);
+
+	applyObservation(state, observation("turn.start", { turnId: "sub-turn-2", agentId: "sub-1" }), 3000);
+	assert.equal(state.approvalMeta.has("call-s"), false);
 });
