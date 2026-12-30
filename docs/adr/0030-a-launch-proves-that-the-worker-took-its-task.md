@@ -1,6 +1,6 @@
 # A launch proves that the worker took its task
 
-Status: accepted. The owner chose this design on 2026-11-11. The amendment of 2026-11-27 keeps the decision and changes the proof of a resume. The amendment of 2026-12-25 keeps the decision and keeps the last screen of a failed launch.
+Status: accepted. The owner chose this design on 2026-11-11. The amendment of 2026-11-27 keeps the decision and changes the proof of a resume. The amendment of 2026-12-25 keeps the decision and keeps the last screen of a failed launch. The amendment of 2026-12-30 adds a delivery hook signal for OMP spawns.
 
 ## Context
 
@@ -142,3 +142,20 @@ failed delivery into a startup block, and the pane would stay open. A screen of
 A failed read, an empty screen or a failed write does not change the result of
 the launch. The launch closes the pane and returns its error without the name
 of a file. The wait, the one Enter and the number of prompts stay as they are.
+
+## Amendment of 2026-12-30
+
+Issue 240 showed healthy OMP `19.9.0` workers closed by the launch after about 60 seconds.
+OMP creates a new session file only when the first model answer arrives, so a slow first answer leaves `sessionEvidence` with no file.
+
+The launch now writes a self-contained ESM hook `.wezterm-worker-delivery-hook.mjs` into the session directory of each OMP spawn and passes it with a second `--hook` flag.
+See `docs/evidence/omp-delivery-signal.md`.
+
+When OMP fires `before_agent_start`, the hook appends the SHA-256 hex digest of the trimmed prompt to `.wezterm-worker-delivery-marker.txt`.
+The marker holds only the hash, never the task text.
+Appending one hash per line keeps the task hash even if a subagent runs in the same process.
+The hook catches every error and returns `undefined`, so a hook fault never stops a prompt or a tool call.
+
+`sessionEvidence` accepts a fresh matching hash in that marker file as proof of delivery.
+The transcript size proof stays as a second proof.
+The wait, the one Enter, the failure path, and the resume proof stay unchanged.

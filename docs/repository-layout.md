@@ -77,6 +77,7 @@ omp-wezterm-worker/
 │   │   ├── agent-start.ts       the start of a worker program and its retry
 │   │   ├── pane-launch-wezterm.ts opening a WezTerm pane for a worker
 │   │   ├── launch-delivery.ts   the proof that a worker took its task
+│   │   ├── omp-delivery-hook.ts self-contained OMP delivery hook and marker check
 │   │   ├── launch-screen.ts     the last screen of a launch that found no proof
 │   │   ├── transcript-messages.ts the user messages that a transcript records
 │   │   ├── worktree.ts          the isolated git worktree
@@ -403,6 +404,7 @@ omp-wezterm-worker/
 │   ├── mixed-helpers.ts        the helpers of the tests of the mixed backends
 │   ├── mixed-machine.ts        the fake machine of the tests of the mixed backends
 │   ├── launch-delivery.test.ts the proof that a worker took its task
+│   ├── omp-delivery-hook.test.ts generated OMP delivery hook and marker verification
 │   ├── launch-delivery-proof.test.ts the launch that proves the delivery
 │   ├── launch-screen.test.ts   the last screen of a failed launch
 │   ├── agent-start.test.ts    the retry of the start of a worker program

@@ -124,7 +124,7 @@ export async function launchProgram(
 	if (task) {
 		/* The proof takes its baseline before the send, because the size of
 		   a transcript that the send created must not count as evidence. */
-		const found = proof ?? sessionEvidence(job.sessionDir);
+		const found = proof ?? sessionEvidence(job.sessionDir, task);
 		const sent = await sendToPane(rt, job, task);
 		if (!sent.ok) {
 			await killPane(rt, job);

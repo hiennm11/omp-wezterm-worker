@@ -10,6 +10,7 @@ import { existsSync } from "node:fs";
 
 import { bootstrapPromptFile } from "./bootstrap-prompt.ts";
 import type { Job } from "./job.ts";
+import { ompDeliveryHookFile } from "./omp-delivery-hook.ts";
 import { ompPolicyHookFile } from "./policy-omp.ts";
 import { withWorkerTools } from "./preset.ts";
 
@@ -28,6 +29,8 @@ export function ompArgv(job: Job, resumeFile: string | null): string[] {
 	if (existsSync(prompt)) args.push("--append-system-prompt", prompt);
 	const policyHook = ompPolicyHookFile(job.sessionDir);
 	if (existsSync(policyHook)) args.push("--hook", policyHook);
+	const deliveryHook = ompDeliveryHookFile(job.sessionDir);
+	if (existsSync(deliveryHook)) args.push("--hook", deliveryHook);
 	if (resumeFile) args.push("--resume", resumeFile);
 	if (job.model) args.push("--model", job.model);
 	const tools = withWorkerTools(job.tools);
