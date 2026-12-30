@@ -163,7 +163,14 @@ test("session.append tool-result with is_error settles a declined call and unblo
 			origin: { kind: "tool", tool: "Bash" },
 			message: {
 				role: "user",
-				content: [{ type: "tool_result", tool_use_id: "call-1", is_error: true }],
+				content: [
+					{
+						type: "tool_result",
+						tool_use_id: "call-1",
+						is_error: true,
+						content: "The user doesn't want to proceed with this tool use. The tool use was rejected.",
+					},
+				],
 			},
 		} as ModEvent,
 		() => undefined,
@@ -250,4 +257,61 @@ test("an open approval of the current turn still refuses a steer in the mod", as
 	);
 
 	await mod.handler("turn.complete")(mod.dollar, { turnId: "turn-1", reason: "answer" }, () => undefined);
+});
+
+test("session.append error tool_result without denial proof omits denied", async () => {
+	const host: FakeHost = { command: null, commandResults: [] };
+	const mod = await startMod(host);
+	await mod.handler("turn.start")(mod.dollar, { turnId: "turn-1", text: "run" }, () => undefined);
+	openHangingCall(mod, "call-err", "Bash");
+	await mod.handler("session.append")(
+		mod.dollar,
+		{
+			uuid: "row-err",
+			door: "tool-result",
+			origin: { kind: "tool", tool: "Bash" },
+			message: {
+				role: "user",
+				content: [
+					{
+						type: "tool_result",
+						tool_use_id: "call-err",
+						is_error: true,
+						content: "Exit code 1\ncommand failed",
+					},
+				],
+			},
+		} as ModEvent,
+		() => undefined,
+	);
+
+	const settled = mod
+		.observations()
+		.find((o) => o.source === "tool.call.settled" && o.payload.callId === "call-err");
+	assert.ok(settled, "the mod emits tool.call.settled for the error tool result");
+	assert.equal(settled.payload.isError, true);
+	assert.equal("denied" in settled.payload, false);
+});
+
+test("state.snapshot includes callAgents for open calls and pending approvals", async () => {
+	const host: FakeHost = { command: null, commandResults: [] };
+	const mod = await startMod(host);
+	mod.dollar.fs.read = async () => JSON.stringify({ url: "http://127.0.0.1:9998", token: "token-2" });
+	openHangingCall(mod, "call-sub-snap", "Bash", "sub-9");
+	await mod.handler("tool.check")(
+		mod.dollar,
+		{ tool_use_id: "call-sub-snap", tool: "Bash", agentId: "sub-9" } as ModEvent,
+		async () => ({ decision: "ask" }),
+	);
+	await mod.poll();
+
+	const snap = mod.observations().find((o) => o.source === "state.snapshot");
+	assert.ok(snap, "the mod sends a state.snapshot on owner handover");
+	assert.deepEqual(snap.payload.callAgents, [["call-sub-snap", "sub-9"]]);
+
+	await mod.handler("turn.complete")(
+		mod.dollar,
+		{ turnId: "sub-turn-9", agentId: "sub-9", reason: "answer" },
+		() => undefined,
+	);
 });

@@ -129,6 +129,7 @@ export async function sendSnapshot($) {
 		pendingInstructionId: state.pendingInstructionId,
 		openCalls: [...state.openCalls],
 		pendingApprovals: [...state.pendingApprovals],
+		callAgents: snapshotCallAgents(),
 	};
 	try {
 		const response = await $.http.fetch(`${state.baseUrl}/observations`, {
@@ -168,6 +169,12 @@ export async function reportCommand($, id, phase, nativeId, error) {
 	} catch {
 		/* the owner records the loss */
 	}
+}
+
+/** The [callId, agentId] pairs for every open call and pending approval. */
+function snapshotCallAgents() {
+	const ids = new Set([...state.openCalls.keys(), ...state.pendingApprovals.keys()]);
+	return [...ids].map((id) => [id, state.callAgents.get(id) ?? null]);
 }
 
 /**

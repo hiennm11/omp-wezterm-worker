@@ -11,7 +11,7 @@
  */
 
 import type { BridgeObservation } from "./claude-bridge.ts";
-import { recordCallAgent, settleAgentTurn } from "./claude-call-settlement.ts";
+import { recordCallAgent, restoreCallAgents, settleAgentTurn } from "./claude-call-settlement.ts";
 import { addNativeUsage, emptyNativeTotals, type NativeTotals } from "./native-usage.ts";
 
 /** The state of one Claude run. */
@@ -120,6 +120,7 @@ export function applyObservation(state: ClaudeRunState, observation: BridgeObser
 			}
 			state.openCalls = new Map(snapshotPairs(payload.openCalls));
 			state.openApprovals = new Map(snapshotPairs(payload.pendingApprovals));
+			restoreCallAgents(state, payload.callAgents);
 			const pendingInstructionId =
 				typeof payload.pendingInstructionId === "string" ? payload.pendingInstructionId : null;
 			if (pendingInstructionId !== null) {
@@ -161,6 +162,7 @@ export function applyObservation(state: ClaudeRunState, observation: BridgeObser
 			const callId = (payload.callId as string) ?? null;
 			if (!callId) return false;
 			state.openCalls.delete(callId);
+			state.callAgents.delete(callId);
 			state.settledCalls.set(callId, {
 				denied: payload.denied === true,
 				isError: payload.isError === true,
@@ -179,6 +181,7 @@ export function applyObservation(state: ClaudeRunState, observation: BridgeObser
 			   It records no settlement, because it returned no result. */
 			state.openCalls.delete(callId);
 			state.openApprovals.delete(callId);
+			state.callAgents.delete(callId);
 			return true;
 		}
 		case "tool.check": {

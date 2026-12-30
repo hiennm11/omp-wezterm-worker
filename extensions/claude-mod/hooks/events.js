@@ -327,6 +327,15 @@ async function settleDeclinedToolResults($, e) {
 		state.openCalls.delete(callId);
 		state.pendingApprovals.delete(callId);
 		state.callAgents.delete(callId);
-		await observe($, "tool.call.settled", { callId, tool, denied: true, isError: true });
+		const payload = { callId, tool, isError: true };
+		if (isDeclinedToolResult(e, block)) payload.denied = true;
+		await observe($, "tool.call.settled", payload);
 	}
+}
+
+/** True when the append event proves that a person declined the tool call. */
+function isDeclinedToolResult(e, block) {
+	if (e.toolDenialByPerson === true || typeof e.toolDenialKind === "string") return true;
+	const text = typeof block.content === "string" ? block.content : "";
+	return text.includes("The user doesn't want to proceed with this tool use");
 }
