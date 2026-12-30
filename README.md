@@ -120,7 +120,7 @@ The limits of the third backend are these:
 | `wezterm_spawn_worker` | Start a worker. Returns worker id, pane id, tab id, cwd, transcript path. Does not wait. |
 | `wezterm_worker_status` | List workers, or inspect one by id. Shows lifecycle state, elapsed time, idle time, the tool running right now, turn count, the count of the file changes of an OMP worker, steering count, the tokens used, and a pending stop. A list without an id shows every active worker, every worker with an event that waits for you, and the 10 newest workers that ended. The older workers stay hidden, and the reply names their count. |
 | `wezterm_worker_ack` | Record that you handled a worker event. A delivery does not prove that you handled it. |
-| `wezterm_worker_answer_permission` | Answer an open shell-command permission box of an Antigravity CLI worker on Herdr. The tool reads the pane again before it sends a key. The decision `allow_once` sends the key `enter`. The decision `deny` sends the key `4`. |
+| `wezterm_worker_answer_permission` | Answer an open shell-command permission box of an Antigravity CLI (`agy`) or Claude Code (`claude`) worker on Herdr. The tool reads the pane again before it sends a key. For `agy`, `allow_once` sends `enter` and `deny` sends `4`. For `claude`, `allow_once` sends the digit of exact row `Yes` and `deny` sends the digit of exact row `No`. |
 | `wezterm_worker_steer` | Send a new instruction into a **running** worker. It arrives as a follow-up user message and the worker keeps going. |
 | `wezterm_worker_peek` | Show the last visible lines of a worker's pane. A debug aid for a worker that looks stuck. |
 | `wezterm_worker_result` | Read a finished worker's final assistant text. |

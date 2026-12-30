@@ -1,5 +1,5 @@
 /**
- * Pure decisions for answering a permission box of an agy worker.
+ * Pure decisions for answering a permission box of an agy or claude worker.
  *
  * A real pane cuts a long command at a column, which can drop a space at the
  * wrap point. The command comparison strips all whitespace from both strings
@@ -46,19 +46,19 @@ export function keyForPermissionDecision(decision: string): PermissionKeyResult 
 	};
 }
 
-/** Refusal when the worker does not run the agy backend. */
+/** Refusal when the worker does not run the agy or claude backend. */
 export function permissionBackendRefusal(backend: string, workerId: string): string | null {
-	if (backend === "agy") return null;
-	return `Worker ${workerId} uses backend ${backend}. This tool answers a permission box of an agy worker only.`;
+	if (backend === "agy" || backend === "claude") return null;
+	return `Worker ${workerId} uses backend ${backend}. This tool answers a permission box of an agy or claude worker only. A person answers in the pane.`;
 }
 
 /** Refusal when the worker does not run on Herdr. */
 export function permissionRuntimeRefusal(runtime: PaneRuntime | null, workerId: string): string | null {
 	if (runtime === "herdr") return null;
 	if (runtime === "wezterm") {
-		return `Worker ${workerId} runs on WezTerm. This tool answers a permission box on Herdr only.`;
+		return `Worker ${workerId} runs on WezTerm. This tool answers a permission box on Herdr only. A person answers in the pane.`;
 	}
-	return `The runtime of worker ${workerId} is unknown. This tool answers a permission box on Herdr only.`;
+	return `The runtime of worker ${workerId} is unknown. This tool answers a permission box on Herdr only. A person answers in the pane.`;
 }
 
 /** Refusal when the pane holds no permission box or holds a different command. */

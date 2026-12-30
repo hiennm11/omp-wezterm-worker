@@ -735,13 +735,14 @@ extension cannot see. The extension never answers a prompt.
 _Avoid_: Permission request, trust dialog, permission box
 
 **Permission box**:
-The box that the Antigravity CLI shows when a shell command of a worker needs
-a permission. It holds the line "Requesting permission for:", the command, the
-question "Run this command?" and four numbered items. The extension finds the
-box in the pane and records it. The pane cuts a long command at the column of
-the pane, and it does not cut at a space. The extension joins a cut line
-with no space. The orchestrator answers the box. The extension never answers
-the box on its own. A worker with the permission bypass shows no box.
+The box that Antigravity CLI or Claude Code shows when a shell command of a
+worker needs permission. The Antigravity CLI box holds "Requesting permission
+for:", the command, "Run this command?" and four numbered items. The Claude
+Code Bash box holds "Bash command" or "Run shell command", dashed dividers,
+"Do you want to proceed?" and numbered items. The pane can cut a long command
+at the column of the pane. The orchestrator answers an open shell-command box
+on Herdr with `wezterm_worker_answer_permission`. The extension never answers
+the box on its own. See ADR 0041 and ADR 0068.
 _Avoid_: Permission request, permission prompt, trust dialog
 
 **Permission bypass**:
@@ -761,9 +762,12 @@ _Avoid_: Permission box, permission bypass
 
 **Permission answer**:
 The decision that the orchestrator sends through `wezterm_worker_answer_permission`
-for an open permission box. The tool reads the pane again and compares the
-command without white space. The first release supports `allow_once` on Herdr
-only and sends the `enter` key once.
+for an open shell-command permission box of an `agy` or `claude` worker on
+Herdr. The tool reads the pane again and compares the command without white
+space. For `agy`, `allow_once` sends `enter` and `deny` sends `4`. For `claude`,
+`allow_once` sends the digit of the exact `Yes` row and `deny` sends the digit
+of the exact `No` row. It never selects a permanent rule row. See ADR 0041 and
+ADR 0068.
 _Avoid_: Auto-approve, blind key press, permission override
 
 **Waits for a permission**:
