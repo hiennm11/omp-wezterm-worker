@@ -13,7 +13,7 @@ import {
 	readTag,
 } from "./background.js";
 import { carriesNote, readNotes, writeNote } from "./channel.js";
-import { observe, state } from "./owner.js";
+import { clearAgentCalls, observe, state } from "./owner.js";
 
 import {
 	buildReport,
@@ -59,6 +59,7 @@ export function registerEventHandlers(on, deps) {
 			return next(e);
 		}
 		state.deliveredCycleId = e.turnId ?? null;
+		clearAgentCalls(e.agentId);
 		/* The turn that starts carries the instruction that the mod
 		   submitted. The owner needs that identity, because an accepted
 		   instruction blocks the completion until its cycle starts. */
@@ -74,6 +75,7 @@ export function registerEventHandlers(on, deps) {
 
 	on("turn.complete", async ($, e, next) => {
 		state.turnOpen = false;
+		clearAgentCalls(e.agentId);
 		await observe($, "turn.complete", {
 			turnId: e.turnId ?? null,
 			reason: e.reason ?? null,
@@ -89,7 +91,10 @@ export function registerEventHandlers(on, deps) {
 	on("tool.call", async ($, e, next) => {
 		const callId = e.tool_use_id ?? null;
 		const isReport = String(e.tool ?? "").endsWith(REPORT_TOOL);
-		if (callId && !isReport) state.openCalls.set(callId, e.tool);
+		if (callId && !isReport) {
+			state.openCalls.set(callId, e.tool);
+			state.callAgents.set(callId, e.agentId ?? null);
+		}
 		const opened = {
 			callId,
 			tool: e.tool,
@@ -103,7 +108,10 @@ export function registerEventHandlers(on, deps) {
 		try {
 			const result = await next(e);
 			if (callId && !isReport) state.openCalls.delete(callId);
-			if (callId) state.pendingApprovals.delete(callId);
+			if (callId) {
+				state.pendingApprovals.delete(callId);
+				state.callAgents.delete(callId);
+			}
 			await observe($, "tool.call.settled", {
 				callId,
 				tool: e.tool,
@@ -113,6 +121,10 @@ export function registerEventHandlers(on, deps) {
 			return result;
 		} catch (error) {
 			if (callId && !isReport) state.openCalls.delete(callId);
+			if (callId) {
+				state.pendingApprovals.delete(callId);
+				state.callAgents.delete(callId);
+			}
 			await observe($, "tool.call.failed", { callId, tool: e.tool, error: String(error) });
 			throw error;
 		}
@@ -127,11 +139,19 @@ export function registerEventHandlers(on, deps) {
 			tool: e.tool,
 			decision,
 			reason: decided?.reason ?? null,
+			agentId: e.agentId ?? null,
 		});
 		/* The modern permission path does not raise the classic hook. A
 		   decision of "ask" means that the session waits for the person, so
 		   the worker holds the request open until the call settles. */
-		if (callId && decision === "ask") state.pendingApprovals.set(callId, e.tool);
+		if (callId && decision === "ask") {
+			state.pendingApprovals.set(callId, e.tool);
+			if (!state.callAgents.has(callId)) state.callAgents.set(callId, e.agentId ?? null);
+		}
+		if (callId && (decision === "allow" || decision === "deny")) {
+			state.pendingApprovals.delete(callId);
+			if (!state.openCalls.has(callId)) state.callAgents.delete(callId);
+		}
 		return decided;
 	});
 
@@ -146,6 +166,9 @@ export function registerEventHandlers(on, deps) {
 				door: e.door ?? null,
 				origin: e.origin ?? null,
 			});
+		}
+		if (e.door === "tool-result") {
+			await settleDeclinedToolResults($, e);
 		}
 		/* A background task ends in a notification row. The row names the
 		   origin of the notification, so the owner can tell the return of the
@@ -283,5 +306,27 @@ async function readTranscriptPath($, reason) {
 		return typeof path === "string" && path.length > 0 ? path : null;
 	} catch {
 		return null;
+	}
+}
+
+/**
+ * Settle open calls whose declined error tool_result was appended directly.
+ *
+ * When a person declines a permission box or dismisses AskUserQuestion, the
+ * host appends an error tool_result row without resolving tool.call.
+ */
+async function settleDeclinedToolResults($, e) {
+	const content = e.message?.content;
+	if (!Array.isArray(content)) return;
+	for (const block of content) {
+		if (block?.type !== "tool_result" || block.is_error !== true) continue;
+		const callId = typeof block.tool_use_id === "string" ? block.tool_use_id : "";
+		if (!callId) continue;
+		const tool =
+			state.openCalls.get(callId) ?? state.pendingApprovals.get(callId) ?? e.origin?.tool ?? "unknown";
+		state.openCalls.delete(callId);
+		state.pendingApprovals.delete(callId);
+		state.callAgents.delete(callId);
+		await observe($, "tool.call.settled", { callId, tool, denied: true, isError: true });
 	}
 }

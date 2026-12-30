@@ -11,6 +11,7 @@
  */
 
 import type { BridgeObservation } from "./claude-bridge.ts";
+import { recordCallAgent, settleAgentTurn } from "./claude-call-settlement.ts";
 import { addNativeUsage, emptyNativeTotals, type NativeTotals } from "./native-usage.ts";
 
 /** The state of one Claude run. */
@@ -25,6 +26,7 @@ export interface ClaudeRunState {
 	cycles: string[];
 	/** The calls that started and did not settle. */
 	openCalls: Map<string, string>;
+	callAgents: Map<string, string | null>;
 	/** The calls that settled, with the outcome. */
 	settledCalls: Map<string, { denied: boolean; isError: boolean }>;
 	/** The background tasks that the run settled. */
@@ -70,6 +72,7 @@ export function createClaudeRunState(runId: string): ClaudeRunState {
 		currentCycleId: null,
 		cycles: [],
 		openCalls: new Map(),
+		callAgents: new Map(),
 		settledCalls: new Map(),
 		backgroundSettlements: 0,
 		openApprovals: new Map(),
@@ -130,6 +133,7 @@ export function applyObservation(state: ClaudeRunState, observation: BridgeObser
 			const turnId = (payload.turnId as string) ?? null;
 			if (!turnId) return false;
 			if (state.currentCycleId === turnId) return false;
+			settleAgentTurn(state, payload.agentId);
 			state.currentCycleId = turnId;
 			state.cycles.push(turnId);
 			/* A new turn means that the worker went on. The failure of the
@@ -150,6 +154,7 @@ export function applyObservation(state: ClaudeRunState, observation: BridgeObser
 			const callId = (payload.callId as string) ?? null;
 			if (!callId) return false;
 			state.openCalls.set(callId, (payload.tool as string) ?? "unknown");
+			recordCallAgent(state, callId, payload.agentId);
 			return true;
 		}
 		case "tool.call.settled": {
@@ -182,6 +187,7 @@ export function applyObservation(state: ClaudeRunState, observation: BridgeObser
 			if (!callId) return false;
 			if (decision === "ask") {
 				state.openApprovals.set(callId, (payload.tool as string) ?? "unknown");
+				recordCallAgent(state, callId, payload.agentId);
 				return true;
 			}
 			if (decision === "allow" || decision === "deny") {
@@ -236,6 +242,7 @@ export function applyObservation(state: ClaudeRunState, observation: BridgeObser
 			return true;
 		}
 		case "turn.complete": {
+			settleAgentTurn(state, payload.agentId);
 			/* The usage of the turn joins the totals of the run. A turn
 			   without a usage object counts as a call without usage, so the
 			   totals stay partial instead of claiming a zero. */
