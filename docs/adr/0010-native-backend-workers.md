@@ -58,6 +58,8 @@ A direct task input inside an active pane enters the same run and starts an inst
 
 A native permission request is a fact that the owner must know. The supervisor creates an event for the request, and the event keeps the identity of the run. The person answers the request in the pane. The extension never answers a request on behalf of the person.
 
+ADR 0068 amends this rule for a Bash permission box of a Claude Code worker on Herdr. The orchestrator can answer that open Bash box with `wezterm_worker_answer_permission`. A person still answers each other request in the pane.
+
 The modern permission path of Claude Code does not call the classic permission hook. The permission decision of the tool check is the native request evidence. The resolution is the settlement of the same call.
 
 The decision that the person made arrives with no id of the call. A probe of 2026-12-06 with a real Claude Code worker on Windows showed four observations. The first named the call and asked the person. The second settled the call. The third allowed the call and named no call. The settlement of the call therefore resolves the request, because the settlement is the only evidence that names the call.

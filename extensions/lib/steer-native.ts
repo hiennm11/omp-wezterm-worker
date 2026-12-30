@@ -46,7 +46,8 @@ export async function steerNative(
 	if (state.openApprovals.size > 0) {
 		return {
 			ok: false,
-			error: "The worker has an open permission request. Answer it in the pane first.",
+			error:
+				"The worker has an open permission request. Answer a Bash box on Herdr with wezterm_worker_answer_permission first. A person answers each other request in the pane.",
 			phase: "refused",
 			commandId: null,
 		};

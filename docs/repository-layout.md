@@ -93,6 +93,7 @@ omp-wezterm-worker/
 │   │   ├── claude-bridge.ts     the loopback bridge of a native worker
 │   │   ├── claude-run-state.ts  the native state of a Claude Code run
 │   │   ├── claude-call-settlement.ts turn-boundary settlement for declined Claude Code calls
+│   │   ├── claude-permission.ts pure parser and key mapping for a Claude Code Bash permission box
 │   │   ├── claude-api-error.ts the API error in the transcript of a Claude session
 │   │   ├── claude-rate-limit.ts the rate limit event of a Claude Code run
 │   │   ├── native-ledger.ts     the execution ledger of a native run
@@ -185,7 +186,7 @@ omp-wezterm-worker/
 │       ├── result.ts, resume.ts, cancel.ts, cleanup.ts
 │       ├── prune.ts             the prune of the old workers
 │       ├── report.ts, ack.ts, release.ts, resolve.ts
-│       ├── answer-permission.ts answering an open permission box of an Antigravity CLI worker
+│       ├── answer-permission.ts answering an open shell-command permission box of an agy or claude worker on Herdr
 │       ├── takeover.ts          the takeover of a task of another session
 │       ├── note-to-main.ts      the note of a worker for the main session
 │       ├── notes-from-main.ts   the notes of the main session for a worker
@@ -304,6 +305,8 @@ omp-wezterm-worker/
 │   ├── trial-paths.test.ts      the paths that the report hides
 │   ├── registration.test.ts     the tools that the extension registers
 │   ├── permission-answer.test.ts answering a permission box and refusing steer while open
+│   ├── claude-permission.test.ts pure parser and key mapping for Claude Code Bash permission boxes
+│   ├── claude-permission-answer.test.ts answering a Claude Code Bash permission box and steer refusal text
 │   ├── worker-channel.test.ts   the channel tools of the main session and the worker
 │   ├── worker-channel-delivery.test.ts the notes in the delivery and in the status
 │   ├── worker-channel-helpers.ts the helpers of the tests of the channel

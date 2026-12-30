@@ -82,6 +82,7 @@ test("pure permission-answer decisions match without whitespace and map each dec
 	assert.equal(keyForPermissionDecision("always").ok, false);
 
 	assert.equal(permissionBackendRefusal("agy", "w1"), null);
+	assert.equal(permissionBackendRefusal("claude", "w1"), null);
 	assert.ok(permissionBackendRefusal("omp", "w1"));
 	assert.equal(permissionRuntimeRefusal("herdr", "w1"), null);
 	assert.ok(permissionRuntimeRefusal("wezterm", "w1"));

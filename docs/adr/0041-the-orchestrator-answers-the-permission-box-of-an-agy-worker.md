@@ -344,3 +344,9 @@ permission box. Two facts follow.
 The decision `deny` now sends the key `4`. The tool checks the box and the
 text of the command for `deny` as it does for `allow_once`. No decision
 selects item 2 or item 3.
+
+## Amendment: Claude Code Bash boxes (2026-12-30)
+
+ADR 0068 extends `wezterm_worker_answer_permission` to the open Bash
+permission box of a Claude Code worker on Herdr. The behavior of the `agy`
+backend stays unchanged.
