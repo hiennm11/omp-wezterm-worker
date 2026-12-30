@@ -8,6 +8,7 @@ import { test } from "node:test";
 
 import { monitorAgyJob } from "../extensions/lib/agy-monitor.ts";
 import { createAgyRunState } from "../extensions/lib/agy-run-state.ts";
+import { APPROVAL_WAKE_DELAY_MS } from "../extensions/lib/approval-wake.ts";
 import { applyObservation, createClaudeRunState } from "../extensions/lib/claude-run-state.ts";
 import { databaseFile, openDatabase } from "../extensions/lib/db.ts";
 import { createDeliver } from "../extensions/lib/deliver.ts";
@@ -116,13 +117,17 @@ test("case 9: a permission request opens then settles; one event exists with han
 	try {
 		const job = seedActiveJob(ctx.rt, "wz-perm-settle", { backend: "claude" });
 		const state = seedClaudeState(job.id);
-		applyObservation(state, {
-			backend: "claude",
-			runId: job.id,
-			sessionId: "s-1",
-			source: "tool.check",
-			payload: { callId: "call-1", tool: "Bash", decision: "ask" },
-		});
+		applyObservation(
+			state,
+			{
+				backend: "claude",
+				runId: job.id,
+				sessionId: "s-1",
+				source: "tool.check",
+				payload: { callId: "call-1", tool: "Bash", decision: "ask" },
+			},
+			Date.now() - APPROVAL_WAKE_DELAY_MS,
+		);
 		ctx.rt.claudeStates.set(job.id, state);
 		monitorNativeJob(ctx.rt, job, createDeliver(ctx.rt));
 		ctx.runTicks();
@@ -159,13 +164,17 @@ test("case 10: a lock stops resolving a settled permission request, then a later
 	try {
 		const job = seedActiveJob(ctx.rt, "wz-perm-retry", { backend: "claude" });
 		const state = seedClaudeState(job.id);
-		applyObservation(state, {
-			backend: "claude",
-			runId: job.id,
-			sessionId: "s-1",
-			source: "tool.check",
-			payload: { callId: "call-1", tool: "Bash", decision: "ask" },
-		});
+		applyObservation(
+			state,
+			{
+				backend: "claude",
+				runId: job.id,
+				sessionId: "s-1",
+				source: "tool.check",
+				payload: { callId: "call-1", tool: "Bash", decision: "ask" },
+			},
+			Date.now() - APPROVAL_WAKE_DELAY_MS,
+		);
 		ctx.rt.claudeStates.set(job.id, state);
 		monitorNativeJob(ctx.rt, job, createDeliver(ctx.rt));
 		ctx.runTicks();

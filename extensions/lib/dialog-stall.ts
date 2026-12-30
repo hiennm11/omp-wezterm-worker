@@ -178,6 +178,7 @@ export async function checkDialogStall(
 	try {
 		if (readBackend(job) !== "claude") return;
 		if (state.sessionId === null) return;
+		if (state.openApprovals.size > 0) return;
 		await checkHerdrDialogStall(rt, job, "claude", state.lastActivityAt, watch, now);
 	} catch (e) {
 		/* a failed check must never end the monitor */

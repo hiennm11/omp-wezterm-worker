@@ -15,7 +15,7 @@
  * cleanup until the owner handles it.
  */
 
-import { formatRateLimit } from "./claude-rate-limit.ts";
+import { readBackend } from "./backend.ts";
 import { isDatabaseLockedError, type LifecycleDb } from "./db.ts";
 import { beginDelivery, deliveriesOfEvent, markSent, markUncertain } from "./delivery.ts";
 import {
@@ -30,10 +30,12 @@ import {
 	type WorkerEvent,
 } from "./events.ts";
 import { generationOf } from "./owner.ts";
-import { formatCompletionBlocked } from "./report-decision.ts";
 import type { WorkerRuntime } from "./runtime.ts";
+import { type EventWorker, formatWake } from "./wake-text.ts";
 import { writeUnderAuthority } from "./write-authority.ts";
 import { hasPendingWrite, isPollPaused, runWriteStep, scheduleWriteStep } from "./write-retry.ts";
+
+export { type EventWorker, formatWake };
 
 /** The named write-retry step key for waking the session or marking the wake sent. */
 export function wakeWriteStepName(eventId: string): string {
@@ -51,13 +53,6 @@ export interface NewEvent {
 	actionable: boolean;
 }
 
-/** The worker that an event names. */
-export interface EventWorker {
-	id: string;
-	label: string;
-	startedAt: number;
-}
-
 /**
  * The conditions that never wake the main session.
  *
@@ -68,38 +63,6 @@ const SILENT_CONDITIONS: EventCondition[] = ["result"];
 /** The meta key that holds the oldest timestamp eligible for startup replay. */
 const REPLAY_MARK = "delivery_replay_since";
 
-/** Describe the lost calls of an `execution_loss` event. */
-function formatExecutionLoss(payload: string | null): string {
-	if (payload !== null) {
-		try {
-			const parsed = JSON.parse(payload) as { count?: unknown };
-			if (typeof parsed.count === "number" && Number.isFinite(parsed.count) && parsed.count > 0) {
-				return `The worker stopped with ${parsed.count} lost call(s).`;
-			}
-		} catch {
-			/* fall through to the generic line */
-		}
-	}
-	return "The worker stopped with lost calls.";
-}
-
-/** Extract the dialog label and trailing pane lines of a `dialog_stall` event, or null. */
-function formatDialogStall(payload: string | null): string | null {
-	if (payload === null) return null;
-	try {
-		const parsed = JSON.parse(payload) as { dialog?: unknown; tail?: unknown };
-		const dialog =
-			typeof parsed.dialog === "string" && parsed.dialog.trim().length > 0 ? parsed.dialog : null;
-		const tail = typeof parsed.tail === "string" && parsed.tail.trim().length > 0 ? parsed.tail : null;
-		if (dialog !== null && tail !== null) return `The pane shows a dialog (${dialog}):\n${tail}`;
-		if (tail !== null) return `The pane shows a question dialog:\n${tail}`;
-		if (dialog !== null) return `The worker waits at a dialog (${dialog}).`;
-	} catch {
-		/* fall through */
-	}
-	return null;
-}
-
 /**
  * The worker that a run names.
  *
@@ -109,7 +72,14 @@ function formatDialogStall(payload: string | null): string | null {
 export function workerFor(rt: WorkerRuntime, runId: string, now: number): EventWorker {
 	const job = rt.jobs.get(runId);
 	if (!job) return { id: runId, label: runId, startedAt: now };
-	return { id: job.id, label: job.label, startedAt: job.startedAt ?? job.createdAt };
+	return {
+		id: job.id,
+		label: job.label,
+		startedAt: job.startedAt ?? job.createdAt,
+		paneId: job.paneId,
+		runtime: job.runtime ?? null,
+		backend: readBackend(job),
+	};
 }
 
 /**
@@ -120,34 +90,6 @@ export function workerFor(rt: WorkerRuntime, runId: string, now: number): EventW
 export function wakesMainSession(event: WorkerEvent): boolean {
 	if (!event.actionable) return false;
 	return !SILENT_CONDITIONS.includes(event.condition);
-}
-
-/**
- * The text of a wake.
- *
- * The text names the worker, the condition, the run time and the event id. It
- * names the tools that the owner can use. It holds no result text, and it
- * never tells the worker to continue.
- */
-export function formatWake(event: WorkerEvent, worker: EventWorker, now: number): string {
-	const seconds = Math.max(0, Math.round((now - worker.startedAt) / 1000));
-	const lines = [
-		`Worker ${worker.id} (${worker.label}) needs your attention.`,
-		`The condition is ${event.condition}. The run time is ${seconds} seconds. The event id is ${event.id}.`,
-	];
-	if (event.condition === "rate_limited") lines.push(formatRateLimit(event.payload));
-	if (event.condition === "completion_blocked") lines.push(formatCompletionBlocked(event.payload));
-	if (event.condition === "execution_loss") lines.push(formatExecutionLoss(event.payload));
-	if (event.condition === "dialog_stall") {
-		const dialog = formatDialogStall(event.payload);
-		if (dialog !== null) lines.push(dialog);
-	}
-	lines.push(
-		"Read the worker with wezterm_worker_peek.",
-		"Steer the worker with wezterm_worker_steer.",
-		"Record the handling with wezterm_worker_ack.",
-	);
-	return lines.join("\n");
 }
 
 /**

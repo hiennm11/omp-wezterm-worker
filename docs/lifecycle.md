@@ -49,13 +49,15 @@ closed cycle settles, and raises `needs_input` at once. An OMP worker also
 raises `thinking_stall` after 600 seconds without a transcript entry while the
 model thinks. An OMP or Claude worker on Herdr raises `dialog_stall` after 60
 seconds without new activity when Herdr reports `blocked`, or for Claude when
-Herdr reports `idle` with the question-box footer; the monitor reads the pane
+Herdr reports `idle` with the question-box footer, except while a Claude
+permission request is open; the monitor reads the pane
 at most once in 30 seconds, resolves the event on new activity, and sends no
 key. See
 `docs/adr/0028-the-extension-reminds-a-worker-that-ends-a-cycle-without-a-report.md`,
 `docs/adr/0049-stall-rules-live-in-the-monitor.md`,
-`docs/adr/0050-lost-wakes-leave-a-mark.md` and
-`docs/adr/0052-herdr-blocked-state-signals-a-dialog.md`.
+`docs/adr/0050-lost-wakes-leave-a-mark.md`,
+`docs/adr/0052-herdr-blocked-state-signals-a-dialog.md` and
+`docs/adr/0067-an-open-permission-request-wakes-the-owner-after-a-delay.md`.
 
 The supervisor refuses a completion report while a tool call or a background
 execution has no evidence of a settlement. The supervisor cannot see every
@@ -91,9 +93,15 @@ for a host that does not expose `sendUserMessage`.
 **An actionable event wakes the main agent too.** The monitor writes the event
 into the database. The extension then sends a short message with the same
 channel. The message names the worker, the condition, the run time, the event
-id, and the tools `wezterm_worker_peek`, `wezterm_worker_steer` and
-`wezterm_worker_ack`. It holds no result text, and it never tells the worker
-to continue.
+id, and the actions that apply to that condition. Default conditions name
+`wezterm_worker_peek`, `wezterm_worker_steer` and `wezterm_worker_ack`.
+`permission_request`, `permission_box` and `dialog_stall` omit
+`wezterm_worker_steer`, name the pane or `wezterm_worker_answer_permission`
+when supported, and explain that `wezterm_worker_ack` does not answer an open
+box. A Claude permission request raises `permission_request` only after 30
+seconds. The wake holds no result text, and it never tells the worker to
+continue. See
+`docs/adr/0067-an-open-permission-request-wakes-the-owner-after-a-delay.md`.
 
 The wake happens once per event. A later poll sends no second message. The
 event stays in the list of the pending events, so it still blocks

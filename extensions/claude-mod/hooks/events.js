@@ -95,11 +95,20 @@ export function registerEventHandlers(on, deps) {
 			state.openCalls.set(callId, e.tool);
 			state.callAgents.set(callId, e.agentId ?? null);
 		}
+		const rawQuestion =
+			e.tool === "AskUserQuestion" &&
+			Array.isArray(e.questions) &&
+			typeof e.questions[0]?.question === "string"
+				? e.questions[0].question
+				: null;
 		const opened = {
 			callId,
 			tool: e.tool,
 			agentId: e.agentId ?? null,
 			command: typeof e.command === "string" ? e.command : null,
+			...(rawQuestion !== null
+				? { question: rawQuestion.length > 500 ? `${rawQuestion.slice(0, 497)}...` : rawQuestion }
+				: {}),
 		};
 		/* The host marks a call that starts a background task. The flag tells
 		   the owner that the task outlives the call. */

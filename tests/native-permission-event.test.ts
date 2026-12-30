@@ -13,6 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { APPROVAL_WAKE_DELAY_MS } from "../extensions/lib/approval-wake.ts";
 import { applyObservation, createClaudeRunState } from "../extensions/lib/claude-run-state.ts";
 import { pendingEvents } from "../extensions/lib/events.ts";
 import { recordNativeEvents } from "../extensions/lib/native-events.ts";
@@ -46,16 +47,24 @@ test("the event of a permission request leaves the pending events when the call 
 	const { rt, dir } = runtimeOf();
 	try {
 		const state = createClaudeRunState("run-1");
-		applyObservation(state, observation("tool.call.opened", { callId: "call-1", tool: "Write" }));
-		applyObservation(state, observation("tool.check", { callId: "call-1", tool: "Write", decision: "ask" }));
-		recordNativeEvents(rt, "run-1", state, 1000);
+		applyObservation(state, observation("tool.call.opened", { callId: "call-1", tool: "Write" }), 1000);
+		applyObservation(
+			state,
+			observation("tool.check", { callId: "call-1", tool: "Write", decision: "ask" }),
+			1000,
+		);
+		recordNativeEvents(rt, "run-1", state, 1000 + APPROVAL_WAKE_DELAY_MS);
 
 		const pending = pendingEvents(rt.openDb());
 		assert.equal(pending.length, 1, "the request raises one event");
 		assert.equal(pending[0]?.condition, "permission_request");
 
-		applyObservation(state, observation("tool.call.settled", { callId: "call-1", tool: "Write" }));
-		recordNativeEvents(rt, "run-1", state, 2000);
+		applyObservation(
+			state,
+			observation("tool.call.settled", { callId: "call-1", tool: "Write" }),
+			2000 + APPROVAL_WAKE_DELAY_MS,
+		);
+		recordNativeEvents(rt, "run-1", state, 2000 + APPROVAL_WAKE_DELAY_MS);
 
 		assert.deepEqual(
 			pendingEvents(rt.openDb()).map((event) => event.id),
@@ -72,11 +81,19 @@ test("the event of a permission request stays when another call settles", () => 
 	const { rt, dir } = runtimeOf();
 	try {
 		const state = createClaudeRunState("run-1");
-		applyObservation(state, observation("tool.check", { callId: "call-1", tool: "Write", decision: "ask" }));
-		recordNativeEvents(rt, "run-1", state, 1000);
+		applyObservation(
+			state,
+			observation("tool.check", { callId: "call-1", tool: "Write", decision: "ask" }),
+			1000,
+		);
+		recordNativeEvents(rt, "run-1", state, 1000 + APPROVAL_WAKE_DELAY_MS);
 
-		applyObservation(state, observation("tool.call.settled", { callId: "call-2", tool: "Read" }));
-		recordNativeEvents(rt, "run-1", state, 2000);
+		applyObservation(
+			state,
+			observation("tool.call.settled", { callId: "call-2", tool: "Read" }),
+			2000 + APPROVAL_WAKE_DELAY_MS,
+		);
+		recordNativeEvents(rt, "run-1", state, 2000 + APPROVAL_WAKE_DELAY_MS);
 
 		const pending = pendingEvents(rt.openDb());
 		assert.equal(pending.length, 1, "the event of the other call stays");

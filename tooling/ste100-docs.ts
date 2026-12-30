@@ -100,6 +100,7 @@ export const CHECKED_DOCUMENTS = [
 	"docs/adr/0064-a-launch-reserves-its-slot-in-the-database.md",
 	"docs/adr/0065-old-session-directories-go-by-hand.md",
 	"docs/adr/0066-a-declined-call-of-a-claude-worker-settles.md",
+	"docs/adr/0067-an-open-permission-request-wakes-the-owner-after-a-delay.md",
 	"docs/plans/recoverable-omp-supervision.md",
 	"docs/plans/worker-eval-v0.1.md",
 	"docs/evidence/agy-main-feasibility.md",
