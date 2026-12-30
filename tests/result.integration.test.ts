@@ -13,6 +13,8 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { createHost, detailString, removeDir, sessionContext, waitFor } from "./harness.ts";
+import { startStubModel } from "./stub-model.ts";
+import { assertStubOnlyTranscript, attachStubAgentDir, pongReportRules } from "./stub-worker.ts";
 
 function hasProgram(name: string): boolean {
 	const probe = spawnSync(name, ["--version"], { windowsHide: true, encoding: "utf8" });
@@ -26,8 +28,10 @@ test("the result tool returns the worker's answer", {
 }, async () => {
 	const repo = mkdtempSync(join(tmpdir(), "wt-result-"));
 	const stateDir = mkdtempSync(join(tmpdir(), "wt-result-state-"));
+	const stub = await startStubModel(pongReportRules());
 	const host = createHost({ stateDir, cwd: repo });
 	await host.fire("session_start", sessionContext(repo));
+	const restoreHerdr = attachStubAgentDir(stub.agentDir);
 
 	try {
 		const spawned = await host.call("wezterm_spawn_worker", {
@@ -36,6 +40,7 @@ test("the result tool returns the worker's answer", {
 				"Then report the task as completed with the result PONG, using wezterm_worker_report.",
 			cwd: repo,
 			label: "result",
+			model: stub.model,
 		});
 		const workerId = detailString(spawned.details, "workerId") ?? "";
 
@@ -70,8 +75,11 @@ test("the result tool returns the worker's answer", {
 		assert.match(host.text(result), /PONG/, "The result tool did not return the worker's answer");
 		assert.equal(detailString(result.details, "workerId"), workerId);
 		assert.equal(detailString(result.details, "status"), "completed");
+		assertStubOnlyTranscript(join(stateDir, "sessions", workerId));
 	} finally {
+		restoreHerdr();
 		await host.cleanup();
+		await stub.close();
 		await removeDir(repo);
 	}
 });

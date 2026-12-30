@@ -22,6 +22,8 @@ import {
 	sessionContext,
 	waitFor,
 } from "./harness.ts";
+import { startStubModel } from "./stub-model.ts";
+import { assertStubOnlyTranscript, attachStubAgentDir, busyRules } from "./stub-worker.ts";
 
 const ACTIVE_WORKER_WAIT_MS = 30_000;
 
@@ -37,9 +39,31 @@ test("a worker cannot launch a worker", {
 }, async () => {
 	const repo = mkdtempSync(join(tmpdir(), "wt-nested-"));
 	const stateDir = mkdtempSync(join(tmpdir(), "wt-nested-state-"));
+	const stub = await startStubModel([
+		{ includes: "wezterm_spawn_worker", toolResultCount: 2, reply: { type: "text", text: "DONE" } },
+		{
+			includes: "wezterm_spawn_worker",
+			toolResultCount: 1,
+			reply: {
+				type: "tool_call",
+				name: "wezterm_worker_report",
+				arguments: { state: "completed", result: "Nested launch refused or unavailable" },
+			},
+		},
+		{
+			includes: "wezterm_spawn_worker",
+			toolResultCount: 0,
+			reply: {
+				type: "tool_call",
+				name: "wezterm_spawn_worker",
+				arguments: { task: "Reply OK" },
+			},
+		},
+	]);
 	const host = createHost({ stateDir, cwd: repo });
 	await host.fire("session_start", sessionContext(repo));
 	await host.fire("input", {});
+	const restoreHerdr = attachStubAgentDir(stub.agentDir);
 
 	/* The watcher records every pane that appears while the outer worker
 	   runs. A nested worker opens a pane of its own, even when it ends
@@ -63,6 +87,7 @@ test("a worker cannot launch a worker", {
 				"Put the outcome of the attempt in the result.",
 			cwd: repo,
 			label: "nested",
+			model: stub.model,
 		});
 		const workerId = detailString(spawned.details, "workerId") ?? "";
 		assert.ok(workerId, `The spawn tool returned no worker id: ${host.text(spawned)}`);
@@ -97,9 +122,25 @@ test("a worker cannot launch a worker", {
 		);
 		const settled = await waitFor(() => currentPanes().every((p) => panesBefore.includes(p)), 20_000, 500);
 		assert.ok(settled, "The refused nested launch left a pane open");
+
+		const details = await stub.requestDetails();
+		assert.ok(
+			details.some((r) => r.toolNames.includes("wezterm_worker_report")),
+			"The nested worker did not load wezterm_worker_report from the extension",
+		);
+		const spawnReply = details
+			.flatMap((r) => r.toolResults)
+			.find((t) => /not found|unknown|refus|error|unavailable|nested/i.test(t.content));
+		assert.ok(
+			spawnReply,
+			`OMP did not return a refusal or unknown-tool error for wezterm_spawn_worker: ${JSON.stringify(details.flatMap((r) => r.toolResults))}`,
+		);
+		assertStubOnlyTranscript(join(stateDir, "sessions", workerId));
 	} finally {
+		restoreHerdr();
 		clearInterval(watch);
 		await host.cleanup();
+		await stub.close();
 		await removeDir(repo);
 	}
 });
@@ -109,14 +150,21 @@ test("a spawn over the active worker limit is refused", {
 }, async () => {
 	const repo = mkdtempSync(join(tmpdir(), "wt-limit-"));
 	const stateDir = mkdtempSync(join(tmpdir(), "wt-limit-state-"));
+	const stub = await startStubModel(busyRules());
 	const host = createHost({ stateDir, cwd: repo });
 	await host.fire("session_start", sessionContext(repo));
 	await host.fire("input", {});
+	const restoreHerdr = attachStubAgentDir(stub.agentDir);
 
 	try {
 		const workerIds: string[] = [];
 		for (const [index, label] of ["first", "second", "third"].entries()) {
-			const spawned = await host.call("wezterm_spawn_worker", { task: BUSY_TASK, cwd: repo, label });
+			const spawned = await host.call("wezterm_spawn_worker", {
+				task: BUSY_TASK,
+				cwd: repo,
+				label,
+				model: stub.model,
+			});
 			const workerId = detailString(spawned.details, "workerId");
 			assert.ok(workerId, `The ${label} spawn returned no worker id: ${host.text(spawned)}`);
 			workerIds[index] = workerId;
@@ -162,12 +210,21 @@ test("a spawn over the active worker limit is refused", {
 		assert.ok(ready, `Workers did not all become active within ${ACTIVE_WORKER_WAIT_MS}ms:\n${diagnostics}`);
 		const panesAfterThree = currentPanes().sort();
 
-		const fourth = await host.call("wezterm_spawn_worker", { task: "Reply OK", cwd: repo, label: "fourth" });
+		const fourth = await host.call("wezterm_spawn_worker", {
+			task: "Reply OK",
+			cwd: repo,
+			label: "fourth",
+			model: stub.model,
+		});
 		assert.equal(fourth.isError, true);
 		assert.equal(detailString(fourth.details, "refused"), "maxActiveWorkers");
 		assert.deepEqual(currentPanes().sort(), panesAfterThree);
+		const hitStub = await waitFor(async () => (await stub.requests()).length >= 3, 15_000, 250);
+		assert.ok(hitStub, "Not all three OMP workers contacted the stub model");
 	} finally {
+		restoreHerdr();
 		await host.cleanup();
+		await stub.close();
 		await removeDir(repo);
 	}
 });

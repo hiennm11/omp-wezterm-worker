@@ -17,7 +17,7 @@
 
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -25,6 +25,8 @@ import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { removeDir } from "./harness.ts";
+import { startStubModel } from "./stub-model.ts";
+import { assertStubOnlyTranscript } from "./stub-worker.ts";
 
 /** The programs the test needs. */
 function hasProgram(name: string): boolean {
@@ -56,12 +58,14 @@ const WORKER_TASK =
  * The helper loads the extension of this repository and starts one worker.
  * The marker file stops the second process from starting a second worker.
  */
-function helperSource(stateDir: string): string {
-	return `import worker from ${JSON.stringify(pathToFileURL(join(REPO_ROOT, "extensions", "wezterm-worker.ts")).href)};
+function helperSource(stateDir: string, stubAgentDir: string, stubModel: string): string {
+	return `import worker, { RUNTIME } from ${JSON.stringify(pathToFileURL(join(REPO_ROOT, "extensions", "wezterm-worker.ts")).href)};
 import { existsSync, writeFileSync } from "node:fs";
 
 const STATE_DIR = ${JSON.stringify(stateDir)};
 const MARKER = STATE_DIR + "/worker-started.txt";
+const STUB_AGENT_DIR = ${JSON.stringify(stubAgentDir)};
+const STUB_MODEL = ${JSON.stringify(stubModel)};
 
 export default function helper(pi: any) {
 	process.env.OMP_WORKER_STATE_DIR = STATE_DIR;
@@ -73,13 +77,20 @@ export default function helper(pi: any) {
 		register(definition);
 	};
 	worker(pi);
+	const herdr = RUNTIME.herdr;
+	RUNTIME.herdr = async (args: string[], env?: NodeJS.ProcessEnv) => {
+		if ((args[0] === "pane" && args[1] === "split") || (args[0] === "tab" && args[1] === "create")) {
+			return herdr([...args, "--env", \`PI_CODING_AGENT_DIR=\${STUB_AGENT_DIR}\`], env);
+		}
+		return herdr(args, env);
+	};
 	pi.on("session_start", async (_event: unknown, ctx: any) => {
 		if (existsSync(MARKER)) return;
 		const spawn = tools.get("wezterm_spawn_worker");
 		if (!spawn) return;
 		await spawn.execute(
 			"helper",
-			{ task: ${JSON.stringify(WORKER_TASK)}, cwd: ctx.cwd, label: "adopt" },
+			{ task: ${JSON.stringify(WORKER_TASK)}, cwd: ctx.cwd, label: "adopt", model: STUB_MODEL },
 			undefined,
 			undefined,
 			{ cwd: ctx.cwd, sessionManager: ctx.sessionManager },
@@ -191,8 +202,29 @@ test("a new OMP process adopts the worker of a closed session", {
 }, async () => {
 	const repo = mkdtempSync(join(tmpdir(), "wt-adopt-repo-"));
 	const stateDir = mkdtempSync(join(tmpdir(), "wt-adopt-state-"));
+	const stub = await startStubModel([
+		{ includes: GATE_FILE, toolResultCount: 2, reply: { type: "text", text: "DONE" } },
+		{
+			includes: GATE_FILE,
+			toolResultCount: 1,
+			reply: {
+				type: "tool_call",
+				name: "wezterm_worker_report",
+				arguments: { state: "completed", result: "DONE" },
+			},
+		},
+		{
+			includes: GATE_FILE,
+			toolResultCount: 0,
+			reply: {
+				type: "tool_call",
+				name: "bash",
+				arguments: { command: `while [ ! -f ${GATE_FILE} ]; do sleep 1; done` },
+			},
+		},
+	]);
 	const helper = join(repo, "helper.ts");
-	writeFileSync(helper, helperSource(stateDir), "utf8");
+	writeFileSync(helper, helperSource(stateDir, stub.agentDir, stub.model), "utf8");
 
 	try {
 		const paneId = startFirstProcess(repo, helper);
@@ -238,6 +270,12 @@ test("a new OMP process adopts the worker of a closed session", {
 		if (!delivered) {
 			assert.fail(`The second process delivered no result\n${secondProcessDiagnostics(stateDir, paneId)}`);
 		}
+		const sessionsRoot = join(stateDir, "sessions");
+		const workerDirs = readdirSync(sessionsRoot);
+		assert.ok(workerDirs.length > 0, "No worker session directory found");
+		for (const dir of workerDirs) {
+			assertStubOnlyTranscript(join(sessionsRoot, dir));
+		}
 	} finally {
 		for (const pane of paneIdsOf("wt-adopt-repo-")) {
 			try {
@@ -246,6 +284,7 @@ test("a new OMP process adopts the worker of a closed session", {
 				/* the pane may already be gone */
 			}
 		}
+		await stub.close();
 		await removeDir(repo);
 		await removeDir(stateDir);
 	}

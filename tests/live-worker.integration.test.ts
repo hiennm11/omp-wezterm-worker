@@ -22,7 +22,6 @@ import {
 	detailBoolean,
 	detailNumber,
 	detailString,
-	RUNTIME,
 	readTranscript,
 	removeDir,
 	sessionContext,
@@ -31,6 +30,7 @@ import {
 	waitFor,
 } from "./harness.ts";
 import { startStubModel } from "./stub-model.ts";
+import { assertStubOnlyTranscript, attachStubAgentDir, busyRules } from "./stub-worker.ts";
 
 function hasProgram(name: string): boolean {
 	const probe = spawnSync(name, ["--version"], { windowsHide: true, encoding: "utf8" });
@@ -58,19 +58,19 @@ test("a running worker can be steered, peeked at and cancelled", {
 }, async () => {
 	const repo = mkdtempSync(join(tmpdir(), "wt-live-"));
 	const stateDir = mkdtempSync(join(tmpdir(), "wt-live-state-"));
-	const stub = await startStubModel();
+	const stub = await startStubModel([
+		{ includes: "Do not reply DONE", reply: { type: "text", text: "STEERED" } },
+		{
+			includes: "Wait for a steering instruction",
+			holdUntilRelease: true,
+			reply: { type: "text", text: "DONE" },
+		},
+	]);
 	const host = createHost({ stateDir, cwd: repo });
 	await host.fire("session_start", sessionContext(repo));
-	const herdr = RUNTIME.herdr;
+	const restoreHerdr = attachStubAgentDir(stub.agentDir);
 
 	try {
-		RUNTIME.herdr = async (args, env) => {
-			if ((args[0] === "pane" && args[1] === "split") || (args[0] === "tab" && args[1] === "create")) {
-				return herdr([...args, "--env", `PI_CODING_AGENT_DIR=${stub.agentDir}`], env);
-			}
-			return herdr(args, env);
-		};
-
 		const spawned = await host.call("wezterm_spawn_worker", {
 			task: "Wait for a steering instruction. If none arrives, reply with the word DONE.",
 			cwd: repo,
@@ -140,8 +140,9 @@ test("a running worker can be steered, peeked at and cancelled", {
 				`The worker answered the steering message with something else: ${answer ?? "(none)"}`,
 			);
 		}
+		assertStubOnlyTranscript(sessionDir);
 	} finally {
-		RUNTIME.herdr = herdr;
+		restoreHerdr();
 		await host.cleanup();
 		await stub.close();
 		await removeDir(repo);
@@ -153,8 +154,10 @@ test("a running worker can be cancelled and only its pane closes", {
 }, async () => {
 	const repo = mkdtempSync(join(tmpdir(), "wt-cancel-"));
 	const stateDir = mkdtempSync(join(tmpdir(), "wt-live-state-"));
+	const stub = await startStubModel(busyRules());
 	const host = createHost({ stateDir, cwd: repo });
 	await host.fire("session_start", sessionContext(repo));
+	const restoreHerdr = attachStubAgentDir(stub.agentDir);
 
 	const panesBefore = currentPanes();
 
@@ -163,11 +166,14 @@ test("a running worker can be cancelled and only its pane closes", {
 			task: BUSY_TASK,
 			cwd: repo,
 			label: "cancel",
+			model: stub.model,
 		});
 		const { workerId, paneId } = spawnedIds(host, spawned);
 
 		const alive = await waitFor(() => currentPanes().includes(paneId), 30_000, 500);
 		assert.ok(alive, "The worker pane never appeared");
+		const hitStub = await waitFor(async () => (await stub.requests()).length > 0, 15_000, 250);
+		assert.ok(hitStub, "The worker never contacted the stub model");
 
 		const cancelled = await host.call("wezterm_worker_cancel", { workerId });
 		assert.equal(cancelled.isError, undefined, `The cancel tool failed: ${host.text(cancelled)}`);
@@ -184,7 +190,9 @@ test("a running worker can be cancelled and only its pane closes", {
 			assert.ok(panesAfter.includes(pane), `The cancel closed pane ${pane}, which it did not create`);
 		}
 	} finally {
+		restoreHerdr();
 		await host.cleanup();
+		await stub.close();
 		await removeDir(repo);
 	}
 });
@@ -194,8 +202,10 @@ test("a worker past its deadline is stopped and its pane is confirmed closed", {
 }, async () => {
 	const repo = mkdtempSync(join(tmpdir(), "wt-deadline-"));
 	const stateDir = mkdtempSync(join(tmpdir(), "wt-live-state-"));
+	const stub = await startStubModel(busyRules());
 	const host = createHost({ stateDir, cwd: repo });
 	await host.fire("session_start", sessionContext(repo));
+	const restoreHerdr = attachStubAgentDir(stub.agentDir);
 
 	const panesBefore = currentPanes();
 
@@ -204,12 +214,15 @@ test("a worker past its deadline is stopped and its pane is confirmed closed", {
 			task: BUSY_TASK,
 			cwd: repo,
 			label: "deadline",
+			model: stub.model,
 			timeoutMs: 5_000,
 		});
 		const { workerId, paneId } = spawnedIds(host, spawned);
 
 		const alive = await waitFor(() => currentPanes().includes(paneId), 30_000, 500);
 		assert.ok(alive, "The worker pane never appeared");
+		const hitStub = await waitFor(async () => (await stub.requests()).length > 0, 15_000, 250);
+		assert.ok(hitStub, "The worker never contacted the stub model");
 
 		const workerRow = async (): Promise<{ status: string | null; error: string | null }> => {
 			const result = await host.call("wezterm_worker_status", { workerId });
@@ -232,7 +245,9 @@ test("a worker past its deadline is stopped and its pane is confirmed closed", {
 			assert.ok(panesAfter.includes(pane), `The deadline closed pane ${pane}, which it did not create`);
 		}
 	} finally {
+		restoreHerdr();
 		await host.cleanup();
+		await stub.close();
 		await removeDir(repo);
 	}
 });
@@ -242,16 +257,21 @@ test("a session releases the worker that it started, and the worker keeps runnin
 }, async () => {
 	const repo = mkdtempSync(join(tmpdir(), "wt-release-"));
 	const stateDir = mkdtempSync(join(tmpdir(), "wt-live-state-"));
+	const stub = await startStubModel(busyRules());
 	const host = createHost({ stateDir, cwd: repo, sessionId: "session-release" });
 	await host.fire("session_start", sessionContext(repo, "session-release"));
+	const restoreHerdr = attachStubAgentDir(stub.agentDir);
 
 	try {
 		const spawned = await host.call("wezterm_spawn_worker", {
 			task: BUSY_TASK,
 			cwd: repo,
 			label: "release",
+			model: stub.model,
 		});
 		const { workerId, paneId } = spawnedIds(host, spawned);
+		const hitStub = await waitFor(async () => (await stub.requests()).length > 0, 15_000, 250);
+		assert.ok(hitStub, "The worker never contacted the stub model");
 
 		const released = await host.call("wezterm_worker_release", { workerId });
 		assert.equal(released.isError, undefined, `The release tool failed: ${host.text(released)}`);
@@ -260,7 +280,9 @@ test("a session releases the worker that it started, and the worker keeps runnin
 		// The authority moved. The worker itself stays alive.
 		assert.ok(currentPanes().includes(paneId), "The release closed the pane of the worker");
 	} finally {
+		restoreHerdr();
 		await host.cleanup();
+		await stub.close();
 		await removeDir(repo);
 	}
 });

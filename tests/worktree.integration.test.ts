@@ -14,6 +14,8 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { worktreeDiagnostics } from "./diagnostic-helpers.ts";
 import { createHost, removeDir, sessionContext, waitFor } from "./harness.ts";
+import { startStubModel } from "./stub-model.ts";
+import { assertStubOnlyTranscript, attachStubAgentDir } from "./stub-worker.ts";
 
 /** The programs the test needs. */
 function hasProgram(name: string): boolean {
@@ -49,8 +51,30 @@ test("the worktree survives the worker and cleanup keeps the changes", {
 }, async () => {
 	const repo = makeRepo();
 	const stateDir = mkdtempSync(join(tmpdir(), "wt-worktree-state-"));
+	const stub = await startStubModel([
+		{ includes: "worker-output.txt", toolResultCount: 2, reply: { type: "text", text: "DONE" } },
+		{
+			includes: "worker-output.txt",
+			toolResultCount: 1,
+			reply: {
+				type: "tool_call",
+				name: "wezterm_worker_report",
+				arguments: { state: "completed", result: "DONE" },
+			},
+		},
+		{
+			includes: "worker-output.txt",
+			toolResultCount: 0,
+			reply: {
+				type: "tool_call",
+				name: "write",
+				arguments: { path: "worker-output.txt", content: "DONE\n" },
+			},
+		},
+	]);
 	const host = createHost({ stateDir, cwd: repo });
 	await host.fire("session_start", sessionContext(repo));
+	const restoreHerdr = attachStubAgentDir(stub.agentDir);
 
 	try {
 		const spawned = await host.call("wezterm_spawn_worker", {
@@ -61,6 +85,7 @@ test("the worktree survives the worker and cleanup keeps the changes", {
 			cwd: repo,
 			isolated: true,
 			label: "worktree",
+			model: stub.model,
 		});
 		const details = spawned.details as { workerId?: string; worktreePath?: string };
 		const workerId = details?.workerId ?? "";
@@ -93,6 +118,7 @@ test("the worktree survives the worker and cleanup keeps the changes", {
 			: "(worktree missing)";
 		const diagnostics = worktreeDiagnostics(finalStatus, error, gitStatus);
 		assert.ok(finished, `The worker did not finish: ${host.text(status)}\n${diagnostics}`);
+		assertStubOnlyTranscript(join(stateDir, "sessions", workerId));
 
 		// --- the worktree survives the worker ---
 		assert.ok(
@@ -155,7 +181,9 @@ test("the worktree survives the worker and cleanup keeps the changes", {
 			"The branch of the worker is gone. Commits must survive the worktree.",
 		);
 	} finally {
+		restoreHerdr();
 		await host.cleanup();
+		await stub.close();
 		await removeDir(repo);
 	}
 });
