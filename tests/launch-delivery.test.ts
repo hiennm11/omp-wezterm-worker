@@ -6,6 +6,7 @@
  */
 
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -179,6 +180,47 @@ test("the wait sends no Enter when the worker took the task at once", async () =
 		assert.equal(result.delivered, true, result.error ?? "");
 		const keys = fake.calls.filter((args) => args[0] === "pane" && args[1] === "send-keys");
 		assert.equal(keys.length, 0, "the launch sent an Enter that it did not need");
+	} finally {
+		rt.closeDb();
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+test("a matching delivery marker with no transcript proves delivery and sends no Enter", async () => {
+	const { dir, sessionDir: session } = sessionDir();
+	const fake = herdrFake();
+	const rt = runtimeWith(fake);
+	try {
+		const task = "  Run the checks and report.\n";
+		const job = worker(session);
+		const found = sessionEvidence(session, task);
+		const hash = createHash("sha256").update(task.trim(), "utf8").digest("hex");
+		writeFileSync(join(session, ".wezterm-worker-delivery-marker.txt"), `${hash}\n`, "utf8");
+		const result = await awaitDelivery(rt, job, found, FAST);
+		assert.equal(result.delivered, true, result.error ?? "");
+		assert.equal(result.error, null);
+		const keys = fake.calls.filter((args) => args[0] === "pane" && args[1] === "send-keys");
+		assert.equal(keys.length, 0, "the launch sent an Enter when the marker already proved delivery");
+	} finally {
+		rt.closeDb();
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+test("a delivery marker with another hash does not prove delivery", async () => {
+	const { dir, sessionDir: session } = sessionDir();
+	const fake = herdrFake();
+	const rt = runtimeWith(fake);
+	try {
+		const job = worker(session);
+		const found = sessionEvidence(session, "expected task");
+		const otherHash = createHash("sha256").update("some other prompt", "utf8").digest("hex");
+		writeFileSync(join(session, ".wezterm-worker-delivery-marker.txt"), `${otherHash}\n`, "utf8");
+		const result = await awaitDelivery(rt, job, found, FAST);
+		assert.equal(result.delivered, false);
+		assert.match(result.error ?? "", /not delivered/);
+		const keys = fake.calls.filter((args) => args[0] === "pane" && args[1] === "send-keys");
+		assert.equal(keys.length, 1);
 	} finally {
 		rt.closeDb();
 		rmSync(dir, { recursive: true, force: true });

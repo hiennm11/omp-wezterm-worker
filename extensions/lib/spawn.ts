@@ -24,6 +24,7 @@ import { freshRunState, type Job } from "./job.ts";
 import { resumeEvidence } from "./launch-delivery.ts";
 import { finalizeJob } from "./lifecycle.ts";
 import { ompArgv } from "./omp-argv.ts";
+import { writeOmpDeliveryHook } from "./omp-delivery-hook.ts";
 import { launchPane } from "./pane-launch.ts";
 import { paneSessionRefusal } from "./pane-session.ts";
 import { writeOmpPolicyHook } from "./policy-omp.ts";
@@ -129,6 +130,7 @@ export async function spawnWorker(rt: WorkerRuntime, params: SpawnParams): Promi
 	// the facts of the worker.
 	writeWorkerContract(job.sessionDir, params.facts ?? null);
 	writeOmpPolicyHook(job.sessionDir);
+	writeOmpDeliveryHook(job.sessionDir);
 
 	// The launch attempt keeps the state of the window between the pane
 	// creation and the receipt. A crash in that window leaves an attempt

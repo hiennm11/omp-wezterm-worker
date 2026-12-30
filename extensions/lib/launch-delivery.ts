@@ -27,6 +27,7 @@
 import { statSync } from "node:fs";
 
 import type { Job } from "./job.ts";
+import { deliveryMarkerMatches, readDeliveryMarkerHashes } from "./omp-delivery-hook.ts";
 import { sendEnter } from "./pane.ts";
 import { delay } from "./process.ts";
 import type { WorkerRuntime } from "./runtime.ts";
@@ -132,14 +133,18 @@ export function deliveryEvidence(sessionDir: string, baseline: DeliveryBaseline)
 }
 
 /**
- * The proof of an OMP worker: the transcript evidence of its session directory.
+ * The proof of an OMP worker: a matching delivery marker or the transcript
+ * evidence of its session directory.
  *
- * The function takes the baseline when it runs, so the caller must run it
+ * The function takes both baselines when it runs, so the caller must run it
  * before the send of the task.
  */
-export function sessionEvidence(sessionDir: string): DeliveryProof {
+export function sessionEvidence(sessionDir: string, task?: string): DeliveryProof {
 	const baseline = deliveryBaseline(sessionDir);
-	return () => deliveryEvidence(sessionDir, baseline);
+	const markerBaseline = task !== undefined ? readDeliveryMarkerHashes(sessionDir).length : 0;
+	return () =>
+		(task !== undefined && deliveryMarkerMatches(sessionDir, task, markerBaseline)) ||
+		deliveryEvidence(sessionDir, baseline);
 }
 
 /**

@@ -111,6 +111,7 @@ export const CHECKED_DOCUMENTS = [
 	"docs/evidence/claude-declined-call.md",
 	"docs/evidence/claude-permission-box.md",
 	"docs/evidence/dialog-capture.md",
+	"docs/evidence/omp-delivery-signal.md",
 	"docs/evidence/watcher-backtest.md",
 	"docs/evidence/watcher-gaps.md",
 	"docs/evidence/watcher-research.md",
