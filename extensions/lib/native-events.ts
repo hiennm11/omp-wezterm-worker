@@ -8,6 +8,7 @@
  * and the condition, so a recovery finds the event that exists.
  */
 
+import { approvalEventPayload, shouldRaiseApproval } from "./approval-wake.ts";
 import type { ClaudeRunState } from "./claude-run-state.ts";
 import { settleCycleEvents } from "./cycle-event.ts";
 import { type CycleState, cycleInterventionCondition, nativeReportCondition } from "./cycle-state.ts";
@@ -59,6 +60,8 @@ export function recordNativeEvents(
 	now: number,
 ): void {
 	for (const [callId, tool] of state.openApprovals) {
+		const meta = state.approvalMeta.get(callId);
+		if (meta?.openedAt === undefined || !shouldRaiseApproval(meta.openedAt, now)) continue;
 		const evidenceId = `approval-${callId}`;
 		const key = eventKey(runId, evidenceId, PERMISSION_CONDITION);
 		raiseEvent(
@@ -69,7 +72,7 @@ export function recordNativeEvents(
 				runId,
 				kind: PERMISSION_CONDITION,
 				condition: PERMISSION_CONDITION,
-				payload: JSON.stringify({ callId, tool }),
+				payload: approvalEventPayload(callId, tool, meta),
 				actionable: true,
 			},
 			now,

@@ -9,6 +9,7 @@ import { test } from "node:test";
 
 import { monitorAgyJob } from "../extensions/lib/agy-monitor.ts";
 import { createAgyRunState } from "../extensions/lib/agy-run-state.ts";
+import { APPROVAL_WAKE_DELAY_MS } from "../extensions/lib/approval-wake.ts";
 import { applyObservation, createClaudeRunState } from "../extensions/lib/claude-run-state.ts";
 import { createDeliver } from "../extensions/lib/deliver.ts";
 import { eventsOfRun } from "../extensions/lib/events.ts";
@@ -250,13 +251,17 @@ test("case 6: idle Claude Code worker with one open permission request opens 0 w
 	try {
 		const job = seedActiveJob(ctx.rt, "wz-idle-claude-perm", { backend: "claude" });
 		const state = seedClaudeState(job.id);
-		applyObservation(state, {
-			backend: "claude",
-			runId: job.id,
-			sessionId: "s-1",
-			source: "tool.check",
-			payload: { callId: "call-ask", tool: "Bash", decision: "ask" },
-		});
+		applyObservation(
+			state,
+			{
+				backend: "claude",
+				runId: job.id,
+				sessionId: "s-1",
+				source: "tool.check",
+				payload: { callId: "call-ask", tool: "Bash", decision: "ask" },
+			},
+			Date.now() - APPROVAL_WAKE_DELAY_MS,
+		);
 		ctx.rt.claudeStates.set(job.id, state);
 		monitorNativeJob(ctx.rt, job, createDeliver(ctx.rt));
 		ctx.runTicks();

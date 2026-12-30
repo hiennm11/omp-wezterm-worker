@@ -10,6 +10,7 @@
  * so a test can check them without a pane.
  */
 
+import { type ApprovalMeta, syncApprovalMeta } from "./approval-wake.ts";
 import type { BridgeObservation } from "./claude-bridge.ts";
 import { recordCallAgent, restoreCallAgents, settleAgentTurn } from "./claude-call-settlement.ts";
 import { addNativeUsage, emptyNativeTotals, type NativeTotals } from "./native-usage.ts";
@@ -33,6 +34,7 @@ export interface ClaudeRunState {
 	backgroundSettlements: number;
 	/** The permission requests that no result resolved. */
 	openApprovals: Map<string, string>;
+	approvalMeta: Map<string, ApprovalMeta>;
 	/** The resolved calls whose permission events still wait to be resolved in the database. */
 	resolvedApprovals: Map<string, string>;
 	/** The instructions that the owner accepted and that no cycle carries yet. */
@@ -76,6 +78,7 @@ export function createClaudeRunState(runId: string): ClaudeRunState {
 		settledCalls: new Map(),
 		backgroundSettlements: 0,
 		openApprovals: new Map(),
+		approvalMeta: new Map(),
 		resolvedApprovals: new Map(),
 		pendingInstructions: new Map(),
 		deliveredInstructions: new Set(),
@@ -97,11 +100,16 @@ export function createClaudeRunState(runId: string): ClaudeRunState {
  * repeated observation changes nothing, so a replayed event never starts a
  * second cycle.
  */
-export function applyObservation(state: ClaudeRunState, observation: BridgeObservation): boolean {
+export function applyObservation(state: ClaudeRunState, obs: BridgeObservation, now = Date.now()): boolean {
+	const changed = applyCore(state, obs, now);
+	syncApprovalMeta(state, obs.source, obs.payload, now);
+	return changed;
+}
+function applyCore(state: ClaudeRunState, observation: BridgeObservation, now: number): boolean {
 	const payload = (observation.payload ?? {}) as Record<string, unknown>;
 	/* Every observation is activity. A native worker writes no OMP
 	   transcript, so the supervisor reads its activity from here. */
-	state.lastActivityAt = Date.now();
+	state.lastActivityAt = now;
 	switch (observation.source) {
 		case "session.start": {
 			state.sessionId = (payload.sessionId as string) ?? state.sessionId;

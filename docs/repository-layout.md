@@ -142,6 +142,8 @@ omp-wezterm-worker/
 │   │   ├── ledger-sync.ts       the sync between the transcript and the ledger
 │   │   ├── events.ts            the worker events and their handling
 │   │   ├── event-wake.ts        the wake of the main session for an actionable event
+│   │   ├── wake-text.ts         condition-specific wake text for actionable events
+│   │   ├── approval-wake.ts     delay and metadata rules for Claude permission requests
 │   │   ├── status-list.ts       the list of workers that the status tool shows
 │   │   ├── status-edits.ts      the line of the status tool that counts the file changes
 │   │   ├── resolution.ts        the owner resolution of an unknown outcome
@@ -416,6 +418,8 @@ omp-wezterm-worker/
 │   ├── eval-runner.test.ts       the runner of one experiment through a fake host
 │   ├── eval-planner.test.ts      the matrix, the pilot and the refusals
 │   ├── wake-mark.test.ts         the status mark for a pending event with no sent wake
+│   ├── wake-text.test.ts         condition-specific wake text for actionable events
+│   ├── approval-wake.test.ts     delayed permission requests, payload details and dialog suppression
 │   ├── execution-loss-wake.test.ts the wake for execution_loss and the replay mark
 │   ├── claude-dialog-stall.test.ts the dialog_stall event for a Claude Code question box
 │   ├── dialog-stall.test.ts        the blocked-state dialog_stall rule for OMP and Claude Code
