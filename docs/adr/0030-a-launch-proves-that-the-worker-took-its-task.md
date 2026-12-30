@@ -151,7 +151,8 @@ OMP creates a new session file only when the first model answer arrives, so a sl
 The launch now writes a self-contained ESM hook `.wezterm-worker-delivery-hook.mjs` into the session directory of each OMP spawn and passes it with a second `--hook` flag.
 See `docs/evidence/omp-delivery-signal.md`.
 
-When OMP fires `before_agent_start`, the hook appends the SHA-256 hex digest of the trimmed prompt to `.wezterm-worker-delivery-marker.txt`.
+When OMP fires `before_agent_start`, the hook replaces `\r\n` with `\n`, trims the prompt, and appends the SHA-256 hex digest to `.wezterm-worker-delivery-marker.txt`.
+The extension uses the same `\r\n` to `\n` normalization because OMP turns CRLF line breaks into LF before `before_agent_start`.
 The marker holds only the hash, never the task text.
 Appending one hash per line keeps the task hash even if a subagent runs in the same process.
 The hook catches every error and returns `undefined`, so a hook fault never stops a prompt or a tool call.
