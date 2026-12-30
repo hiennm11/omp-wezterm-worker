@@ -15,7 +15,7 @@ Without a settlement, the owner keeps the call in `openCalls`, in `openApprovals
 1. **Settle declined calls from `session.append` as the primary signal.**
    - In `extensions/claude-mod/hooks/events.js`, the `session.append` handler reads rows where `e.door === "tool-result"`.
    - For each `tool_result` block with `is_error === true` and a non-empty `tool_use_id`, the mod removes that call from `openCalls`, `pendingApprovals`, and `callAgents`.
-   - The mod then posts `tool.call.settled` with that `callId`, `denied: true`, and `isError: true`.
+   - The mod then posts `tool.call.settled` with that `callId` and `isError: true`. It adds `denied: true` only when the event proves the denial.
    - The signal names the exact `callId`, so it settles only that call.
    - The owner clears `openCalls` and `openApprovals`, adds `callId` to `resolvedApprovals`, and settles the `tool` row in `executions`.
 
@@ -36,8 +36,8 @@ Without a settlement, the owner keeps the call in `openCalls`, in `openApprovals
 ## Limits
 
 - If another plugin skips `session.append` and the turn never ends, a declined call stays open until the turn ends or a new turn starts.
-- An approved tool that returns an error sends `tool.call.settled` from `session.append` and again from `tool.call`. Both the owner state and the ledger treat duplicate settlements as idempotent.
-- If a subagent call starts before a bridge restart, a snapshot loads its `callId` without an `agentId` and uses `null`.
+- An approved tool that returns an error sends `tool.call.settled` with `isError: true` and no `denied` field from `session.append`, then again from `tool.call`. Both the owner state and the ledger treat duplicate settlements as idempotent.
+- `state.snapshot` sends `callAgents` for every open call and pending approval. If an older snapshot names no agent for a call, the agent stays unknown and the turn-boundary backstop does not settle that call.
 
 ## Consequences
 

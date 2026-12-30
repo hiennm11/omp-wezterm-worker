@@ -206,3 +206,63 @@ test("the turn backstop never settles the ledger row of a background task", () =
 		rmSync(dir, { recursive: true, force: true });
 	}
 });
+
+test("after a snapshot restart, a subagent approval stays open when the main turn ends", () => {
+	const state = createClaudeRunState("run-1");
+	applyObservation(
+		state,
+		observation("state.snapshot", {
+			takenAt: 1000,
+			deliveredCycleId: "turn-1",
+			turnOpen: true,
+			openCalls: [["call-sub", "Bash"]],
+			pendingApprovals: [["call-sub", "Bash"]],
+			callAgents: [["call-sub", "sub-1"]],
+		}),
+	);
+	applyObservation(state, observation("turn.complete", { turnId: "turn-1", agentId: null, usage: null }));
+	assert.equal(state.openApprovals.has("call-sub"), true);
+	assert.equal(state.openCalls.has("call-sub"), true);
+
+	applyObservation(
+		state,
+		observation("turn.complete", { turnId: "sub-turn-1", agentId: "sub-1", usage: null }),
+	);
+	assert.equal(state.openApprovals.has("call-sub"), false);
+	assert.equal(state.openCalls.has("call-sub"), false);
+});
+
+test("an older snapshot without callAgents leaves the call agent unknown so turn end does not settle it", () => {
+	const state = createClaudeRunState("run-1");
+	applyObservation(
+		state,
+		observation("state.snapshot", {
+			takenAt: 1000,
+			deliveredCycleId: "turn-1",
+			turnOpen: true,
+			openCalls: [["call-old", "Bash"]],
+			pendingApprovals: [["call-old", "Bash"]],
+		}),
+	);
+	applyObservation(state, observation("turn.complete", { turnId: "turn-1", agentId: null, usage: null }));
+	assert.equal(state.openApprovals.has("call-old"), true);
+	assert.equal(state.openCalls.has("call-old"), true);
+});
+
+test("settling or failing a call removes it from callAgents", () => {
+	const state = createClaudeRunState("run-1");
+	applyObservation(
+		state,
+		observation("tool.call.opened", { callId: "call-s", tool: "Bash", agentId: "sub-1" }),
+	);
+	applyObservation(
+		state,
+		observation("tool.call.opened", { callId: "call-f", tool: "Bash", agentId: "sub-2" }),
+	);
+	assert.equal(state.callAgents.get("call-s"), "sub-1");
+	assert.equal(state.callAgents.get("call-f"), "sub-2");
+	applyObservation(state, observation("tool.call.settled", { callId: "call-s", tool: "Bash" }));
+	applyObservation(state, observation("tool.call.failed", { callId: "call-f", tool: "Bash" }));
+	assert.equal(state.callAgents.has("call-s"), false);
+	assert.equal(state.callAgents.has("call-f"), false);
+});
