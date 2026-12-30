@@ -89,6 +89,13 @@ export function syncApprovalMeta(
 		}
 		return;
 	}
+	if (source === "turn.complete" || source === "turn.start") {
+		for (const callId of [...state.approvalMeta.keys()]) {
+			if (state.openApprovals.has(callId) || state.openCalls.has(callId)) continue;
+			state.approvalMeta.delete(callId);
+		}
+		return;
+	}
 	if (source === "state.snapshot") {
 		for (const callId of state.openApprovals.keys()) {
 			const prev = state.approvalMeta.get(callId) ?? {};
