@@ -65,3 +65,29 @@ A seed OMP worker (`wz-my9td1bs-1`) ran one fast turn against the stub server, w
 The stub wait then moved to 75 seconds, and `wezterm_worker_resume` ran with a follow-up message.
 The resume succeeded in `7598 ms` (`Worker wz-my9td1bs-1 resumed as wz-my9tda31-2 in pane w1:p3`) because OMP appends the user message to an existing session file before the model answers.
 The proof of a resume (`resumeEvidence`) stays unchanged.
+
+## Steer hook probe in three states
+
+The probe sent one steer with `herdr agent prompt` to a real OMP `19.9.0` worker against the local stub server in three states.
+For each state, the probe recorded every hook event that held the steer text and checked whether the model received that steer later.
+
+| State | `input` event | `before_agent_start` event | `message_start` / `message_end` | Model received steer |
+|---|---|---|---|---|
+| Before first answer (6 s wait) | +367 ms (`source: "interactive"`) | +4823 ms (after first answer) | +4846 ms / +4860 ms | yes |
+| During running `bash` tool (6 s) | +372 ms (`source: "interactive"`) | +388 ms | +401 ms / +407 ms | yes |
+| Idle worker | +385 ms (`source: "interactive"`) | +389 ms | +408 ms / +415 ms | yes |
+
+The `input` event fires within 400 ms in all three states, holds the steer text, and does not fire when text sits in the composer without Enter.
+The model receives the steer text in all three states.
+
+The delivery hook now appends `input:<sha256>` on `input` and `<sha256>` on `before_agent_start`.
+`steerWorker` takes the marker line count before the send and accepts a new `input:<sha256>` or `<sha256>` line as proof, alongside the transcript proof.
+`deliveryMarkerMatches` accepts only plain `<sha256>` lines, so an `input` event never proves a spawn.
+
+## Stub steer integration test runs
+
+The test `a running worker can be steered, peeked at and cancelled` in `tests/live-worker.integration.test.ts` now runs real OMP against `tests/stub-model.ts` in an isolated `PI_CODING_AGENT_DIR`.
+The stub holds the first model answer until `wezterm_worker_steer` confirms the steer.
+
+- On commit `7598cee` code: failed in `42351 ms` (`The steer was not confirmed: ... The delivery is unconfirmed.`).
+- On the updated code (5 runs in a row on a throwaway Herdr server): all 5 passed in `14324 ms`, `12809 ms`, `12396 ms`, `12626 ms`, and `12548 ms`.

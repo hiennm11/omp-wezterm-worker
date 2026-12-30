@@ -38,6 +38,17 @@ export function renderOmpDeliveryHookSource(sessionDir: string): string {
 		`const MARKER_FILE = ${markerLiteral};`,
 		"",
 		"export default function workerDeliveryHook(pi) {",
+		'\tpi.on("input", async (event) => {',
+		"\t\ttry {",
+		'\t\t\tconst text = event && typeof event.text === "string" ? event.text.replace(/\\r\\n/g, "\\n").trim() : "";',
+		"\t\t\tif (!text) return undefined;",
+		'\t\t\tconst hash = createHash("sha256").update(text, "utf8").digest("hex");',
+		'\t\t\tappendFileSync(MARKER_FILE, "input:" + hash + "\\n", "utf8");',
+		"\t\t} catch {",
+		"\t\t\t/* never stop a prompt or tool call on a hook error */",
+		"\t\t}",
+		"\t\treturn undefined;",
+		"\t});",
 		'\tpi.on("before_agent_start", async (event) => {',
 		"\t\ttry {",
 		'\t\t\tconst prompt = event && typeof event.prompt === "string" ? event.prompt.replace(/\\r\\n/g, "\\n").trim() : "";',
@@ -85,4 +96,16 @@ export function deliveryMarkerMatches(sessionDir: string, task: string, baseline
 	const wanted = hashDeliveryText(trimmed);
 	const current = readDeliveryMarkerHashes(sessionDir);
 	return current.slice(baselineCount).includes(wanted);
+}
+
+/**
+ * True when the delivery marker holds a fresh `input` or `before_agent_start`
+ * hash matching the trimmed steer message.
+ */
+export function steerMarkerMatches(sessionDir: string, message: string, baselineCount = 0): boolean {
+	const trimmed = message.trim();
+	if (trimmed.length === 0) return false;
+	const wanted = hashDeliveryText(trimmed);
+	const fresh = readDeliveryMarkerHashes(sessionDir).slice(baselineCount);
+	return fresh.includes(`input:${wanted}`) || fresh.includes(wanted);
 }

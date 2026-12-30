@@ -529,14 +529,14 @@ The prune never forces.
 
 **The extension confirms a steering message. It never guesses.**
 `herdr agent prompt` returns success when Herdr accepts the text. Thus the
-extension sends the instruction once and reads the worker's transcript after
-the send.
+extension sends the instruction once and checks two proofs after the send: a
+fresh hash of the sent text in the worker's delivery marker file, or the sent
+text in the worker's transcript.
 
-The transcript confirms the delivery only
-when it records the requested text. Any other growth of the transcript is not
-a confirmation. A delivery that the transcript does not confirm stays
-unconfirmed, and the extension never sends the instruction again. A second
-copy of the same instruction reaches the worker as a second instruction.
+Other marker lines or other growth of the transcript are not a confirmation. A
+delivery that neither proof confirms stays unconfirmed, and the extension never
+sends the instruction again. A second copy of the same instruction reaches the
+worker as a second instruction.
 
 **The extension confirms a cancel and a deadline stop.** `herdr pane close`
 returns success when Herdr accepts the request, not when the pane is gone. The

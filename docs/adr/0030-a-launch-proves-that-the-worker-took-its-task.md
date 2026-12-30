@@ -160,3 +160,12 @@ The hook catches every error and returns `undefined`, so a hook fault never stop
 `sessionEvidence` accepts a fresh matching hash in that marker file as proof of delivery.
 The transcript size proof stays as a second proof.
 The wait, the one Enter, the failure path, and the resume proof stay unchanged.
+
+### Steer confirmation amendment (2026-12-30)
+
+Because a launch now returns before OMP creates a transcript, a steer sent before the first model answer cannot rely on the transcript alone.
+The delivery hook also listens on `input` and appends `input:<sha256>` after `\r\n` to `\n` normalization and outer-space removal.
+`steerWorker` takes the marker line count before the send and confirms the steer when a new `input:<sha256>` or `<sha256>` line appears, or when the transcript records the message.
+The single send stays unchanged.
+`deliveryMarkerMatches` accepts only plain `<sha256>` lines, so `input` never proves a spawn.
+A worker started without the hook still confirms steers through the transcript.
