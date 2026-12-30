@@ -21,9 +21,9 @@ export function ompDeliveryMarkerFile(sessionDir: string): string {
 	return join(sessionDir, ".wezterm-worker-delivery-marker.txt");
 }
 
-/** SHA-256 hex digest of the trimmed prompt text. */
+/** SHA-256 hex digest of the trimmed prompt text with CRLF normalized to LF. */
 export function hashDeliveryText(text: string): string {
-	return createHash("sha256").update(text.trim(), "utf8").digest("hex");
+	return createHash("sha256").update(text.replace(/\r\n/g, "\n").trim(), "utf8").digest("hex");
 }
 
 /** Build the self-contained ESM source for the OMP delivery hook. */
@@ -40,10 +40,10 @@ export function renderOmpDeliveryHookSource(sessionDir: string): string {
 		"export default function workerDeliveryHook(pi) {",
 		'\tpi.on("before_agent_start", async (event) => {',
 		"\t\ttry {",
-		'\t\t\tconst prompt = event && typeof event.prompt === "string" ? event.prompt.trim() : "";',
+		'\t\t\tconst prompt = event && typeof event.prompt === "string" ? event.prompt.replace(/\\r\\n/g, "\\n").trim() : "";',
 		"\t\t\tif (!prompt) return undefined;",
 		'\t\t\tconst hash = createHash("sha256").update(prompt, "utf8").digest("hex");',
-		'\t\t\tappendFileSync(MARKER_FILE, `${hash}\\n`, "utf8");',
+		'\t\t\tappendFileSync(MARKER_FILE, hash + "\\n", "utf8");',
 		"\t\t} catch {",
 		"\t\t\t/* never stop a prompt or tool call on a hook error */",
 		"\t\t}",

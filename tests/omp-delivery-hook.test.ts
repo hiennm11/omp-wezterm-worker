@@ -100,25 +100,40 @@ test("the generated delivery hook writes the SHA-256 hash of the trimmed prompt 
 	}
 });
 
-test("a hook error never throws or blocks a prompt", async () => {
+test("CRLF task text matches a marker written from LF prompt text", async () => {
 	const { dir, sessionDir } = makeSession();
 	try {
-		const missingSubdir = join(dir, "does-not-exist");
 		const hookPath = writeOmpDeliveryHook(sessionDir);
-		/* Remove the session directory after writing? Instead point a hook at a missing folder. */
-		mkdirSync(missingSubdir, { recursive: true });
-		const brokenHook = writeOmpDeliveryHook(missingSubdir);
-		rmSync(missingSubdir, { recursive: true, force: true });
-		/* Write the broken hook source into sessionDir so we can import it while its target dir is gone. */
-		const mod = (await import(`${pathToFileURL(hookPath).href}?t=${Date.now() + 1}`)) as {
+		const mod = (await import(`${pathToFileURL(hookPath).href}?t=${Date.now() + 2}`)) as {
 			default: (pi: { on: (event: string, fn: (e: unknown) => Promise<unknown>) => void }) => void;
 		};
-		assert.ok(brokenHook);
 		const handlers = new Map<string, (e: unknown) => Promise<unknown>>();
 		mod.default({ on: (event, fn) => handlers.set(event, fn) });
 		const handler = handlers.get("before_agent_start");
 		assert.ok(handler);
-		/* Remove sessionDir so appendFileSync throws ENOENT. */
+
+		const lfTask = "# Target\nLine 1\nLine 2\n";
+		const crlfTask = "# Target\r\nLine 1\r\nLine 2\r\n";
+		assert.equal(hashDeliveryText(crlfTask), hashDeliveryText(lfTask));
+
+		await handler({ type: "before_agent_start", prompt: lfTask });
+		assert.equal(deliveryMarkerMatches(sessionDir, crlfTask), true);
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+test("a hook error never throws or blocks a prompt", async () => {
+	const { dir, sessionDir } = makeSession();
+	try {
+		const hookPath = writeOmpDeliveryHook(sessionDir);
+		const mod = (await import(`${pathToFileURL(hookPath).href}?t=${Date.now() + 1}`)) as {
+			default: (pi: { on: (event: string, fn: (e: unknown) => Promise<unknown>) => void }) => void;
+		};
+		const handlers = new Map<string, (e: unknown) => Promise<unknown>>();
+		mod.default({ on: (event, fn) => handlers.set(event, fn) });
+		const handler = handlers.get("before_agent_start");
+		assert.ok(handler);
 		rmSync(sessionDir, { recursive: true, force: true });
 		const res = await handler({ type: "before_agent_start", prompt: "task" });
 		assert.equal(res, undefined);

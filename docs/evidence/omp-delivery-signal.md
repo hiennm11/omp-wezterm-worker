@@ -6,7 +6,7 @@ This document records the hook events of OMP `19.9.0` during a worker launch on 
 
 The probe used a throwaway Herdr server with isolated `APPDATA`, `LOCALAPPDATA`, `XDG_STATE_HOME`, and `HERDR_SOCKET_PATH` folders.
 `herdr pane list` returned zero panes before the probe created a workspace.
-The probe ran an isolated `PI_CODING_AGENT_DIR` with `startup.setupWizard: false`, `setupVersion: 1`, and a local `anthropic-messages` stub HTTP server (`stub/stub-model`).
+The probe ran an isolated `PI_CODING_AGENT_DIR` with `startup.setupWizard: false`, `setupVersion: 1`, and a local stub HTTP server (`stub/stub-model`).
 
 ## Two `--hook` flags
 
@@ -39,18 +39,29 @@ The session directory still held zero `.jsonl` files.
 
 The delivery hook listens on `before_agent_start`.
 That event fires +61 ms after submit, carries the exact `prompt` string, and never fires while text sits in the composer.
-The hook appends the SHA-256 hex digest of the trimmed prompt to `.wezterm-worker-delivery-marker.txt`.
+The hook replaces `\r\n` with `\n`, removes outer spaces, and appends the SHA-256 hex digest to `.wezterm-worker-delivery-marker.txt`.
 
-## Delayed first answer probe (75 seconds)
+## Slow first answer probe (75 seconds)
 
-The probe ran `wezterm_spawn_worker` through `createHost` against the local stub server with a 75-second delay before the first answer.
+The probe ran `wezterm_spawn_worker` through `createHost` against the local stub server with a 75-second wait before the first answer.
 
-- Before the change (`elapsed = 71304 ms`, `isError = true`):
+- Short task before the change (`elapsed = 71304 ms`, `isError = true`):
   `Worker failed to start: The task was not delivered to the worker in pane w1:p2. The last screen of the pane is in the file ...\launch-screen.txt.`
-- After the change (`elapsed = 8451 ms`, `isError = false`):
+- Short task after the change (`elapsed = 8451 ms`, `isError = false`):
   `Worker wz-my9swbxy-1 started in pane w1:p2.`
 
-## Resume note
+## Long multi-line task probes (68 lines, 75-second wait)
 
-The stub server did not produce a saved session file in the 5-second window, so a live resumed session was not probed.
+The probe sent a 68-line task with quotation marks, backticks, `$(...)`, tabs, empty lines, and Vietnamese text against the 75-second `openai-completions` stub server.
+
+- LF task (5030 characters, before CRLF change): marker equaled `33e0a2afc00b5eb6d9144c339bbfed90a89d8e5cf673bf76a2eec0cd63933fbd` in `7743 ms` (`Worker wz-my9tajyr-1 started in pane w1:p2`).
+- CRLF task (5097 characters, before CRLF change): failed after `67104 ms` (`The task was not delivered to the worker in pane w1:p3`). The extension hashed CRLF (`beb6be81...`), while OMP sent LF to `before_agent_start` (`33e0a2af...`). Quotation marks, backticks, `$(...)`, tabs, empty lines, and Vietnamese text stayed unchanged.
+- LF task (after `\r\n` to `\n` change): succeeded in `7961 ms` (`Worker wz-my9tegcl-1 started in pane w1:p2`).
+- CRLF task (after `\r\n` to `\n` change): succeeded in `7535 ms` (`Worker wz-my9temek-2 started in pane w1:p3`).
+
+## Real resume probe (75-second wait)
+
+A seed OMP worker (`wz-my9td1bs-1`) ran one fast turn against the stub server, wrote a `.jsonl` transcript holding `STUB_ANSWER_OK`, and closed cleanly.
+The stub wait then moved to 75 seconds, and `wezterm_worker_resume` ran with a follow-up message.
+The resume succeeded in `7598 ms` (`Worker wz-my9td1bs-1 resumed as wz-my9tda31-2 in pane w1:p3`) because OMP appends the user message to an existing session file before the model answers.
 The proof of a resume (`resumeEvidence`) stays unchanged.
