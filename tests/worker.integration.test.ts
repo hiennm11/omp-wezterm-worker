@@ -17,6 +17,8 @@ import { openDatabase } from "../extensions/lib/db.ts";
 import { loadRuns } from "../extensions/lib/runs.ts";
 import { readUsageTotals } from "../extensions/lib/usage.ts";
 import { createHost, removeDir, sessionContext, waitFor } from "./harness.ts";
+import { startStubModel } from "./stub-model.ts";
+import { assertStubOnlyTranscript, attachStubAgentDir } from "./stub-worker.ts";
 
 /** The programs the test needs. */
 function hasProgram(name: string): boolean {
@@ -50,8 +52,31 @@ test("the worker lifecycle, with a real worker", {
 }, async () => {
 	const repo = makeRepo();
 	const stateDir = mkdtempSync(join(tmpdir(), "wt-integration-state-"));
+	const stub = await startStubModel([
+		{ includes: "RESUMED", toolResultCount: 2, reply: { type: "text", text: "RESUMED" } },
+		{
+			includes: "RESUMED",
+			toolResultCount: 1,
+			reply: {
+				type: "tool_call",
+				name: "wezterm_worker_report",
+				arguments: { state: "completed", result: "RESUMED" },
+			},
+		},
+		{ includes: "PONG", toolResultCount: 1, reply: { type: "text", text: "PONG" } },
+		{
+			includes: "PONG",
+			toolResultCount: 0,
+			reply: {
+				type: "tool_call",
+				name: "wezterm_worker_report",
+				arguments: { state: "completed", result: "PONG" },
+			},
+		},
+	]);
 	const host = createHost({ stateDir, cwd: repo });
 	await host.fire("session_start", sessionContext(repo));
+	const restoreHerdr = attachStubAgentDir(stub.agentDir);
 
 	try {
 		// --- spawn ---
@@ -61,6 +86,7 @@ test("the worker lifecycle, with a real worker", {
 				"Then report the task as completed with the result PONG, using wezterm_worker_report.",
 			cwd: repo,
 			label: "integration",
+			model: stub.model,
 		});
 		const details = spawned.details as { workerId?: string; paneId?: string | null };
 		const workerId = details?.workerId ?? "";
@@ -156,10 +182,13 @@ test("the worker lifecycle, with a real worker", {
 			reportedCalls < allCalls,
 			`The baseline was not subtracted: ${reportedCalls} of ${allCalls} calls`,
 		);
+		assertStubOnlyTranscript(join(stateDir, "sessions", workerId));
 
 		await second.cleanup();
 	} finally {
+		restoreHerdr();
 		await host.cleanup();
+		await stub.close();
 		await removeDir(repo);
 	}
 });

@@ -14,13 +14,41 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { readAgyCycle } from "../extensions/lib/agy-cycle.ts";
-import type { TestHost } from "./harness.ts";
+import { RELEASE_FILE, type TestHost } from "./harness.ts";
+import { startStubModel } from "./stub-model.ts";
+import { assertStubOnlyTranscript, attachStubAgentDir, gatedWorktreeReportRules } from "./stub-worker.ts";
+
+/** Start the local stub model for the OMP worker in a mixed-backend test. */
+export async function startMixedOmpStub(): Promise<{
+	model: string;
+	verifyTranscript: (sessionDir: string) => void;
+	close: () => Promise<void>;
+}> {
+	const stub = await startStubModel(gatedWorktreeReportRules(RELEASE_FILE));
+	const restore = attachStubAgentDir(stub.agentDir);
+	return {
+		model: stub.model,
+		verifyTranscript: assertStubOnlyTranscript,
+		async close() {
+			restore();
+			await stub.close();
+		},
+	};
+}
 
 /** Whether a program is available on PATH. */
 export function hasProgram(name: string): boolean {
 	const probe = spawnSync(name, ["--version"], { windowsHide: true, encoding: "utf8" });
 	return probe.status === 0 || probe.status === 1;
 }
+
+export const CAN_RUN_CLAUDE =
+	hasProgram("omp") && hasProgram("claude") && hasProgram("herdr") && process.env.HERDR_ENV === "1";
+
+export const CAN_RUN_AGY = hasProgram("agy") && hasProgram("herdr") && process.env.HERDR_ENV === "1";
+
+/** Folder trusted by Antigravity CLI so the test does not hang on a folder-trust prompt. */
+export const TRUSTED_HOME = "C:\\Users\\Admin";
 
 /** The wait for both workers to end. */
 export const FINISH_WAIT_MS = 300_000;

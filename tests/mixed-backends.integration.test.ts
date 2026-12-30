@@ -33,42 +33,25 @@ import {
 import {
 	agyRowsText,
 	agyTaskFor,
+	CAN_RUN_AGY,
+	CAN_RUN_CLAUDE,
 	changedPaths,
 	FINAL_STATUSES,
 	FINISH_WAIT_MS,
-	hasProgram,
 	makeRepo,
 	type Row,
 	readRow,
+	startMixedOmpStub,
+	TRUSTED_HOME,
 	taskFor,
 } from "./mixed-backends-helpers.ts";
 
-const CAN_RUN =
-	hasProgram("omp") && hasProgram("claude") && hasProgram("herdr") && process.env.HERDR_ENV === "1";
-
-/**
- * The programs that the case of the Antigravity CLI needs.
- *
- * The case skips when the program of the Antigravity CLI or Herdr is
- * missing. A missing program proves nothing, so the case never reports a
- * pass that it did not observe.
- */
-const CAN_RUN_AGY = hasProgram("agy") && hasProgram("herdr") && process.env.HERDR_ENV === "1";
-
-/**
- * The folder that the trust store of the user holds.
- *
- * The Antigravity CLI asks the person for the trust of a folder that it does
- * not know. The extension never answers that dialog, so the test must run
- * the worker of the Antigravity CLI in a folder that the store holds.
- */
-const TRUSTED_HOME = "C:\\Users\\Admin";
-
 test("an OMP worker and a Claude worker run in one session and are handled apart", {
-	skip: !CAN_RUN ? "omp, claude or herdr is not available, or this is not a Herdr session" : false,
+	skip: !CAN_RUN_CLAUDE ? "omp, claude or herdr is not available, or this is not a Herdr session" : false,
 }, async () => {
 	const repo = makeRepo();
 	const stateDir = mkdtempSync(join(tmpdir(), "wt-mixed-state-"));
+	const ompStub = await startMixedOmpStub();
 	const host = createHost({ stateDir, cwd: repo });
 	await host.fire("session_start", sessionContext(repo));
 	const stopAnswering = answerTrustDialogs();
@@ -95,6 +78,7 @@ test("an OMP worker and a Claude worker run in one session and are handled apart
 			task: gatedTask(taskFor("omp")),
 			cwd: repo,
 			label: "mixed-omp",
+			model: ompStub.model,
 			isolated: true,
 			placement: "tab",
 		});
@@ -146,6 +130,7 @@ test("an OMP worker and a Claude worker run in one session and are handled apart
 		assert.ok(finished, `The workers did not both finish: ${rows}`);
 		assert.deepEqual(ompRow, { status: "completed", backend: "OMP" }, rows);
 		assert.deepEqual(claudeRow, { status: "completed", backend: "Claude Code" }, rows);
+		ompStub.verifyTranscript(join(stateDir, "sessions", ompId));
 
 		// --- each worker left its own work in its own worktree ---
 		for (const [name, tree] of [
@@ -212,6 +197,7 @@ test("an OMP worker and a Claude worker run in one session and are handled apart
 	} finally {
 		stopAnswering();
 		await host.cleanup();
+		await ompStub.close();
 		await removeDir(repo);
 	}
 });
@@ -221,6 +207,7 @@ test("an OMP worker and an Antigravity worker run in one session and are handled
 }, async () => {
 	const repo = makeRepo();
 	const stateDir = mkdtempSync(join(tmpdir(), "wt-mixed-agy-state-"));
+	const ompStub = await startMixedOmpStub();
 	const host = createHost({ stateDir, cwd: repo });
 	await host.fire("session_start", sessionContext(repo));
 	const stopAnswering = answerTrustDialogs();
@@ -245,6 +232,7 @@ test("an OMP worker and an Antigravity worker run in one session and are handled
 			task: gatedTask(taskFor("omp")),
 			cwd: repo,
 			label: "mixed-omp",
+			model: ompStub.model,
 			isolated: true,
 			placement: "tab",
 		});
@@ -295,6 +283,7 @@ test("an OMP worker and an Antigravity worker run in one session and are handled
 		assert.ok(finished, `The workers did not both finish: ${rows}`);
 		assert.deepEqual(ompRow, { status: "completed", backend: "OMP" }, rows);
 		assert.deepEqual(agyRow, { status: "completed", backend: "Antigravity CLI" }, rows);
+		ompStub.verifyTranscript(join(stateDir, "sessions", ompId));
 
 		// --- the worker of OMP left its work in its own worktree ---
 		assert.ok(existsSync(join(ompTree, "worker-output.txt")), "The OMP worker output is gone");
@@ -340,6 +329,7 @@ test("an OMP worker and an Antigravity worker run in one session and are handled
 	} finally {
 		stopAnswering();
 		await host.cleanup();
+		await ompStub.close();
 		await removeDir(repo);
 	}
 });

@@ -91,3 +91,25 @@ The stub holds the first model answer until `wezterm_worker_steer` confirms the 
 
 - On commit `7598cee` code: failed in `42351 ms` (`The steer was not confirmed: ... The delivery is unconfirmed.`).
 - On the updated code (5 runs in a row on a throwaway Herdr server): all 5 passed in `14324 ms`, `12809 ms`, `12396 ms`, `12626 ms`, and `12548 ms`.
+
+## Extension loading with isolated `PI_CODING_AGENT_DIR`
+
+`PI_CODING_AGENT_DIR` changes only the agent config directory (`omp config path`), where `models.yml` and `config.yml` sit.
+OMP loads npm plugins from `C:\Users\Admin\.omp\plugins` (`C:\Users\Admin\.omp\plugins\node_modules\omp-wezterm-worker`, linked to `D:\repos\omp-wezterm-worker\extensions\wezterm-worker.ts`).
+Thus an OMP worker with an isolated `PI_CODING_AGENT_DIR` still loads `omp-wezterm-worker` and registers `wezterm_worker_report` without `wezterm_spawn_worker`.
+In `tests/nested.integration.test.ts`, the stub inspects the `tools` list of the model request and asserts that `wezterm_worker_report` is present.
+
+## Stub integration suite runs (3 runs each on throwaway Herdr)
+
+Each changed integration test file ran 3 times in a row on a throwaway Herdr server with 0 initial panes.
+Every OMP worker transcript recorded only `stub-model`, while Claude Code and Antigravity CLI workers ran on their real programs.
+
+| Test file | Run 1 | Run 2 | Run 3 | Result |
+|---|---|---|---|---|
+| `tests/result.integration.test.ts` | 14421 ms | 14497 ms | 14257 ms | 3/3 pass |
+| `tests/worker.integration.test.ts` | 24584 ms | 24603 ms | 24744 ms | 3/3 pass |
+| `tests/worktree.integration.test.ts` | 13947 ms | 14092 ms | 13932 ms | 3/3 pass |
+| `tests/nested.integration.test.ts` | 38824 ms | 80968 ms | 42208 ms | 3/3 pass |
+| `tests/live-worker.integration.test.ts` | 54359 ms | 57319 ms | 62298 ms | 3/3 pass |
+| `tests/restart-adoption.integration.test.ts` | 23136 ms | 28033 ms | 30961 ms | 3/3 pass |
+| `tests/mixed-backends.integration.test.ts` | 146339 ms | 143865 ms | 177293 ms | 3/3 pass |
